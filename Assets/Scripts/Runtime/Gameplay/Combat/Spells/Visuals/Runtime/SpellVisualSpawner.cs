@@ -132,7 +132,7 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
             // Boden-Phase flach auf den Boden legen (Topdown: Sprite blickt
             // nach oben). Wenn der Camera-Setup spaeter Billboarding fuer
             // Ground erfordert, kann hier eine eigene Komponente nachruesten.
-            root.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            root.transform.rotation = Quaternion.identity;
 
             bool primaryLoops = false;
             SpellAnimationPlayer primaryPlayer = null;

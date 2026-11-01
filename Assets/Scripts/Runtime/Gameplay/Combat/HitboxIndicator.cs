@@ -146,10 +146,10 @@ namespace Tolik.Riftstorm.Runtime.Gameplay.Combat
             m_QuadObject = new("SelectionIndicatorSprite");
             Transform t = m_QuadObject.transform;
             t.SetParent(transform, worldPositionStays: false);
-            t.localPosition = new Vector3(0f, m_GroundOffset, 0f);
+            t.localPosition = new Vector3(0f, 0f, -m_GroundOffset);
             // SpriteRenderer rendert standardmaessig in der XY-Ebene (Normale +Z).
             // +90deg um X dreht die Normale auf +Y — Sprite liegt flach auf dem Boden.
-            t.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            t.localRotation = Quaternion.identity;
             t.localScale = Vector3.one;
 
             m_QuadSprite = Sprite.Create(
@@ -235,13 +235,13 @@ namespace Tolik.Riftstorm.Runtime.Gameplay.Combat
         private void OnDrawGizmosSelected()
         {
             Gizmos.color = new Color(0.25f, 1f, 0.45f, 0.4f);
-            Vector3 c = transform.position + Vector3.up * m_GroundOffset;
+            Vector3 c = transform.position - Vector3.forward * m_GroundOffset;
             const int n = 48;
             Vector3 prev = c + new Vector3(m_Radius, 0f, 0f);
             for (int i = 1; i <= n; i++)
             {
                 float a = (i / (float)n) * Mathf.PI * 2f;
-                Vector3 next = c + new Vector3(Mathf.Cos(a) * m_Radius, 0f, Mathf.Sin(a) * m_Radius);
+                Vector3 next = c + new Vector3(Mathf.Cos(a) * m_Radius, Mathf.Sin(a) * m_Radius, 0f);
                 Gizmos.DrawLine(prev, next);
                 prev = next;
             }

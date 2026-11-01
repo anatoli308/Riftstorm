@@ -45,6 +45,7 @@ namespace Riftstorm.Game.Movement
 
         [Header("Bewegung")]
         [SerializeField] private float m_Speed = 4f;
+        [SerializeField, Min(0.05f)] private float m_FootRadius = WorldCollision2D.DefaultFootRadius;
 
         [Header("Animationen")]
         [SerializeField] private string m_IdleAnimation = "stance";
@@ -164,6 +165,12 @@ namespace Riftstorm.Game.Movement
             }
         }
 
+        /// <summary>Synchronizes the map spawn once all player network behaviours are initialized.</summary>
+        protected override void OnNetworkPostSpawn()
+        {
+            if (IsServer) { ServerTeleportTo(transform.position); }
+        }
+
         /// <summary>
         /// Wird vom <see cref="Bootstrap.GamePlayerBootstrap"/> aufgerufen, sobald die
         /// FLARE-Visuals als Child-Hierarchie unter dem NetworkObject erzeugt sind.
@@ -224,7 +231,7 @@ namespace Riftstorm.Game.Movement
         {
             float step = Mathf.Min(dt, m_ImpulseSecondsRemaining);
             Vector3 delta = m_ImpulseVelocity * step;
-            transform.position += delta;
+            transform.position = WorldCollision2D.Move(transform.position, delta, m_FootRadius);
             m_LastObservedPosition = transform.position;
             m_ImpulseSecondsRemaining -= step;
             if (IsServer)
@@ -271,10 +278,9 @@ namespace Riftstorm.Game.Movement
             {
                 return;
             }
-            // XZ-Projektion + Normalisierung &#8212; Y-Komponente verwerfen, damit
-            // Knockbacks nicht in den Boden oder die Luft druecken.
+            // Keep impulses on the XY collision plane.
             Vector3 dir = direction;
-            dir.y = 0f;
+            dir.z = 0f;
             float sqr = dir.sqrMagnitude;
             if (sqr < 1e-6f)
             {
@@ -619,17 +625,17 @@ namespace Riftstorm.Game.Movement
 
         /// <summary>
         /// Identische Bewegungsformel auf Owner-Client (Prediction + Replay) und Server
-        /// (Authority). Topdown auf der XZ-Ebene: x=Strafe, y=Forward.
+        /// (Authority). Isometrische 2D-Welt auf der XY-Ebene.
         /// </summary>
-        private static void Simulate(ref Vector3 position, PlayerCommand cmd, float speed)
+        private void Simulate(ref Vector3 position, PlayerCommand cmd, float speed)
         {
             if (cmd.MoveInput.sqrMagnitude < 1e-6f || cmd.DeltaTime <= 0f)
             {
                 return;
             }
 
-            Vector3 delta = new(cmd.MoveInput.x, 0f, cmd.MoveInput.y);
-            position += delta * (speed * cmd.DeltaTime);
+            Vector3 delta = new(cmd.MoveInput.x, cmd.MoveInput.y, 0f);
+            position = WorldCollision2D.Move(position, delta * (speed * cmd.DeltaTime), m_FootRadius);
         }
 
         private static Vector2 ClampInput(Vector2 input)
@@ -652,14 +658,13 @@ namespace Riftstorm.Game.Movement
             Vector3 diff = currentPos - m_LastObservedPosition;
             m_LastObservedPosition = currentPos;
 
-            // FLARE-Atlas: Nord/Süd sind gegenüber Unity-+Z gespiegelt -> diff.z invertieren,
-            // damit W (Bewegung in +Z) als Nord-Sprite erscheint und S als Süd.
-            Vector2 visualDir = new(diff.x, -diff.z);
+            Vector2 visualDir = new(diff.x, diff.y);
             bool moving = visualDir.sqrMagnitude > 1e-6f;
 
             if (moving)
             {
                 m_LastDirection = UnitDirectionUtil.FromMovement(visualDir.normalized);
+                if (m_Combat != null) { m_Combat.SetFacingDirection(diff); }
             }
 
             if (m_Character == null)
@@ -684,8 +689,7 @@ namespace Riftstorm.Game.Movement
                 // folgt, auch wenn das Ziel l&#228;uft. Replizierte CurrentTargetId →
                 // jeder Peer berechnet die Drehung selbst aus seinen lokalen Positionen.
                 Vector3 toTarget = targetNo.transform.position - currentPos;
-                // FLARE-Spiegelung wie bei Bewegung: z invertieren.
-                Vector2 targetDir = new(toTarget.x, -toTarget.z);
+                Vector2 targetDir = new(toTarget.x, toTarget.y);
                 if (targetDir.sqrMagnitude > 1e-6f)
                 {
                     m_LastDirection = UnitDirectionUtil.FromMovement(targetDir.normalized);

@@ -118,8 +118,8 @@ namespace Riftstorm.Game.Combat
 
             int dir = m_Character.CurrentDirection & 7;
             Quaternion rotation = BuildDirectionRotation(dir);
-            Vector3 forward = rotation * Vector3.forward;
-            Vector3 right = rotation * Vector3.right;
+            Vector3 forward = rotation * Vector3.right;
+            Vector3 right = rotation * Vector3.down;
             Vector3 origin = transform.position;
 
             AppendBoxes(cell.AttackBoxes, origin, forward, right, rotation, m_AttackBuffer);
@@ -154,7 +154,7 @@ namespace Riftstorm.Game.Combat
                 float latHalf = Mathf.Max(m_MinHalfExtent, 0.5f * Mathf.Abs(y2 - y1));
 
                 Vector3 center = origin + forward * fwdCenter + right * latCenter;
-                Vector3 halfExtents = new(fwdHalf, m_BoxYHalfExtent, latHalf);
+                Vector3 halfExtents = new(fwdHalf, latHalf, m_BoxYHalfExtent);
                 sink.Add(new MugenWorldBox(center, halfExtents, rotation));
             }
         }
@@ -166,19 +166,7 @@ namespace Riftstorm.Game.Combat
         /// </summary>
         private static Quaternion BuildDirectionRotation(int flareDir)
         {
-            Vector3 forward = flareDir switch
-            {
-                0 => new Vector3(-1f, 0f, 0f),                       // W
-                1 => new Vector3(-0.7071068f, 0f, 0.7071068f),       // SW
-                2 => new Vector3(0f, 0f, 1f),                        // S
-                3 => new Vector3(0.7071068f, 0f, 0.7071068f),        // SE
-                4 => new Vector3(1f, 0f, 0f),                        // E
-                5 => new Vector3(0.7071068f, 0f, -0.7071068f),       // NE
-                6 => new Vector3(0f, 0f, -1f),                       // N
-                7 => new Vector3(-0.7071068f, 0f, -0.7071068f),      // NW
-                _ => new Vector3(1f, 0f, 0f),
-            };
-            return Quaternion.LookRotation(forward, Vector3.up);
+            return Quaternion.Euler(0f, 0f, (4 - (flareDir & 7)) * 45f);
         }
     }
 }

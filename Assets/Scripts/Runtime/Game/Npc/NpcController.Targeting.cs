@@ -24,16 +24,14 @@ namespace Riftstorm.Game.Npc
         /// </summary>
         private UnitStats FindAggroTarget()
         {
-            QueryTriggerInteraction triggerMode = m_IncludeTriggers
-                ? QueryTriggerInteraction.Collide
-                : QueryTriggerInteraction.Ignore;
-
-            int hits = Physics.OverlapSphereNonAlloc(
+            ContactFilter2D filter = new();
+            filter.SetLayerMask(m_TargetLayerMask);
+            filter.useTriggers = m_IncludeTriggers;
+            int hits = Physics2D.OverlapCircle(
                 transform.position,
                 m_AggroRange,
-                s_OverlapBuffer,
-                m_TargetLayerMask,
-                triggerMode);
+                filter,
+                s_OverlapBuffer);
 
             UnitStats closest = null;
             float closestSqr = float.PositiveInfinity;
@@ -41,7 +39,7 @@ namespace Riftstorm.Game.Npc
 
             for (int i = 0; i < hits; i++)
             {
-                Collider col = s_OverlapBuffer[i];
+                Collider2D col = s_OverlapBuffer[i];
                 s_OverlapBuffer[i] = null;
                 if (col == null)
                 {
@@ -121,7 +119,7 @@ namespace Riftstorm.Game.Npc
             Vector3 selfPos = transform.position;
             Vector3 targetPos = target.transform.position;
             Vector3 diff = targetPos - selfPos;
-            diff.y = 0f;
+            diff.z = 0f;
             float dist = diff.magnitude;
             if (dist <= 0.001f)
             {
@@ -138,7 +136,7 @@ namespace Riftstorm.Game.Npc
             }
 
             Vector3 dirNorm = diff / dist;
-            transform.position = selfPos + dirNorm * moveDist;
+            transform.position = Riftstorm.Game.Movement.WorldCollision2D.Move(selfPos, dirNorm * moveDist, Riftstorm.Game.Movement.WorldCollision2D.DefaultFootRadius);
             // Source-Parity: orientation wird NUR gesetzt, wenn der NPC tatsaechlich
             // einen Schritt gemacht hat (NpcAI.cpp Z.640-642 in moveTowards). Damit
             // friert die Blickrichtung im Melee-Stand korrekt ein und dreht sich nicht,
@@ -154,7 +152,7 @@ namespace Riftstorm.Game.Npc
         {
             Vector3 selfPos = transform.position;
             Vector3 diff = point - selfPos;
-            diff.y = 0f;
+            diff.z = 0f;
             float dist = diff.magnitude;
             if (dist <= 0.001f)
             {
@@ -165,7 +163,7 @@ namespace Riftstorm.Game.Npc
             {
                 return;
             }
-            transform.position = selfPos + (diff / dist) * step;
+            transform.position = Riftstorm.Game.Movement.WorldCollision2D.Move(selfPos, (diff / dist) * step, Riftstorm.Game.Movement.WorldCollision2D.DefaultFootRadius);
             // Source-Parity: orientation nur bei tatsaechlicher Bewegung. Verhindert
             // dass das Sprite am Home-Punkt (Evade-Ende) noch zappelt.
             m_ServerFacingVec = diff;

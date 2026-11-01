@@ -68,7 +68,7 @@ namespace Riftstorm.Game.Npc
         /// </summary>
         private void UpdateServerDirection(Vector3 facingVec)
         {
-            facingVec.y = 0f;
+            facingVec.z = 0f;
             // <2cm Vektor ⇒ Rauschen, Richtung behalten.
             if (facingVec.sqrMagnitude < 0.0004f)
             {
@@ -86,7 +86,7 @@ namespace Riftstorm.Game.Npc
             // (22.5° + Hysterese) ueber die Mitte des aktuellen Octanten hinaus
             // gewandert ist. Octanten-Mitte = ((dir - 4) * 45°), Inverse von
             // ComputeFlareDirection.
-            float angleDeg = Mathf.Atan2(-facingVec.z, facingVec.x) * Mathf.Rad2Deg;
+            float angleDeg = Mathf.Atan2(-facingVec.y, facingVec.x) * Mathf.Rad2Deg;
             float currentCenterDeg = (currentDir - 4) * 45f;
             float deviation = Mathf.Abs(Mathf.DeltaAngle(angleDeg, currentCenterDeg));
             if (deviation < 22.5f + m_DirectionHysteresisDeg)
@@ -107,7 +107,7 @@ namespace Riftstorm.Game.Npc
         /// </summary>
         private static int ComputeFlareDirection(Vector3 diff)
         {
-            float angleDeg = Mathf.Atan2(-diff.z, diff.x) * Mathf.Rad2Deg;
+            float angleDeg = Mathf.Atan2(-diff.y, diff.x) * Mathf.Rad2Deg;
             int octant = Mathf.RoundToInt(angleDeg / 45f);
             return (octant + 4) & 7;
         }
@@ -184,9 +184,9 @@ namespace Riftstorm.Game.Npc
                 Vector3 dir = castTarget != null
                     ? castTarget.transform.position - origin
                     : m_ServerFacingVec;
-                dir.y = 0f;
-                if (dir.sqrMagnitude < 0.0001f) { dir = m_ServerFacingVec; dir.y = 0f; }
-                if (dir.sqrMagnitude < 0.0001f) { dir = Vector3.forward; }
+                dir.z = 0f;
+                if (dir.sqrMagnitude < 0.0001f) { dir = m_ServerFacingVec; dir.z = 0f; }
+                if (dir.sqrMagnitude < 0.0001f) { dir = Vector3.down; }
                 dir.Normalize();
                 float rangeMeters = SpellUtils.RangeToMeters(spell.Range);
                 if (rangeMeters <= 0f) { rangeMeters = k_FallbackSkillshotVisualRangeMeters; }

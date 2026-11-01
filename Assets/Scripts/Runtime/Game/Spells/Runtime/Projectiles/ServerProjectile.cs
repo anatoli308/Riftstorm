@@ -46,7 +46,7 @@ namespace Riftstorm.Game.Spells.Projectiles
 
         // Reusable Physics-Query-Buffer fuer den Skillshot-Hit-Test —
         // vermeidet Per-Frame-Allocs in OverlapSphereNonAlloc.
-        static readonly Collider[] s_SkillshotHitBuffer = new Collider[16];
+        static readonly RaycastHit2D[] s_SkillshotHitBuffer = new RaycastHit2D[64];
 
         ICombatUnit m_Caster;
         ICombatUnit m_Target;
@@ -104,9 +104,9 @@ namespace Riftstorm.Game.Spells.Projectiles
             // Richtung: bevorzugt zum Cast-Destinationspunkt (Cursor),
             // ansonsten Blickrichtung des Casters. Topdown → Y ignorieren.
             Vector3 dir = destination.HasValue ? destination.Position - origin : caster.Forward;
-            dir.y = 0f;
-            if (dir.sqrMagnitude < 0.0001f) { dir = caster.Forward; dir.y = 0f; }
-            if (dir.sqrMagnitude < 0.0001f) { dir = Vector3.forward; }
+            dir.z = 0f;
+            if (dir.sqrMagnitude < 0.0001f) { dir = caster.Forward; dir.z = 0f; }
+            if (dir.sqrMagnitude < 0.0001f) { dir = Vector3.down; }
             dir.Normalize();
 
             GameObject go = new($"ServerProjectile_{spell.Entry}");
@@ -217,6 +217,13 @@ namespace Riftstorm.Game.Spells.Projectiles
             float distance = toTarget.magnitude;
             float step = m_SpeedMps * Time.deltaTime;
 
+            if (distance > 0.0001f && Physics2D.CircleCast(currentPos, k_HitRadiusMeters,
+                toTarget / distance, Mathf.Min(step, distance), 1 << Riftstorm.Game.Movement.WorldCollision2D.ObstacleLayer).collider != null)
+            {
+                Destroy(gameObject);
+                return;
+            }
+
             // Hit-Test: Schritt-Distanz >= Restdistanz, oder bereits in Hit-Radius.
             if (distance <= k_HitRadiusMeters || step >= distance)
             {
@@ -252,15 +259,21 @@ namespace Riftstorm.Game.Spells.Projectiles
             }
 
             float step = m_SpeedMps * Time.deltaTime;
-            Vector3 nextPos = transform.position + m_Direction * step;
-            transform.position = nextPos;
-
-            ICombatUnit hit = FindFirstHit(nextPos);
-            if (hit != null)
+            Vector3 currentPos = transform.position;
+            Vector3 nextPos = currentPos + m_Direction * step;
+            ICombatUnit hit = FindFirstHit(currentPos, nextPos, out Vector3 impactPos, out bool blocked);
+            if (blocked)
             {
-                DetonateDirectional(hit, nextPos);
+                Destroy(gameObject);
                 return;
             }
+            if (hit != null)
+            {
+                transform.position = impactPos;
+                DetonateDirectional(hit, impactPos);
+                return;
+            }
+            transform.position = nextPos;
 
             // Reichweite/Flugzeit ueberschritten → ohne Hit verfallen.
             float traveled = (nextPos - m_Origin).magnitude;
@@ -275,24 +288,39 @@ namespace Riftstorm.Game.Spells.Projectiles
         /// (Faction-gefiltert, lebendig, nicht der Caster). Allokationsfrei ueber
         /// <see cref="s_SkillshotHitBuffer"/>.
         /// </summary>
-        ICombatUnit FindFirstHit(Vector3 pos)
+        ICombatUnit FindFirstHit(Vector3 from, Vector3 pos, out Vector3 impactPos, out bool blocked)
         {
-            int hits = Physics.OverlapSphereNonAlloc(
-                pos,
+            ContactFilter2D filter = new();
+            filter.SetLayerMask(Physics2D.AllLayers);
+            filter.useTriggers = true;
+            Vector2 displacement = pos - from;
+            int hits = Physics2D.CircleCast(
+                from,
                 k_SkillshotHitRadiusMeters,
+                displacement.normalized,
+                filter,
                 s_SkillshotHitBuffer,
-                Physics.AllLayers,
-                QueryTriggerInteraction.Collide);
+                displacement.magnitude);
 
             int casterFaction = m_Caster?.FactionId ?? -1;
             ICombatUnit best = null;
-            float bestSqr = float.MaxValue;
+            float bestDistance = float.MaxValue;
+            impactPos = pos;
+            blocked = false;
 
             for (int i = 0; i < hits; i++)
             {
-                Collider col = s_SkillshotHitBuffer[i];
-                s_SkillshotHitBuffer[i] = null;
+                RaycastHit2D sweep = s_SkillshotHitBuffer[i];
+                Collider2D col = sweep.collider;
                 if (col == null) { continue; }
+                if (sweep.distance >= bestDistance) { continue; }
+                if (col.gameObject.layer == Riftstorm.Game.Movement.WorldCollision2D.ObstacleLayer && !col.isTrigger)
+                {
+                    bestDistance = sweep.distance;
+                    best = null;
+                    blocked = true;
+                    continue;
+                }
 
                 UnitStats stats = col.GetComponentInParent<UnitStats>();
                 if (stats == null) { continue; }
@@ -304,8 +332,10 @@ namespace Riftstorm.Game.Spells.Projectiles
                 if (m_WantHostile && !m_WantFriendly && sameFaction) { continue; }
                 if (m_WantFriendly && !m_WantHostile && !sameFaction) { continue; }
 
-                float sqr = (candidate.Position - pos).sqrMagnitude;
-                if (sqr < bestSqr) { bestSqr = sqr; best = candidate; }
+                bestDistance = sweep.distance;
+                best = candidate;
+                blocked = false;
+                impactPos = new Vector3(sweep.centroid.x, sweep.centroid.y, from.z);
             }
             return best;
         }

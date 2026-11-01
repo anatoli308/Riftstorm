@@ -367,7 +367,7 @@ namespace Riftstorm.Game.Npc
         private bool m_HomeInitialized;
 
         // Buffer fuer Aggro-Scan – statisch dimensioniert, kein Heap pro Frame.
-        private static readonly Collider[] s_OverlapBuffer = new Collider[32];
+        private static readonly Collider2D[] s_OverlapBuffer = new Collider2D[32];
 
         // Server-only: Wunsch-Blickrichtung des aktuellen States. Wird pro Tick von
         // UpdateCombat/UpdateEvading gesetzt und am Ende von TickServer in
@@ -375,6 +375,17 @@ namespace Riftstorm.Game.Npc
         // (Target-Position / Home-Position), NICHT die geglaettete Bewegung — exakt
         // wie source-server NpcAI::update das Sprite-Facing setzt.
         private Vector3 m_ServerFacingVec;
+
+        /// <summary>Authoritative XY facing, with replicated sprite direction as a client fallback.</summary>
+        public Vector3 FacingDirection
+        {
+            get
+            {
+                if (IsServer && m_ServerFacingVec.sqrMagnitude > 0.000001f) { return m_ServerFacingVec.normalized; }
+                float angle = (m_ServerDirection.Value - 4) * 45f * Mathf.Deg2Rad;
+                return new Vector3(Mathf.Cos(angle), -Mathf.Sin(angle), 0f);
+            }
+        }
         private Vector3 m_ServerPrevPosition;
         private bool m_ServerPrevInitialized;
 
@@ -717,7 +728,7 @@ namespace Riftstorm.Game.Npc
             if (m_ImpulseSecondsRemaining > 0f)
             {
                 float step = Mathf.Min(dt, m_ImpulseSecondsRemaining);
-                transform.position += m_ImpulseVelocity * step;
+                transform.position = Riftstorm.Game.Movement.WorldCollision2D.Move(transform.position, m_ImpulseVelocity * step, Riftstorm.Game.Movement.WorldCollision2D.DefaultFootRadius);
                 m_ImpulseSecondsRemaining -= step;
                 if (m_ImpulseSecondsRemaining <= 0f)
                 {
@@ -784,7 +795,7 @@ namespace Riftstorm.Game.Npc
 
             // Bewegungs- und Direction-Replikation pushen.
             Vector3 posDelta = transform.position - prePos;
-            posDelta.y = 0f;
+            posDelta.z = 0f;
             // ~1cm/Frame Schwelle. Bei ServerTickRate=20 entspricht das ~0.2 m/s
             // minimaler Sichtbarkeitsgeschwindigkeit.
             const float k_MoveEpsilonSqr = 0.0001f;

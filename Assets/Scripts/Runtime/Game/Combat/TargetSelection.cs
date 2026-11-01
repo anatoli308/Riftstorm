@@ -182,7 +182,7 @@ namespace Riftstorm.Game.Combat
                 return false;
             }
             Vector3 d = no.transform.position - from;
-            d.y = 0f;
+            d.z = 0f;
             return d.sqrMagnitude <= range * range;
         }
     }

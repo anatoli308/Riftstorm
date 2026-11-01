@@ -17,8 +17,8 @@ namespace Riftstorm.Game.Input
     /// trifft NetworkObject mit <see cref="UnitStats"/> (≠ self, lebendig) ⇒
     /// <see cref="CommandIntent.FollowTarget"/> + Lock-Request an Server.
     /// Trifft nur Boden ⇒ <see cref="CommandIntent.MoveToPoint"/>.
-    /// Pro Frame wird ein XZ-Delta zur Destination berechnet und in einen
-    /// 2D-Vektor (x = world-X, y = world-Z) ueberfuehrt. <see cref="PlayerMovement"/>
+    /// Pro Frame wird ein XY-Delta zur Destination berechnet und in einen
+    /// 2D-Vektor (x = world-X, y = world-Y) ueberfuehrt. <see cref="PlayerMovement"/>
     /// konsumiert das wie zuvor WASD und behaelt seine Prediction-/Reconciliation-
     /// Pipeline unveraendert.
     /// </para>
@@ -72,14 +72,14 @@ namespace Riftstorm.Game.Input
         {
             /// <summary>Kein aktives Move-Command — Spieler steht.</summary>
             Idle,
-            /// <summary>Bewege zu <c>m_DestinationXZ</c>, stoppe bei <c>m_ArrivalRadius</c>.</summary>
+            /// <summary>Bewege zu <c>m_DestinationXY</c>, stoppe bei <c>m_ArrivalRadius</c>.</summary>
             MoveToPoint,
             /// <summary>Folge <c>m_FollowTargetId</c>, stoppe bei <c>m_FollowStopRadius</c>.</summary>
             FollowTarget,
         }
 
         private CommandIntent m_Intent = CommandIntent.Idle;
-        private Vector3 m_DestinationXZ;
+        private Vector3 m_DestinationXY;
         private ulong m_FollowTargetId = TargetSelection.NoTarget;
 
         private bool m_SuppressHeldMoveUntilRelease;
@@ -87,14 +87,14 @@ namespace Riftstorm.Game.Input
         private float m_NextHeldMoveTime;
         private Vector2 m_LastHeldMoveScreenPos;
 
-        /// <summary>Vorallokierter Puffer fuer <see cref="Physics.RaycastNonAlloc"/>, damit der Klick-Handler keine Allokationen verursacht.</summary>
-        private readonly RaycastHit[] m_HitBuffer = new RaycastHit[16];
+        /// <summary>Reusable 2D picking buffer without click-time allocations.</summary>
+        private readonly RaycastHit2D[] m_HitBuffer = new RaycastHit2D[16];
 
         // -------------------------------------------------------------------------
         // Public Surface (identisch zur frueheren WASD-Schnittstelle)
         // -------------------------------------------------------------------------
 
-        /// <summary>Aktueller normalisierter Bewegungsvektor (x = Welt-X, y = Welt-Z).</summary>
+        /// <summary>Aktueller normalisierter Bewegungsvektor (x = Welt-X, y = Welt-Y).</summary>
         public Vector2 MoveDirection { get; private set; }
 
         /// <summary>True, sobald ein Bewegungs-Intent aktiv Distanz liefert.</summary>
@@ -242,23 +242,21 @@ namespace Riftstorm.Game.Input
             // Spieler-Capsule jeden Klick, der von oben durch ihn hindurch zielt, und der
             // MoveToPoint landet auf der eigenen Position (=> ArrivalRadius greift sofort,
             // Charakter bewegt sich nicht).
-            int hitCount = Physics.RaycastNonAlloc(ray, m_HitBuffer, m_MaxRayDistance, m_RaycastMask, QueryTriggerInteraction.Collide);
-            RaycastHit best = default;
+            int hitCount = Physics2D.GetRayIntersectionNonAlloc(ray, m_HitBuffer, m_MaxRayDistance, m_RaycastMask);
             bool hasBest = false;
             float bestDist = float.PositiveInfinity;
             UnitStats bestStats = null;
             for (int i = 0; i < hitCount; i++)
             {
-                RaycastHit candidate = m_HitBuffer[i];
+                RaycastHit2D candidate = m_HitBuffer[i];
                 UnitStats stats = candidate.collider.GetComponentInParent<UnitStats>();
-                if (stats != null && stats == m_SelfStats)
+                if (stats == null || stats == m_SelfStats)
                 {
                     continue;
                 }
                 if (candidate.distance < bestDist)
                 {
                     bestDist = candidate.distance;
-                    best = candidate;
                     bestStats = stats;
                     hasBest = true;
                 }
@@ -290,18 +288,10 @@ namespace Riftstorm.Game.Input
                 }
             }
 
-            // 2) Andernfalls: Move-to-Point. Bevorzugt der naechste Nicht-Self-Hit
-            //    (z. B. Boden-Mesh); fehlt der, fallen wir auf die horizontale Ebene
-            //    in Spielerhoehe zurueck, damit ein Klick direkt durch die eigene
-            //    Figur trotzdem ein gueltiges Ziel produziert.
+            // Ground clicks use the XY plane independently of raised tile visuals.
             Vector3 destination;
-            if (hasBest)
             {
-                destination = best.point;
-            }
-            else
-            {
-                Plane ground = new(Vector3.up, new Vector3(0f, transform.position.y, 0f));
+                Plane ground = new(Vector3.forward, new Vector3(0f, 0f, transform.position.z));
                 if (!ground.Raycast(ray, out float enter))
                 {
                     return;
@@ -317,8 +307,8 @@ namespace Riftstorm.Game.Input
             }
             m_Intent = CommandIntent.MoveToPoint;
             m_FollowTargetId = TargetSelection.NoTarget;
-            // Y festhalten — die Bewegung laeuft auf der XZ-Ebene des Owners.
-            m_DestinationXZ = new Vector3(destination.x, transform.position.y, destination.z);
+            // Preserve depth; movement uses XY.
+            m_DestinationXY = new Vector3(destination.x, destination.y, transform.position.z);
         }
 
         /// <summary>
@@ -425,9 +415,9 @@ namespace Riftstorm.Game.Input
         private void UpdateMoveToPoint()
         {
             Vector3 self = transform.position;
-            float dx = m_DestinationXZ.x - self.x;
-            float dz = m_DestinationXZ.z - self.z;
-            float sqr = dx * dx + dz * dz;
+            float dx = m_DestinationXY.x - self.x;
+            float dy = m_DestinationXY.y - self.y;
+            float sqr = dx * dx + dy * dy;
             if (sqr <= m_ArrivalRadius * m_ArrivalRadius)
             {
                 ResetIntent();
@@ -436,7 +426,7 @@ namespace Riftstorm.Game.Input
                 return;
             }
             float inv = 1f / Mathf.Sqrt(sqr);
-            MoveDirection = new Vector2(dx * inv, dz * inv);
+            MoveDirection = new Vector2(dx * inv, dy * inv);
             IsMoving = true;
         }
 
@@ -462,8 +452,8 @@ namespace Riftstorm.Game.Input
             Vector3 self = transform.position;
             Vector3 targetPos = targetNet.transform.position;
             float dx = targetPos.x - self.x;
-            float dz = targetPos.z - self.z;
-            float sqr = dx * dx + dz * dz;
+            float dy = targetPos.y - self.y;
+            float sqr = dx * dx + dy * dy;
 
             // LoL-Style Stop-Radius: ENG auf weapon.Range (ohne HitRadius). Der Server
             // erlaubt im ServerResolveMeleeHit zusaetzlich +victim.HitRadius als Slack.
@@ -488,7 +478,7 @@ namespace Riftstorm.Game.Input
                 return;
             }
             float inv = 1f / Mathf.Sqrt(sqr);
-            MoveDirection = new Vector2(dx * inv, dz * inv);
+            MoveDirection = new Vector2(dx * inv, dy * inv);
             IsMoving = true;
         }
 

@@ -200,6 +200,23 @@ namespace Riftstorm.Game.Combat
 
         /// <summary>Server-only: initiale Welt-Position bei Spawn, dorthin wird respawnt.</summary>
         private Vector3 m_ServerSpawnPosition;
+        private Vector3 m_FacingDirection = Vector3.down;
+
+        /// <summary>Gameplay facing in XY without rotating the layered character sprites.</summary>
+        public Vector3 FacingDirection => m_FacingDirection;
+
+        /// <summary>Updates gameplay facing from XY movement without rotating character visuals.</summary>
+        internal void SetFacingDirection(Vector3 direction)
+        {
+            direction.z = 0f;
+            if (direction.sqrMagnitude > 0.000001f) { m_FacingDirection = direction.normalized; }
+        }
+
+        /// <summary>Sets the authoritative respawn anchor when the world scene becomes available.</summary>
+        public void ServerSetRespawnPosition(Vector3 position)
+        {
+            if (IsServer) { m_ServerSpawnPosition = position; }
+        }
 
         /// <summary>Server-only: bricht den laufenden Respawn-Timer ab, wenn das Objekt despawnt.</summary>
         private CancellationTokenSource m_RespawnCts;

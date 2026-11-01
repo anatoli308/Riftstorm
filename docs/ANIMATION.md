@@ -1,0 +1,40 @@
+# FLARE-Animation Und Layer
+
+Aktueller Einstieg: [GamePlayerBootstrap](../Assets/Scripts/Runtime/Game/Bootstrap/GamePlayerBootstrap.cs).
+Die Visuals werden als Child-Hierarchie des Player-NetworkObjects aufgebaut.
+Ein Dedicated Server ohne Client-Rolle baut dort keine Sprites/Kamera; nur der
+Owner erhält die automatisch angebundene Kamera.
+
+## Datenfluss
+
+1. FlareAtlasLoader lädt JSON aus StreamingAssets/player_male und Texturen aus
+	Art/player_male über den vorhandenen Loader-/Cache-Pfad.
+2. FlareLayerAnimator stellt einzelne Körper-/Ausrüstungs-Layer dar.
+3. FlareCharacter koordiniert Animation und FLARE-Richtungsindex.
+4. PlayerMovement bindet Visuals; PlayerCombatVisuals und EquipmentVisuals übernehmen
+	Kampf- bzw. Ausrüstungsdarstellung.
+
+Körperlayer und dedizierte MainHand/OffHand/Ranged-Layer bleiben getrennt.
+SortingGroup hält den Charakter bei der Y-Sortierung als Einheit zusammen;
+Layer-Reihenfolge entscheidet innerhalb des Charakters.
+
+## Koordinaten Und Grenzen
+
+Sprites bleiben in XY. Der isometrische Eindruck kommt aus Artwork/Grid, nicht aus
+90-Grad-X-Rotation. UnitDirectionUtil konvertiert Gameplay-Richtungen in FLARE-Indizes;
+PlayerCombat/NpcController-Facing ist Datenzustand, kein gekippter Root-Transform.
+
+Die tatsächlichen importierten Player-Atlasreihen sind 0=W, 1=NW, 2=N, 3=NE,
+4=E, 5=SE, 6=S, 7=SW. UnitDirectionUtil bildet die Gameplay-Richtungen zentral
+darauf ab. Die frühere umgekehrte Nord-/Süd-Annahme wurde gegen reale Atlasbilder
+korrigiert; der Test umfasst alle acht Hin-/Rückkonvertierungen und echte
+Player-Prefab-Simulation. NPC-Facing und MUGEN-Hitboxrotation sind nachgezogen.
+
+Der aktuelle Texturpfad über Application.dataPath/Art ist nicht automatisch ein
+Nachweis korrekter Standalone-/Server-Asset-Auslieferung. Änderungen an Deployment
+und Loader-Lifecycle brauchen eigene Verifikation.
+
+Ältere Import-/Richtungsnotizen: [Referenzindex](../referenzen/README.md).
+Welt-/Kameravertrag: [Map](ISOMETRIC_MAP.md). Diese Seite ist kein MUGEN-Vollständigkeitsaudit.
+
+Reviewed: 2026-11-01

@@ -34,16 +34,6 @@ namespace Riftstorm.Game.Input
                  "Wird in Awake per GetComponentInParent ermittelt, falls leer.")]
         [SerializeField] private Transform m_CasterTransform;
 
-        [Header("Raycast")]
-        [SerializeField] private float m_MaxRayDistance = 200f;
-        [Tooltip("Layer, die der Boden-Raycast trifft. Default = alles. Falls Units " +
-                 "einen eigenen Layer haben, hier 'Default + Ground' eintragen, damit " +
-                 "der Picker nicht auf Charaktere klebt.")]
-        [SerializeField] private LayerMask m_GroundMask = ~0;
-        [Tooltip("Fallback-Ebene (Welt-Y), falls der Raycast nichts trifft (z. B. ueber " +
-                 "leere Skybox-Areas am Map-Rand).")]
-        [SerializeField] private float m_GroundPlaneY = 0f;
-
         [Header("Visuals")]
         [Tooltip("Segmente fuer beide Ringe. 64 = glatte Kreise, billig.")]
         [SerializeField] private int m_RingSegments = 64;
@@ -229,23 +219,9 @@ namespace Riftstorm.Game.Input
         private Vector3 ResolveGroundHit(Vector2 screen)
         {
             Ray ray = m_Camera.ScreenPointToRay(screen);
-            if (Physics.Raycast(ray, out RaycastHit hit, m_MaxRayDistance, m_GroundMask, QueryTriggerInteraction.Ignore))
-            {
-                return hit.point;
-            }
-            // Fallback: Schnittpunkt mit horizontaler Ebene auf m_GroundPlaneY.
-            // Strahl parallel zur Ebene &#8594; nimm einen Punkt direkt vor der Kamera
-            // (Edge-Case, sollte mit MOBA-Topdown-Kamera quasi nie auftreten).
-            if (Mathf.Abs(ray.direction.y) < 1e-4f)
-            {
-                return ray.origin + ray.direction * 10f;
-            }
-            float t = (m_GroundPlaneY - ray.origin.y) / ray.direction.y;
-            if (t < 0f)
-            {
-                return ray.origin + ray.direction * 10f;
-            }
-            return ray.origin + ray.direction * t;
+            float depth = m_CasterTransform != null ? m_CasterTransform.position.z : 0f;
+            Plane ground = new(Vector3.forward, new Vector3(0f, 0f, depth));
+            return ground.Raycast(ray, out float distance) ? ray.GetPoint(distance) : Vector3.zero;
         }
 
         // -------------------------------------------------------------------------
@@ -341,11 +317,11 @@ namespace Riftstorm.Game.Input
             int n = lr.positionCount;
             float step = Mathf.PI * 2f / n;
             // Leicht ueber dem Boden zeichnen, damit der Ring nicht z-fightet.
-            float y = center.y + 0.05f;
+            float depth = center.z - 0.05f;
             for (int i = 0; i < n; i++)
             {
                 float a = step * i;
-                lr.SetPosition(i, new Vector3(center.x + Mathf.Cos(a) * radius, y, center.z + Mathf.Sin(a) * radius));
+                lr.SetPosition(i, new Vector3(center.x + Mathf.Cos(a) * radius, center.y + Mathf.Sin(a) * radius, depth));
             }
         }
     }

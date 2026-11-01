@@ -25,25 +25,25 @@ namespace Riftstorm.Game.Movement
     /// Zentrale Umrechnungen fuer <see cref="UnitDirection"/>. Haelt die
     /// <b>einzige</b> Stelle, an der die kanonische UnitDefines-Richtung auf den
     /// FLARE-Atlas-Zeilenindex abgebildet wird (FLARE-Reihenfolge:
-    /// 0=West, 1=SW, 2=Sued, 3=SO, 4=Ost, 5=NO, 6=Nord, 7=NW). Damit entfallen
+    /// 0=West, 1=NW, 2=Nord, 3=NO, 4=Ost, 5=SO, 6=Sued, 7=SW). Damit entfallen
     /// verstreute „+4 &amp; 7"-Korrekturen im Gameplay-Code.
     /// </summary>
     public static class UnitDirectionUtil
     {
         /// <summary>FLARE-Atlas-Zeilenindex je <see cref="UnitDirection"/>-Wert.</summary>
-        private static readonly int[] k_FlareByUnit = { 2, 1, 0, 7, 6, 5, 4, 3 };
+        private static readonly int[] k_FlareByUnit = { 6, 7, 0, 1, 2, 3, 4, 5 };
 
         /// <summary><see cref="UnitDirection"/> je FLARE-Atlas-Zeilenindex (Inverse).</summary>
         private static readonly UnitDirection[] k_UnitByFlare =
         {
             UnitDirection.West,      // FLARE 0
-            UnitDirection.SouthWest, // FLARE 1
-            UnitDirection.South,     // FLARE 2
-            UnitDirection.SouthEast, // FLARE 3
+            UnitDirection.NorthWest, // FLARE 1
+            UnitDirection.North,     // FLARE 2
+            UnitDirection.NorthEast, // FLARE 3
             UnitDirection.East,      // FLARE 4
-            UnitDirection.NorthEast, // FLARE 5
-            UnitDirection.North,     // FLARE 6
-            UnitDirection.NorthWest, // FLARE 7
+            UnitDirection.SouthEast, // FLARE 5
+            UnitDirection.South,     // FLARE 6
+            UnitDirection.SouthWest, // FLARE 7
         };
 
         /// <summary>

@@ -167,7 +167,8 @@ namespace Riftstorm.Game.Input
             Vector2 mousePos = mouse.position.ReadValue();
             Ray ray = m_Camera.ScreenPointToRay(mousePos);
 
-            if (!Physics.Raycast(ray, out RaycastHit hit, m_MaxRayDistance, m_TargetMask, QueryTriggerInteraction.Collide))
+            RaycastHit2D hit = Physics2D.GetRayIntersection(ray, m_MaxRayDistance, m_TargetMask);
+            if (hit.collider == null)
             {
                 ClearHover();
                 return;
@@ -274,7 +275,7 @@ namespace Riftstorm.Game.Input
                     continue;
                 }
                 Vector3 d = candidate.transform.position - origin;
-                d.y = 0f;
+                d.z = 0f;
                 if (d.sqrMagnitude > maxSqr)
                 {
                     continue;
@@ -291,8 +292,8 @@ namespace Riftstorm.Game.Input
             // Aufsteigend nach 2D-Distanz sortieren.
             m_CycleBuffer.Sort((a, b) =>
             {
-                Vector3 da = a.transform.position - origin; da.y = 0f;
-                Vector3 db = b.transform.position - origin; db.y = 0f;
+                Vector3 da = a.transform.position - origin; da.z = 0f;
+                Vector3 db = b.transform.position - origin; db.z = 0f;
                 return da.sqrMagnitude.CompareTo(db.sqrMagnitude);
             });
 

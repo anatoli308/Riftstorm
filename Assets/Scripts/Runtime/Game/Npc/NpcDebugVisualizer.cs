@@ -132,7 +132,7 @@ namespace Riftstorm.Game.Npc
             GameObject go = new(childName);
             Transform t = go.transform;
             t.SetParent(transform, worldPositionStays: false);
-            t.localPosition = new(0f, m_GroundOffset, 0f);
+            t.localPosition = new(0f, 0f, -m_GroundOffset);
             t.localRotation = Quaternion.identity;
             t.localScale = Vector3.one;
 
@@ -191,7 +191,7 @@ namespace Riftstorm.Game.Npc
             for (int i = 0; i < m_Segments; i++)
             {
                 float a = step * i;
-                lr.SetPosition(i, new(Mathf.Cos(a) * radius, 0f, Mathf.Sin(a) * radius));
+                lr.SetPosition(i, new(Mathf.Cos(a) * radius, Mathf.Sin(a) * radius, 0f));
             }
         }
 

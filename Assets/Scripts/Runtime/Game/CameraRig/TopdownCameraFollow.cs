@@ -3,9 +3,7 @@ using UnityEngine;
 namespace Riftstorm.Game.CameraRig
 {
     /// <summary>
-    /// Lässt die Hauptkamera dem Ziel topdown folgen: Kamera blickt entlang -Y
-    /// auf die XZ-Ebene, sodass die in der XZ-Ebene liegenden FLARE-Sprites
-    /// flach sichtbar sind. Pure <c>LateUpdate</c>-Bewegung, kein Polling.
+    /// Follows the player with an orthographic camera looking into the XY sprite world.
     /// </summary>
     [DefaultExecutionOrder(100)]
     public sealed class TopdownCameraFollow : MonoBehaviour
@@ -15,14 +13,19 @@ namespace Riftstorm.Game.CameraRig
         [Header("Topdown-Rig")]
         [Tooltip("Höhe über dem Ziel auf der Y-Achse.")]
         [SerializeField] private float m_Height = 12f;
-        [Tooltip("Optionaler Z-Offset für leichten Schrägblick (0 = pure Vogelperspektive).")]
-        [SerializeField] private float m_BackOffset = 0f;
         [SerializeField] private float m_FollowLerp = 10f;
 
         /// <summary>Setzt das Ziel der Kamera-Verfolgung und richtet sie sofort aus.</summary>
         public void SetTarget(Transform target)
         {
             m_Target = target;
+            if (TryGetComponent<Camera>(out Camera camera))
+            {
+                camera.orthographic = true;
+                camera.orthographicSize = 4.5f;
+                camera.transparencySortMode = TransparencySortMode.CustomAxis;
+                camera.transparencySortAxis = new Vector3(0f, 1f, -0.26f);
+            }
             if (target != null)
             {
                 SnapTo(target.position);
@@ -51,24 +54,13 @@ namespace Riftstorm.Game.CameraRig
         {
             return new Vector3(
                 targetPosition.x,
-                targetPosition.y + m_Height,
-                targetPosition.z - m_BackOffset);
+                targetPosition.y,
+                -Mathf.Max(1f, m_Height));
         }
 
         private Quaternion ComputeRotation()
         {
-            // BackOffset = 0  → exakt -Y blickend (Euler 90,0,0).
-            // BackOffset > 0 → leicht schräg topdown, LookAt liefert die korrekte Neigung.
-            if (Mathf.Approximately(m_BackOffset, 0f) || m_Target == null)
-            {
-                return Quaternion.Euler(90f, 0f, 0f);
-            }
-            Vector3 forward = m_Target.position - transform.position;
-            if (forward.sqrMagnitude < 0.0001f)
-            {
-                return Quaternion.Euler(90f, 0f, 0f);
-            }
-            return Quaternion.LookRotation(forward.normalized, Vector3.up);
+            return Quaternion.identity;
         }
     }
 }

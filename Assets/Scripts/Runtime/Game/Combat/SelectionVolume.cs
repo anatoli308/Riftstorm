@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Riftstorm.Game.Combat
 {
     /// <summary>
-    /// Synchronisiert den Radius eines Trigger-<see cref="SphereCollider"/> mit
+    /// Synchronisiert den Radius eines Trigger-<see cref="CircleCollider2D"/> mit
     /// <see cref="UnitStats.SelectionRadius"/>. Dieses Volumen ist <b>nur</b> für
     /// den Maus-Pick (Hover/Klick) gedacht — entspricht dem
     /// <c>selectionRadius</c> aus League of Legends. Es ersetzt nicht den
@@ -20,15 +20,15 @@ namespace Riftstorm.Game.Combat
     /// </para>
     /// </summary>
     [DisallowMultipleComponent]
-    [RequireComponent(typeof(SphereCollider))]
+    [RequireComponent(typeof(CircleCollider2D))]
     public sealed class SelectionVolume : MonoBehaviour
     {
-        private SphereCollider m_Collider;
+        private CircleCollider2D m_Collider;
         private UnitStats m_Stats;
 
         private void Awake()
         {
-            m_Collider = GetComponent<SphereCollider>();
+            m_Collider = GetComponent<CircleCollider2D>();
             m_Stats = GetComponentInParent<UnitStats>();
             m_Collider.isTrigger = true;
             SyncRadius();
@@ -38,7 +38,7 @@ namespace Riftstorm.Game.Combat
         {
             if (m_Collider == null)
             {
-                m_Collider = GetComponent<SphereCollider>();
+                m_Collider = GetComponent<CircleCollider2D>();
             }
             if (m_Stats == null)
             {

@@ -83,7 +83,7 @@ namespace Riftstorm.Game.Spells
         // Reusable Physics-Query-Buffer — vermeidet Per-Cast-Allocs in OverlapSphereNonAlloc.
         // Cap auf 64 Hits passt zur ~15-Spieler / paar-hundert-Enemies-Skala
         // (siehe Performance-First-Philosophy in copilot-instructions).
-        static readonly Collider[] s_OverlapBuffer = new Collider[64];
+        static readonly Collider2D[] s_OverlapBuffer = new Collider2D[64];
         // Pro-Cast wiederverwendetes Target-Set. Wird vor jeder ResolveTargets-Phase
         // geleert; nicht thread-safe — Server-Tick ist single-threaded.
         static readonly List<ICombatUnit> s_TargetBuffer = new(16);
@@ -334,12 +334,14 @@ namespace Riftstorm.Game.Spells
             // schrumpft z. B. radius=5 auf 0,08 m und die AoE trifft niemanden.
             float radiusM = SpellUtils.TilesToMeters(eff.Radius);
 
-            int hits = Physics.OverlapSphereNonAlloc(
+            ContactFilter2D filter = new();
+            filter.SetLayerMask(Physics2D.AllLayers);
+            filter.useTriggers = true;
+            int hits = Physics2D.OverlapCircle(
                 centerPos,
                 radiusM,
-                s_OverlapBuffer,
-                Physics.AllLayers,
-                QueryTriggerInteraction.Collide);
+                filter,
+                s_OverlapBuffer);
 
             bool wantFriendly = IsFriendlyAreaTargetType(eff.TargetType);
             bool wantHostile = IsHostileAreaTargetType(eff.TargetType);
@@ -347,7 +349,7 @@ namespace Riftstorm.Game.Spells
 
             for (int i = 0; i < hits; i++)
             {
-                Collider col = s_OverlapBuffer[i];
+                Collider2D col = s_OverlapBuffer[i];
                 s_OverlapBuffer[i] = null;
                 if (col == null) { continue; }
 
@@ -360,7 +362,7 @@ namespace Riftstorm.Game.Spells
                 if (wantFriendly && !sameFaction) { continue; }
                 if (wantHostile && sameFaction) { continue; }
 
-                outBuffer.Add(candidate);
+                if (!outBuffer.Contains(candidate)) { outBuffer.Add(candidate); }
             }
 
             // MaxTargets-Cap (0 = unlimitiert). Bei aktivem Cap nach Distanz sortieren,

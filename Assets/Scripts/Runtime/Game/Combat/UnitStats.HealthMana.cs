@@ -194,16 +194,13 @@ namespace Riftstorm.Game.Combat
         {
             get
             {
-                // Topdown-Projektion auf XZ-Plane &#8212; verhindert Schraeg-Slides,
-                // wenn die Visuals leicht geneigt aufgesetzt sind. Fallback auf
-                // <c>Vector3.forward</c>, falls die Transform-Forward zu klein wird
-                // (z. B. unmittelbar nach Spawn ohne Facing-Update).
-                Vector3 fwd = transform.forward;
-                fwd.y = 0f;
+                Vector3 fwd = m_PlayerCombat != null ? m_PlayerCombat.FacingDirection
+                    : m_NpcController != null ? m_NpcController.FacingDirection : Vector3.down;
+                fwd.z = 0f;
                 float sqr = fwd.sqrMagnitude;
                 if (sqr < 1e-4f)
                 {
-                    return Vector3.forward;
+                    return Vector3.down;
                 }
                 return fwd / Mathf.Sqrt(sqr);
             }

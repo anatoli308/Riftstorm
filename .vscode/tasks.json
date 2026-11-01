@@ -1,0 +1,35 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Riftstorm: Check Documentation",
+      "type": "process",
+      "command": "python",
+      "windows": {
+        "command": "${workspaceFolder}/.venv/Scripts/python.exe"
+      },
+      "args": ["Tools/Scripts/project_checks/check_project_docs.py"],
+      "options": {"cwd": "${workspaceFolder}"},
+      "problemMatcher": []
+    },
+    {
+      "label": "Riftstorm: Start Unity MCP",
+      "type": "process",
+      "command": "uvx",
+      "windows": {
+        "command": "${workspaceFolder}/.venv/Scripts/uvx.exe"
+      },
+      "args": [
+        "--from", "mcpforunityserver==10.3.0", "mcp-for-unity",
+        "--transport", "http", "--http-url", "http://127.0.0.1:8080",
+        "--default-instance", "Riftstorm"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {"DISABLE_TELEMETRY": "1"}
+      },
+      "problemMatcher": [],
+      "presentation": {"reveal": "always", "panel": "dedicated"}
+    }
+  ]
+}

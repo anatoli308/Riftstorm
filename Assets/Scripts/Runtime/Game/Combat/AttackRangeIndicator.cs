@@ -181,8 +181,8 @@ namespace Riftstorm.Game.Combat
                 float angle = (i / (float)m_Segments) * Mathf.PI * 2f;
                 positions[i] = new Vector3(
                     Mathf.Cos(angle) * sampleRadius,
-                    m_GroundOffset,
-                    Mathf.Sin(angle) * sampleRadius);
+                    Mathf.Sin(angle) * sampleRadius,
+                    -m_GroundOffset);
             }
             m_Line.SetPositions(positions);
         }

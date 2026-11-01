@@ -363,9 +363,9 @@ namespace Riftstorm.Game.Combat
                 // Travel-Visual und Hitscan deckungsgleich laufen.
                 Vector3 origin = caster.Position;
                 Vector3 dir = destination.HasValue ? destination.Position - origin : caster.Forward;
-                dir.y = 0f;
-                if (dir.sqrMagnitude < 0.0001f) { dir = caster.Forward; dir.y = 0f; }
-                if (dir.sqrMagnitude < 0.0001f) { dir = Vector3.forward; }
+                dir.z = 0f;
+                if (dir.sqrMagnitude < 0.0001f) { dir = caster.Forward; dir.z = 0f; }
+                if (dir.sqrMagnitude < 0.0001f) { dir = Vector3.down; }
                 dir.Normalize();
                 float rangeMeters = SpellUtils.RangeToMeters(spell.Range);
                 if (rangeMeters <= 0f) { rangeMeters = k_FallbackSkillshotVisualRangeMeters; }

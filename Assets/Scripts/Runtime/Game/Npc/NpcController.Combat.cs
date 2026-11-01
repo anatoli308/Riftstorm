@@ -171,7 +171,7 @@ namespace Riftstorm.Game.Npc
                 return;
             }
             Vector3 dir = direction;
-            dir.y = 0f;
+            dir.z = 0f;
             float sqr = dir.sqrMagnitude;
             if (sqr < 1e-6f)
             {

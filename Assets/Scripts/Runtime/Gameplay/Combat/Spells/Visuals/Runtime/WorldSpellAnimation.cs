@@ -134,7 +134,7 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
             // Flugrichtung (horizontal) fuer die directional Sprite-Ausrichtung
             // merken; bei degeneriertem Vektor faellt LateUpdate auf Kamera-Up zurueck.
             Vector3 flightDir = source != null ? worldTarget - source.position : Vector3.zero;
-            flightDir.y = 0f;
+            flightDir.z = 0f;
             m_Directional = flightDir.sqrMagnitude > 0.0001f;
             m_FlightDir = m_Directional ? flightDir.normalized : Vector3.zero;
 

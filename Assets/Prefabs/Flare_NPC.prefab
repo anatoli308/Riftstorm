@@ -40,8 +40,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 4561172483537886014}
-  - component: {fileID: 2215516591324663766}
   - component: {fileID: 9077940299166921107}
+  - component: {fileID: 2943802295246471903}
   m_Layer: 6
   m_Name: SelectionVolume
   m_TagString: Untagged
@@ -64,27 +64,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 6776466479393485972}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!135 &2215516591324663766
-SphereCollider:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5538914181345375826}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 1
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 3
-  m_Radius: 0.24000001
-  m_Center: {x: 0, y: 0, z: 0}
 --- !u!114 &9077940299166921107
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -97,6 +76,42 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a526f20aefefe1d44852e678a086fcc2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Riftstorm.Game::Riftstorm.Game.Combat.SelectionVolume
+--- !u!58 &2943802295246471903
+CircleCollider2D:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5538914181345375826}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Density: 1
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_ForceSendLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_ForceReceiveLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_ContactCaptureLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_CallbackLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_IsTrigger: 1
+  m_UsedByEffector: 0
+  m_CompositeOperation: 0
+  m_CompositeOrder: 0
+  m_Offset: {x: 0, y: 0}
+  m_Radius: 0.24000001
 --- !u!1 &7290034357191855565
 GameObject:
   m_ObjectHideFlags: 0
@@ -117,6 +132,8 @@ GameObject:
   - component: {fileID: -5619055656797204899}
   - component: {fileID: -7104416582928039071}
   - component: {fileID: -6834939540450397229}
+  - component: {fileID: 1916608719974646521}
+  - component: {fileID: 8029187252318489730}
   m_Layer: 6
   m_Name: Flare_NPC
   m_TagString: Untagged
@@ -182,8 +199,33 @@ MonoBehaviour:
   m_MaxHp: 100
   m_MaxMana: 100
   m_Strength: 5
+  m_Agility: 0
   m_Armor: 0
   m_Level: 1
+  m_Fortitude: 0
+  m_Courage: 0
+  m_Intelligence: 0
+  m_Willpower: 0
+  m_WeaponDamage: 0
+  m_RangedWeaponDamage: 0
+  m_HpRegen: 0
+  m_ManaRegen: 0
+  m_MeleeCritChance: 0
+  m_RangedCritChance: 0
+  m_SpellCritChance: 0
+  m_DodgeChance: 0
+  m_ParryChance: 0
+  m_ParryChanceBonus: 0
+  m_BlockChance: 0
+  m_BlockChanceBonus: 0
+  m_ShieldSkill: 0
+  m_MechanicImmuneMask: 0
+  m_ResistFire: 0
+  m_ResistFrost: 0
+  m_ResistArcane: 0
+  m_ResistNature: 0
+  m_ResistShadow: 0
+  m_ResistHoly: 0
   m_HitRadius: 0.2
   m_SelectionRadius: 0
   m_WalkSpeed: 0
@@ -193,6 +235,7 @@ MonoBehaviour:
   m_DisplayName: 
   m_FactionId: 0
   m_IsPlayer: 0
+  m_PlayerStats: {fileID: 0}
 --- !u!114 &5631368820448117128
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -243,7 +286,7 @@ MonoBehaviour:
   m_InitialAnimation: stance
   m_InitialFlareDirection: 2
   m_SortingOrder: 0
-  m_VisualEulerAngles: {x: 90, y: 0, z: 0}
+  m_VisualEulerAngles: {x: 0, y: 0, z: 0}
   m_MinHitRadius: 0.4
   m_FlareHeightToMeters: 128
   m_WalkSpeed: 1.5
@@ -267,6 +310,7 @@ MonoBehaviour:
   m_Character: {fileID: 0}
   m_AggroRange: 5
   m_MeleeRange: 3
+  m_RangedRange: 20
   m_LeashRange: 50
   m_IncludeTriggers: 1
   m_TargetLayerMask:
@@ -346,8 +390,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Riftstorm.Game::Riftstorm.Game.Player.UnitNameTag
   m_IdentitySource: {fileID: 8373345667372785125}
   m_Anchor: {fileID: 8377956255812873783}
-  m_HeadHeight: 1.2
-  m_WorldOffset: {x: 0, y: -2, z: 0.8}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FontSize: 14
   m_MaxDistance: 50
@@ -375,3 +417,43 @@ MonoBehaviour:
   m_HitColor: {r: 1, g: 0.92, b: 0.4, a: 1}
   m_CritColor: {r: 1, g: 0.45, b: 0.2, a: 1}
   m_MitigatedColor: {r: 0.8, g: 0.8, b: 0.85, a: 1}
+  m_HealColor: {r: 0.45, g: 1, b: 0.6, a: 1}
+--- !u!114 &1916608719974646521
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7290034357191855565}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d51de23169024f548b8e4daf781c4275, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Riftstorm.Game::Riftstorm.Game.Npc.NpcCastBarView
+--- !u!50 &8029187252318489730
+Rigidbody2D:
+  serializedVersion: 5
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7290034357191855565}
+  m_BodyType: 1
+  m_Simulated: 1
+  m_UseFullKinematicContacts: 0
+  m_UseAutoMass: 0
+  m_Mass: 1
+  m_LinearDamping: 0
+  m_AngularDamping: 0.05
+  m_GravityScale: 0
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_Interpolate: 0
+  m_SleepingMode: 1
+  m_CollisionDetection: 0
+  m_Constraints: 4

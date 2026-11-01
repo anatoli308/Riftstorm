@@ -95,7 +95,7 @@ namespace Riftstorm.Game.Npc
             if (IsValidTarget(m_CurrentTarget))
             {
                 Vector3 toTarget = m_CurrentTarget.transform.position - transform.position;
-                toTarget.y = 0f;
+                toTarget.z = 0f;
                 if (toTarget.sqrMagnitude > 0.0001f)
                 {
                     m_ServerFacingVec = toTarget;
@@ -209,7 +209,7 @@ namespace Riftstorm.Game.Npc
             if (m_Stats.TryGetFearSourcePosition(out Vector3 sourcePos))
             {
                 Vector3 away = transform.position - sourcePos;
-                away.y = 0f;
+                away.z = 0f;
                 if (away.sqrMagnitude > 0.0001f)
                 {
                     m_FleeDirection = away.normalized;

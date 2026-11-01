@@ -1,0 +1,38 @@
+# Riftstorm Documentation
+
+This index separates current project contracts from dated research. A recent file
+timestamp does not make an old architecture claim authoritative.
+
+## Current Contracts
+
+| Topic | Owning Document |
+|---|---|
+| Project overview | [README](../README.md) |
+| Isometric terrain, collision and spawn authoring | [Isometric Map](ISOMETRIC_MAP.md) |
+| Architecture / lifecycle / authority | [Architecture](ARCHITECTURE.md) |
+| Implemented, verified and open work | [Project Status](PROJECT_STATUS.md) |
+| FLARE layers / animation / coordinates | [Animation](ANIMATION.md) |
+| Copilot prompts / local and CI checks | [AI Workflow](AI_WORKFLOW.md) |
+| Local editor MCP connection | [Unity MCP](UNITY_MCP.md) |
+| Development conventions | [Copilot entry point](../.github/copilot-instructions.md) |
+
+Current code/data remains final evidence. Package versions live in
+[the manifest](../Packages/manifest.json), editor version in
+[ProjectVersion](../ProjectSettings/ProjectVersion.txt).
+
+## Historical Material
+
+- referenzen/ contains older architecture notes and dated combat/source audits.
+  These are provenance, not blanket statements about today's implementation.
+  See [the reference index](../referenzen/README.md).
+- Root TODO/older README files remain dated planning notes until checked against
+  code; do not automatically treat them as active specifications.
+- Original-code backups and imported engine sources are read-only references.
+
+## Keeping This Current
+
+Review the affected owning document, change code and documentation together, run
+relevant checks and record their limits. Structural checks cannot prove runtime
+semantics; do not change historical dates to hide that distinction.
+
+Reviewed: 2026-11-01

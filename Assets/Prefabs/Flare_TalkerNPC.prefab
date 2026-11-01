@@ -15,6 +15,7 @@ GameObject:
   - component: {fileID: 4650507505985852801}
   - component: {fileID: 8805719366119305485}
   - component: {fileID: -7696133044182185646}
+  - component: {fileID: 5164851524406133165}
   m_Layer: 0
   m_Name: Flare_TalkerNPC
   m_TagString: Untagged
@@ -78,8 +79,33 @@ MonoBehaviour:
   m_MaxHp: 100
   m_MaxMana: 100
   m_Strength: 5
+  m_Agility: 0
   m_Armor: 0
   m_Level: 1
+  m_Fortitude: 0
+  m_Courage: 0
+  m_Intelligence: 0
+  m_Willpower: 0
+  m_WeaponDamage: 0
+  m_RangedWeaponDamage: 0
+  m_HpRegen: 0
+  m_ManaRegen: 0
+  m_MeleeCritChance: 0
+  m_RangedCritChance: 0
+  m_SpellCritChance: 0
+  m_DodgeChance: 0
+  m_ParryChance: 0
+  m_ParryChanceBonus: 0
+  m_BlockChance: 0
+  m_BlockChanceBonus: 0
+  m_ShieldSkill: 0
+  m_MechanicImmuneMask: 0
+  m_ResistFire: 0
+  m_ResistFrost: 0
+  m_ResistArcane: 0
+  m_ResistNature: 0
+  m_ResistShadow: 0
+  m_ResistHoly: 0
   m_HitRadius: 0.2
   m_SelectionRadius: 0
   m_WalkSpeed: 0
@@ -89,6 +115,7 @@ MonoBehaviour:
   m_DisplayName: 
   m_FactionId: 0
   m_IsPlayer: 0
+  m_PlayerStats: {fileID: 0}
 --- !u!114 &5631368820448117128
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -139,9 +166,12 @@ MonoBehaviour:
   m_InitialAnimation: stance
   m_InitialFlareDirection: 2
   m_SortingOrder: 0
-  m_VisualEulerAngles: {x: 90, y: 0, z: 0}
+  m_VisualEulerAngles: {x: 0, y: 0, z: 0}
   m_MinHitRadius: 0.4
-  m_HitRadiusFromHeight: 0.25
+  m_FlareHeightToMeters: 128
+  m_WalkSpeed: 1.5
+  m_RunSpeed: 3
+  m_AttackRange: 3
 --- !u!114 &-7696133044182185646
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -158,16 +188,45 @@ MonoBehaviour:
   m_Stats: {fileID: 2397450522955645118}
   m_Visuals: {fileID: 4650507505985852801}
   m_Character: {fileID: 0}
-  m_HitboxRuntime: {fileID: 0}
-  m_AggroRadius: 8
-  m_DeaggroRadius: 12
+  m_AggroRange: 5
+  m_MeleeRange: 3
+  m_RangedRange: 20
+  m_LeashRange: 50
+  m_IncludeTriggers: 1
   m_TargetLayerMask:
     serializedVersion: 2
     m_Bits: 4294967295
-  m_AttackCooldown: 1
-  m_AttackDamage: 5
+  m_EvadeSpeedMultiplier: 2
+  m_HomeArrivalDistance: 0.5
   m_RemoteSmoothTime: 0.1
+  m_DirectionHysteresisDeg: 6
   m_AnimStance: stance
   m_AnimRun: run
-  m_IncludeTriggers: 1
   m_ShowGizmos: 1
+--- !u!50 &5164851524406133165
+Rigidbody2D:
+  serializedVersion: 5
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7290034357191855565}
+  m_BodyType: 1
+  m_Simulated: 1
+  m_UseFullKinematicContacts: 0
+  m_UseAutoMass: 0
+  m_Mass: 1
+  m_LinearDamping: 0
+  m_AngularDamping: 0.05
+  m_GravityScale: 0
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_Interpolate: 0
+  m_SleepingMode: 1
+  m_CollisionDetection: 0
+  m_Constraints: 4

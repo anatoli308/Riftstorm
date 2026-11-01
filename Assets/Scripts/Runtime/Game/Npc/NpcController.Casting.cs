@@ -425,7 +425,7 @@ namespace Riftstorm.Game.Npc
                 return;
             }
             Vector3 toTarget = target.transform.position - transform.position;
-            toTarget.y = 0f;
+            toTarget.z = 0f;
             if (toTarget.sqrMagnitude > 0.0001f)
             {
                 m_ServerFacingVec = toTarget;

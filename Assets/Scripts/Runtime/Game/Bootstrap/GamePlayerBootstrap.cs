@@ -36,6 +36,11 @@ namespace Riftstorm.Game.Bootstrap
 
         public override void OnNetworkSpawn()
         {
+            if (IsServer)
+            {
+                Riftstorm.Game.World.IsometricMapSpawn map = FindFirstObjectByType<Riftstorm.Game.World.IsometricMapSpawn>();
+                if (map != null) { transform.position = map.GetPosition(OwnerClientId); }
+            }
             // Auf einem Dedicated Server haben wir keinen Renderer — Sprites/Kamera
             // wären reine Verschwendung. Pure-Server-Branch früh verlassen.
             if (NetworkManager.Singleton != null
@@ -54,6 +59,7 @@ namespace Riftstorm.Game.Bootstrap
             // server-authoritative Transform-Bewegung sie automatisch mitnimmt.
             GameObject visualsRoot = new("Visuals");
             visualsRoot.transform.SetParent(transform, false);
+            visualsRoot.AddComponent<UnityEngine.Rendering.SortingGroup>();
             FlareCharacter character = visualsRoot.AddComponent<FlareCharacter>();
 
             FlareAtlasLoader loader = BuildLoader();
@@ -247,8 +253,7 @@ namespace Riftstorm.Game.Bootstrap
         {
             GameObject go = new(layerName);
             go.transform.SetParent(parent, false);
-            // Topdown: Sprites entlang der XZ-Ebene rendern, also auf den Boden kippen.
-            go.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            go.transform.localRotation = Quaternion.identity;
             SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
             sr.sortingOrder = order;
             return go.AddComponent<FlareLayerAnimator>();

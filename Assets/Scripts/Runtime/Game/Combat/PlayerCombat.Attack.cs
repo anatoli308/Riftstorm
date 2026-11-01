@@ -274,12 +274,12 @@ namespace Riftstorm.Game.Combat
                 return;
             }
             Vector3 to = no.transform.position - transform.position;
-            to.y = 0f;
+            to.z = 0f;
             if (to.sqrMagnitude < 0.0001f)
             {
                 return;
             }
-            transform.rotation = Quaternion.LookRotation(to, Vector3.up);
+            m_FacingDirection = to.normalized;
         }
 
         // -------------------------------------------------------------------------
@@ -371,7 +371,7 @@ namespace Riftstorm.Game.Combat
             // Damit deckt der Owner-lokale AttackRangeIndicator die echte Reichweite ab,
             // ohne dass der Spieler "in den Gegner hineinlaufen" muss.
             Vector3 d = targetObject.transform.position - transform.position;
-            d.y = 0f;
+            d.z = 0f;
             float distSqr = d.sqrMagnitude;
             float reach = weapon.Range + victimStats.HitRadius;
             if (distSqr > reach * reach)
@@ -383,8 +383,8 @@ namespace Riftstorm.Game.Combat
             // und das Ziel nicht direkt im eigenen Pivot steht (sonst NaN).
             if (weapon.FrontArcDeg < 360f && distSqr > 0.0001f)
             {
-                Vector3 fwd = transform.forward;
-                fwd.y = 0f;
+                Vector3 fwd = m_FacingDirection;
+                fwd.z = 0f;
                 if (fwd.sqrMagnitude > 0.0001f)
                 {
                     fwd.Normalize();
@@ -436,7 +436,7 @@ namespace Riftstorm.Game.Combat
                 return false;
             }
             Vector3 d = targetObject.transform.position - transform.position;
-            d.y = 0f;
+            d.z = 0f;
             // Range-Check muss EXAKT zu ServerResolveMeleeHit passen (weapon.Range + HitRadius),
             // sonst cancelt der AttackingState den Cooldown waehrend das Resolve-Frame noch
             // einen Hit landen wuerde.
