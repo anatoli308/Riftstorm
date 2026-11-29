@@ -1,8 +1,8 @@
 {
   "anchorLeft": 16,
   "anchorBottom": 16,
-  "panelWidth": 720,
-  "panelHeight": 320,
+  "panelWidth": 430,
+  "panelHeight": 210,
 
   "cornerTopLeftTexture": "interface/console/console_top_left",
   "cornerTopRightTexture": "interface/console/console_top_right",
@@ -28,8 +28,8 @@
   "enterButtonIdleTexture": "interface/console/console_enter_button_idle",
   "enterButtonHoverTexture": "interface/console/console_enter_button_hover",
   "enterButtonPressTexture": "interface/console/console_enter_button_press",
-  "enterButtonWidth": 80,
-  "enterButtonHeight": 32,
+  "enterButtonWidth": 64,
+  "enterButtonHeight": 26,
   "enterButtonInsetRight": 16,
   "enterButtonInsetBottom": 14,
 
@@ -46,17 +46,17 @@
   "scrollBarInsetBottom": 60,
 
   "inputInsetLeft": 16,
-  "inputInsetRight": 104,
+  "inputInsetRight": 88,
   "inputInsetBottom": 14,
-  "inputHeight": 36,
+  "inputHeight": 26,
 
   "logInsetLeft": 16,
-  "logInsetRight": 48,
+  "logInsetRight": 16,
   "logInsetTop": 30,
-  "logInsetBottom": 60,
+  "logInsetBottom": 48,
 
-  "logFontSize": 16,
-  "inputFontSize": 18,
+  "logFontSize": 13,
+  "inputFontSize": 14,
   "logMaxLines": 200,
   "openOnStart": false
 }

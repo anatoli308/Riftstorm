@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using Riftstorm.Game.UI.Console.Commands;
+using Riftstorm.Game.Player;
 using Tolik.Riftstorm.Runtime.Core;
+using Unity.Netcode;
 
 namespace Riftstorm.Game.UI.Console.States
 {
@@ -12,7 +14,7 @@ namespace Riftstorm.Game.UI.Console.States
     /// <remarks>
     /// Parser-Regeln (KISS):
     /// <list type="bullet">
-    ///   <item>Eingaben ohne fuehrenden <c>/</c> werden (vorerst) wie Plain-Chat ignoriert.</item>
+    ///   <item>Eingaben ohne fuehrenden <c>/</c> gehen an den aktiven Chatkanal.</item>
     ///   <item>Erstes Token (nach dem Slash) ist der case-insensitive Command-Name.</item>
     ///   <item>Weitere Tokens werden durch Whitespace gesplittet und als Argumente uebergeben.</item>
     /// </list>
@@ -22,6 +24,7 @@ namespace Riftstorm.Game.UI.Console.States
         private static readonly char[] k_TokenSeparators = new[] { ' ', '\t' };
 
         private readonly Dictionary<string, IConsoleCommand> m_Commands = new();
+        private ChatChannel m_ChatChannel = ChatChannel.World;
 
         /// <inheritdoc/>
         public override void Enter()
@@ -62,7 +65,7 @@ namespace Riftstorm.Game.UI.Console.States
             string trimmed = raw.Trim();
             if (trimmed[0] != '/')
             {
-                // Reiner Chat-Text — Phase 2 (Server-Broadcast) noch nicht angebunden.
+                SendChat(trimmed);
                 return;
             }
             string body = trimmed.Substring(1);
@@ -79,6 +82,19 @@ namespace Riftstorm.Game.UI.Console.States
             }
 
             string name = tokens[0].ToLowerInvariant();
+            if (name == "1" || name == "2")
+            {
+                m_ChatChannel = name == "1" ? ChatChannel.World : ChatChannel.Region;
+                ConsoleLog.System(m_ChatChannel == ChatChannel.World
+                    ? "Active channel: [1. World]" : "Active channel: [2. Falkenfurt]");
+                int messageStart = body.IndexOfAny(k_TokenSeparators);
+                if (messageStart >= 0)
+                {
+                    string message = body.Substring(messageStart).Trim();
+                    if (message.Length > 0) { SendChat(message); }
+                }
+                return;
+            }
             if (!m_Commands.TryGetValue(name, out IConsoleCommand command))
             {
                 ConsoleLog.Add($"Unknown command: /{name}", ConsoleChannel.Error);
@@ -91,6 +107,19 @@ namespace Riftstorm.Game.UI.Console.States
                 args[i - 1] = tokens[i];
             }
             command.Execute(args);
+        }
+
+        private void SendChat(string message)
+        {
+            NetworkManager manager = NetworkManager.Singleton;
+            NetworkObject player = manager != null && manager.IsConnectedClient
+                ? manager.LocalClient?.PlayerObject : null;
+            if (player == null || !player.TryGetComponent<PlayerIdentity>(out PlayerIdentity identity))
+            {
+                ConsoleLog.Error("Chat requires a connected local player.");
+                return;
+            }
+            identity.SendChat(m_ChatChannel, message);
         }
     }
 }

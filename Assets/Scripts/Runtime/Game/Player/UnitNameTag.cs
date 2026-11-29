@@ -40,14 +40,9 @@ namespace Riftstorm.Game.Player
         [SerializeField] private Transform m_Anchor;
 
         /// <summary>
-        /// Versatz (in Metern) entlang der KAMERA-Screen-Up-Richtung, mit dem das
-        /// Label &#252;ber den Kopf gehoben wird. Bewusst KEIN fester Welt-Offset:
-        /// Ein Welt-Offset mit Y-Anteil projiziert unter der Perspektiv-Kamera nur
-        /// im Bildzentrum stabil (dort h&#228;lt die Follow-Cam den Spieler). Off-Center-
-        /// Einheiten wie NPCs w&#252;rden dadurch radial vom Kopf wegdriften. Der Wert
-        /// reproduziert den bisherigen Player-Look (Netto-Screen-Up war zuvor 0.8).
-        /// Bewusst NICHT serialisiert, damit alte Prefab-Werte den Default nicht
-        /// &#252;berschreiben k&#246;nnen.
+        /// Versatz vom Anker entlang der Screen-Up-Richtung in Welt-Einheiten.
+        /// Der Spieler-Anker liegt am Fuss; das Label liegt dadurch 0,8 Einheiten
+        /// darueber. NPC-Anker koennen separat positioniert sein.
         /// </summary>
         private const float k_ScreenUpWorldOffset = 0.8f;
         [SerializeField] private Color m_Color = Color.white;
@@ -285,16 +280,7 @@ namespace Riftstorm.Game.Player
                 return;
             }
 
-            // Welt-Anker: Basis-Punkt der Einheit + Versatz entlang der KAMERA-
-            // Screen-Up-Richtung (cam.transform.up). Bewusst KEIN fester Welt-Offset
-            // und KEIN Welt-Y-Offset: Ein fester Welt-Offset mit Y-Anteil projiziert
-            // unter der Perspektiv-Kamera nur im Bildzentrum stabil \u2014 dort h\u00e4lt die
-            // Follow-Cam den Spieler. Off-Center-Einheiten (NPCs) driften dadurch
-            // radial vom Kopf weg ("schwimmen"). cam.transform.up zeigt immer in
-            // Screen-Up-Richtung, sodass das Label f\u00fcr JEDE Einheit an gleicher
-            // Bildschirm-Position \u00fcber dem Kopf sitzt \u2014 unabh\u00e4ngig von ihrer Lage
-            // zur Kamera. Bewusst KEIN Renderer-Bounds-Lookup: FLARE-Layer liegen
-            // flach auf der XZ-Ebene und ihre Bounds wandern pro Animationsframe.
+            // A stable anchor avoids label movement as FLARE sprite bounds animate.
             Vector3 basePos = m_Anchor != null ? m_Anchor.position : transform.position;
             Vector3 worldPos = basePos + (cam.transform.up * k_ScreenUpWorldOffset);
             Vector3 screen = cam.WorldToScreenPoint(worldPos);

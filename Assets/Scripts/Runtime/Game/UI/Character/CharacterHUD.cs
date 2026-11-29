@@ -4,6 +4,7 @@ using Riftstorm.Game.Combat;
 using Riftstorm.Gameplay.Combat;
 using Riftstorm.Game.Items;
 using Riftstorm.Game.UI;
+using Riftstorm.Game.UI.Console;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -804,6 +805,10 @@ namespace Riftstorm.Game.UI.Character
 
         private void OnToggleCharacter(InputAction.CallbackContext _)
         {
+            if (ChatFocusState.IsTyping)
+            {
+                return;
+            }
             ApplyVisibility(!m_Visible);
         }
 

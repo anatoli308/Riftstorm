@@ -43,6 +43,29 @@ Welt-, Gebäude-, Dach- und Detailgrafiken sind von den unsichtbaren Kollisionsz
 getrennt. FLARE-Richtung ist Datenzustand; Sprite-Roots werden nicht dafür verkippt.
 Weitere Verträge: [Map](ISOMETRIC_MAP.md), [Animation](ANIMATION.md).
 
+## Chat Und Netzwerkdiagnose
+
+Das Chatfenster unten links öffnet die Eingabe mit Enter und schließt sie mit
+Escape. `/1` wählt den voreingestellten World-Kanal, `/2` die Startregion
+Falkenfurt; Text nach dem Kanalbefehl wird unmittelbar gesendet. Andere
+Slash-Befehle bleiben lokal. Normale Nachrichten laufen im zuletzt gewählten
+Kanal über das eigene `PlayerIdentity` zum Server. Für Region-Nachrichten
+bestimmt der Server die Empfänger anhand ihrer Position auf der vorhandenen
+Startkarten-Tilemap. Das ist noch kein Regions- oder Instanzsystem: getrennte
+Karten mit überlappenden Koordinaten benötigen eine eigene autoritative
+Zuordnung. Der Server verwendet den replizierten Spielernamen, begrenzt
+Nachrichten auf 200 Zeichen und 509 UTF-8-Bytes und drosselt sie kanalübergreifend
+auf eine Nachricht pro 0,5 Sekunden. Es gibt
+keine serverseitige Historie oder nachträgliche Zustellung; der lokale ConsoleLog
+bleibt wie bisher über Szenenwechsel erhalten.
+
+Im Editor und Development-Build startet auf Clients automatisch der Runtime Net
+Stats Monitor aus Multiplayer Tools: RTT, gesendete/empfangene Bytes und Pakete.
+Er ist keine FPS- oder Ursachenanalyse; für CPU-/GPU-Spitzen den Unity Profiler
+verwenden. Der Monitor läuft nicht im regulären Release oder auf einem Server.
+Ein lokaler Server-/Client-Roundtrip und die Anzeige des Monitors wurden am
+2026-11-29 geprüft; Verteilung an einen zweiten Client bleibt zu prüfen.
+
 ## Nachweisgrenzen
 
 Dieser Überblick basiert auf den genannten Ownern, Asmdefs und dem Szenenfluss.

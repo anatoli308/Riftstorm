@@ -5,12 +5,10 @@ namespace Riftstorm.Game.UI.Console
     /// <summary>
     /// Datengetriebene Konfiguration fuer das ingame Server-Chat-Fenster
     /// (<see cref="ConsoleHUD"/>). Quelle: <c>StreamingAssets/interface/console_config.json</c>.
-    /// Mirror der Source-<c>ConsoleWindow.cpp</c>: 9-Slice-Frame, Close-Button (Escape),
-    /// Enter-Button (Return), Scroll-Up/Down-Buttons, ScrollBar, PromptBox (Log + Input).
+    /// Layout fuer Chatverlauf und Eingabe. Aeltere Textur- und Scroll-Button-Felder
+    /// bleiben fuer bestehende Konfigurationsdateien erhalten, werden aber nicht gezeichnet.
     /// </summary>
     /// <remarks>
-    /// Alle Texture-Keys sind extensionslose Pfade unter <c>Assets/Art</c>
-    /// (siehe <see cref="Management.TextureManagement.TextureManager"/>).
     /// Layoutwerte sind in Pixeln. Fehlt das JSON oder einzelne Keys, gelten
     /// die Defaults hier.
     /// </remarks>

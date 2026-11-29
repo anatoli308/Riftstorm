@@ -4,6 +4,13 @@ The Game scene uses the existing Grid/World (Isometric Z As Y), with a 192x192
 starter region built from Assets/Art/tiles. It includes six village buildings,
 a spawn plaza, garden plots, two river crossings, a pond and a ruined outpost.
 This is a finite authored starting region, not an infinite streamed MMO world.
+The editor builder uses the configured seed for parts of the decoration; it does
+not generate a random settlement or synchronize a persistent world seed at runtime.
+There is currently no separate enterable cave or dungeon in this map flow.
+
+The read-only Dreadmyst reference separates map-cell terrain, collision, zone and
+area data from client rendering and loads server maps through a map manager.
+Riftstorm does not yet have an equivalent runtime map/instance lifecycle.
 
 ## Editing
 
@@ -94,7 +101,13 @@ with up/down inputs. Validate Terrain Transitions measures opaque interiors and
 faded exposed edges in all four soft-terrain atlases. These are focused engine
 checks, not a complete live multiplayer playtest.
 
+The player nametag anchor is at the prefab origin; UnitNameTag adds 0.8 world units
+in screen-up direction. The separately authored NPC anchors are unchanged.
+
 Logs/starter-world-validation.txt records the actual Unity checks.
+The existing saved world was revalidated on 2026-11-29; all 15 spawn anchors
+also resolved to the Falkenfurt region's ground tiles. This does not verify
+multiplayer region routing or future dungeon transitions.
 Logs/isometric-map-preview.png shows the village, and Logs/starter-world-overview.png
 shows the whole region. Runtime and editor builds
 were checked; a live server/client Play Mode session remains to be tested.

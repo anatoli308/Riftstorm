@@ -1,6 +1,7 @@
 using System;
 using Riftstorm.Game.Items;
 using Riftstorm.Game.UI;
+using Riftstorm.Game.UI.Console;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -394,6 +395,10 @@ namespace Riftstorm.Game.UI.Inventory
 
         private void OnToggleInventory(InputAction.CallbackContext _)
         {
+            if (ChatFocusState.IsTyping)
+            {
+                return;
+            }
             ApplyVisibility(!m_Visible);
         }
 

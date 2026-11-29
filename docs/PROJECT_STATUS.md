@@ -9,7 +9,8 @@ Status beschreibt überprüfbare Implementierung, nicht automatisch getestetes G
 | Map | 192x192 Region mit Hausansichten, Wäldern, Dorfobjekten, Brücken und weichen Terrain-Overlays | 36.864 Bodenzellen, 15 freie Spawns, 33.566 verbundene begehbare Zellen, Hauptwege/Brücken, Kantenpixel und Gebäude-Sweep geprüft |
 | Rendering | Orthografische XY-Kamera, FLARE-Layer, Y-Sortierung und getrennte Map-Layer | Dorf-/Gesamtvorschau gerendert; kein kompletter Combat-Playtest |
 | Kampf / Equipment / Spells | Bestehende datengetriebene Runtime und Netcode-Pfade | Ältere Audits sind Quellen, kein heutiger Vollständigkeitsnachweis |
-| Tests | Python-Importer-Tests vorhanden; Unity Test Framework installiert | Keine Projekt-Test-Asmdefs/Testdateien unter Assets beim Setup-Check gefunden |
+| Chat | `/1 World` und `/2 Falkenfurt`, serverseitige Filterung anhand der Startkartenfläche | Zehn EditMode-Tests am 2026-11-29 bestanden; Region-Routing mit mehreren Clients offen |
+| Tests | Python-Importer-Tests und gezielte Unity-EditMode-Tests für Chat vorhanden | Kein Ersatz für Multiplayer-Tests |
 | Copilot-Pflege | Thematisch getrennte Regeln, aktuelle Docs, historische Referenztrennung | 5 Regressionstests, 18 Dokumente und strikte Pylance-Diagnostik geprüft; kein semantischer Komplettaudit |
 | Unity MCP | Laufende Riftstorm-Editorverbindung | Native Console-/Menü- und Custom-Tool-Aufrufe erfolgreich; Instanz und Editorzustand gelesen |
 

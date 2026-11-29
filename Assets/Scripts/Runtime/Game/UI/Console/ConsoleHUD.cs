@@ -1,7 +1,5 @@
 using System.Collections.Generic;
 using Riftstorm.Management.FontManagement;
-using Riftstorm.Management.TextureManagement;
-using Tolik.Riftstorm.Runtime.ApplicationLifecycle;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
@@ -9,15 +7,8 @@ using UnityEngine.UIElements;
 namespace Riftstorm.Game.UI.Console
 {
     /// <summary>
-    /// In-Game Server-Chat-Fenster (Source-Style, unten-links). Mirror von
-    /// <c>source_client/ConsoleWindow.cpp</c>: 9-Slice-Frame, scrollbarer Backlog,
-    /// TextField fuer Eingabe, Close-Button (Escape), Enter-Button (Return),
-    /// Scroll-Up/Down-Buttons. Datenquelle: <see cref="ConsoleConfig"/> aus
-    /// <c>StreamingAssets/interface/console_config.json</c>. Texturen via
-    /// <see cref="TextureManager"/> (ServiceLocator). Toggle-Input via
-    /// code-erzeugte <see cref="InputAction"/> auf <c>&lt;Keyboard&gt;/enter</c>
-    /// (Open) - Close passiert ueber Button-Click oder ESC im fokussierten TextField,
-    /// damit ESC ausserhalb der Konsole weiterhin den <c>ClearTarget</c>-Input frei laesst.
+    /// World chat and local console view with a scrollable backlog and Enter/Escape input.
+    /// Layout is loaded from <see cref="ConsoleConfig"/>.
     /// </summary>
     /// <remarks>
     /// Reines UI mit lokalem <see cref="ConsoleLog"/> als Datenquelle und
@@ -37,7 +28,6 @@ namespace Riftstorm.Game.UI.Console
 
         private UIDocument m_Document;
         private ConsoleConfig m_Config;
-        private TextureManager m_TextureManager;
 
         private VisualElement m_Root;
         private VisualElement m_Panel;
@@ -48,10 +38,8 @@ namespace Riftstorm.Game.UI.Console
 
         private InputAction m_ToggleAction;
         private bool m_InputActive;
-        // True direkt nach OnToggleActionPerformed, damit der GLEICHE Enter-Press,
-        // der die Input-Row geoeffnet hat, nicht sofort vom fokussierten TextField
-        // als Submit/Close interpretiert wird (Open+Close im selben Frame).
-        private bool m_SwallowNextEnterKeyDown;
+        // The Enter key that opens the input must not submit it in the same frame.
+        private int m_InputOpenedFrame = -1;
 
         private void OnEnable()
         {
@@ -65,7 +53,6 @@ namespace Riftstorm.Game.UI.Console
 
             m_Config = ConsoleConfigLoader.Load();
             ConsoleLog.SetMaxLines(m_Config.logMaxLines);
-            m_TextureManager = ServiceLocator.Get<TextureManager>();
 
             BuildVisualTree();
             HydrateBacklog();
@@ -132,125 +119,41 @@ namespace Riftstorm.Game.UI.Console
             m_Panel.pickingMode = PickingMode.Position;
             m_Root.Add(m_Panel);
 
-            BuildNineSliceFrame(m_Panel);
+            m_Panel.style.backgroundColor = new Color(0.035f, 0.045f, 0.06f, 0.82f);
+            m_Panel.style.borderTopWidth = 1;
+            m_Panel.style.borderBottomWidth = 1;
+            m_Panel.style.borderLeftWidth = 1;
+            m_Panel.style.borderRightWidth = 1;
+            Color border = new(0.4f, 0.48f, 0.56f, 0.65f);
+            m_Panel.style.borderTopColor = border;
+            m_Panel.style.borderBottomColor = border;
+            m_Panel.style.borderLeftColor = border;
+            m_Panel.style.borderRightColor = border;
+            m_Panel.style.borderTopLeftRadius = 4;
+            m_Panel.style.borderTopRightRadius = 4;
+            m_Panel.style.borderBottomLeftRadius = 4;
+            m_Panel.style.borderBottomRightRadius = 4;
+            Label title = new("1 WORLD  |  2 REGION  |  ENTER TO CHAT") { name = "console-title", pickingMode = PickingMode.Ignore };
+            title.style.position = Position.Absolute;
+            title.style.left = m_Config.logInsetLeft;
+            title.style.top = 8;
+            title.style.color = new Color(0.75f, 0.85f, 1f);
+            title.style.fontSize = m_Config.logFontSize;
+            UIFonts.Apply(title, UIFonts.Heading);
+            m_Panel.Add(title);
             BuildLogView(m_Panel);
             BuildInputField(m_Panel);
-            BuildButtons(m_Panel);
-        }
-
-        private void BuildNineSliceFrame(VisualElement parent)
-        {
-            // Source-Layout: 4 Ecken mit fester cornerWidth x cornerHeight,
-            // 4 Kanten stretchen zwischen den Ecken (Dicke = cornerHeight bzw.
-            // cornerWidth, damit Kantengrafik nahtlos an die Ecken anschliesst),
-            // Center fuellt den Innenbereich. Edgethickness aus dem JSON wird
-            // bewusst ignoriert, weil die Ecken-PNGs die optische Rahmendicke
-            // bereits vorgeben — andernfalls entstehen sichtbare Luecken.
-            float cw = m_Config.cornerWidth;
-            float ch = m_Config.cornerHeight;
-
-            // Center (liegt unter den Kanten, fuellt den Innenbereich exakt)
-            AddSliceStretch(parent, "console-center", m_Config.centerTexture, cw, cw, ch, ch);
-
-            // Kanten (stretchen zwischen den Ecken)
-            AddSliceStretchHorizontal(parent, "console-edge-top", m_Config.edgeTopTexture, cw, cw, top: 0f, height: ch);
-            AddSliceStretchHorizontal(parent, "console-edge-bottom", m_Config.edgeBottomTexture, cw, cw, bottom: 0f, height: ch);
-            AddSliceStretchVertical(parent, "console-edge-left", m_Config.edgeLeftTexture, ch, ch, left: 0f, width: cw);
-            AddSliceStretchVertical(parent, "console-edge-right", m_Config.edgeRightTexture, ch, ch, right: 0f, width: cw);
-
-            // Ecken (feste Groesse, in den vier Panel-Ecken verankert)
-            AddSliceCorner(parent, "console-corner-tl", m_Config.cornerTopLeftTexture,     left: 0f,        right: float.NaN, top: 0f,         bottom: float.NaN, cw, ch);
-            AddSliceCorner(parent, "console-corner-tr", m_Config.cornerTopRightTexture,    left: float.NaN, right: 0f,        top: 0f,         bottom: float.NaN, cw, ch);
-            AddSliceCorner(parent, "console-corner-bl", m_Config.cornerBottomLeftTexture,  left: 0f,        right: float.NaN, top: float.NaN,  bottom: 0f,        cw, ch);
-            AddSliceCorner(parent, "console-corner-br", m_Config.cornerBottomRightTexture, left: float.NaN, right: 0f,        top: float.NaN,  bottom: 0f,        cw, ch);
-        }
-
-        /// <summary>
-        /// Center-Slice: stretcht in beide Achsen zwischen den vier Insets.
-        /// </summary>
-        private void AddSliceStretch(VisualElement parent, string elementName, string textureKey,
-            float left, float right, float top, float bottom)
-        {
-            VisualElement el = CreateSlice(elementName, textureKey);
-            el.style.left = left;
-            el.style.right = right;
-            el.style.top = top;
-            el.style.bottom = bottom;
-            parent.Add(el);
-        }
-
-        /// <summary>
-        /// Horizontale Kante (Top/Bottom): stretcht zwischen left/right,
-        /// feste Hoehe, an top ODER bottom verankert.
-        /// </summary>
-        private void AddSliceStretchHorizontal(VisualElement parent, string elementName, string textureKey,
-            float left, float right, float height,
-            float top = float.NaN, float bottom = float.NaN)
-        {
-            VisualElement el = CreateSlice(elementName, textureKey);
-            el.style.left = left;
-            el.style.right = right;
-            el.style.height = height;
-            if (!float.IsNaN(top)) el.style.top = top;
-            if (!float.IsNaN(bottom)) el.style.bottom = bottom;
-            parent.Add(el);
-        }
-
-        /// <summary>
-        /// Vertikale Kante (Left/Right): stretcht zwischen top/bottom,
-        /// feste Breite, an left ODER right verankert.
-        /// </summary>
-        private void AddSliceStretchVertical(VisualElement parent, string elementName, string textureKey,
-            float top, float bottom, float width,
-            float left = float.NaN, float right = float.NaN)
-        {
-            VisualElement el = CreateSlice(elementName, textureKey);
-            el.style.top = top;
-            el.style.bottom = bottom;
-            el.style.width = width;
-            if (!float.IsNaN(left)) el.style.left = left;
-            if (!float.IsNaN(right)) el.style.right = right;
-            parent.Add(el);
-        }
-
-        /// <summary>
-        /// Ecke: feste width x height, an je einer horizontalen + vertikalen
-        /// Kante verankert (genau eines von left/right und eines von top/bottom
-        /// ist gesetzt, das jeweils andere ist <see cref="float.NaN"/>).
-        /// </summary>
-        private void AddSliceCorner(VisualElement parent, string elementName, string textureKey,
-            float left, float right, float top, float bottom, float width, float height)
-        {
-            VisualElement el = CreateSlice(elementName, textureKey);
-            if (!float.IsNaN(left)) el.style.left = left;
-            if (!float.IsNaN(right)) el.style.right = right;
-            if (!float.IsNaN(top)) el.style.top = top;
-            if (!float.IsNaN(bottom)) el.style.bottom = bottom;
-            el.style.width = width;
-            el.style.height = height;
-            parent.Add(el);
-        }
-
-        /// <summary>
-        /// Gemeinsame Basis fuer alle Slice-Elemente: absolute Positionierung,
-        /// pickingMode = Ignore (Klicks gehen ans Panel), Textur per
-        /// <see cref="TextureManager"/> geladen.
-        /// </summary>
-        private VisualElement CreateSlice(string elementName, string textureKey)
-        {
-            VisualElement el = new() { name = elementName };
-            el.style.position = Position.Absolute;
-            el.pickingMode = PickingMode.Ignore;
-            Texture2D tex = LoadTexture(textureKey);
-            if (tex != null)
-            {
-                el.style.backgroundImage = new StyleBackground(tex);
-            }
-            else
-            {
-                Debug.LogWarning($"[ConsoleHUD] Missing texture for slice '{elementName}': key='{textureKey}'");
-            }
-            return el;
+            Button send = new(SubmitFromInput) { name = "console-enter", text = "Send" };
+            send.style.position = Position.Absolute;
+            send.style.right = m_Config.enterButtonInsetRight;
+            send.style.bottom = m_Config.enterButtonInsetBottom;
+            send.style.width = m_Config.enterButtonWidth;
+            send.style.height = m_Config.enterButtonHeight;
+            send.style.color = k_ColorStandard;
+            send.style.backgroundColor = new Color(0.15f, 0.21f, 0.28f, 0.9f);
+            UIFonts.Apply(send, UIFonts.Body);
+            m_EnterButton = send;
+            m_Panel.Add(send);
         }
 
         private void BuildLogView(VisualElement parent)
@@ -262,12 +165,8 @@ namespace Riftstorm.Game.UI.Console
             m_LogView.style.top = m_Config.logInsetTop;
             m_LogView.style.bottom = m_Config.logInsetBottom;
             m_LogView.mode = ScrollViewMode.Vertical;
-            // Unity rendert sonst ZWEI Scrollbars: einmal die ScrollView-eigene
-            // und einmal unsere dekorative Scroll-Lane mit Up/Down-Buttons (Source-
-            // Style). Beide ausblenden, gescrollt wird ueber Mausrad +
-            // Scroll-Up/Down-Buttons.
             m_LogView.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
-            m_LogView.verticalScrollerVisibility = ScrollerVisibility.Hidden;
+            m_LogView.verticalScrollerVisibility = ScrollerVisibility.Auto;
             parent.Add(m_LogView);
         }
 
@@ -334,115 +233,6 @@ namespace Riftstorm.Game.UI.Console
             m_InputRow.Add(m_InputField);
         }
 
-        private void BuildButtons(VisualElement parent)
-        {
-            // Close-Button (top-right) — schliesst NUR die Input-Row, das Chat-
-            // Fenster selbst bleibt persistent sichtbar (WoW-Style).
-            VisualElement close = BuildStatefulButton(
-                "console-close",
-                m_Config.closeButtonIdleTexture,
-                m_Config.closeButtonHoverTexture,
-                m_Config.closeButtonPressTexture,
-                m_Config.closeButtonSize, m_Config.closeButtonSize,
-                onClick: () => SetInputActive(false));
-            close.style.right = m_Config.closeButtonInsetRight;
-            close.style.top = m_Config.closeButtonInsetTop;
-            parent.Add(close);
-
-            // Enter-Button (bottom-right). Wird zusammen mit der Input-Row
-            // ein-/ausgeblendet, damit er nicht ohne Eingabefeld stehen bleibt.
-            m_EnterButton = BuildStatefulButton(
-                "console-enter",
-                m_Config.enterButtonIdleTexture,
-                m_Config.enterButtonHoverTexture,
-                m_Config.enterButtonPressTexture,
-                m_Config.enterButtonWidth, m_Config.enterButtonHeight,
-                onClick: SubmitFromInput);
-            m_EnterButton.style.right = m_Config.enterButtonInsetRight;
-            m_EnterButton.style.bottom = m_Config.enterButtonInsetBottom;
-            parent.Add(m_EnterButton);
-
-            // ScrollBar-Hintergrund (dekorativ)
-            Texture2D scrollBarTex = LoadTexture(m_Config.scrollBarTexture);
-            if (scrollBarTex != null)
-            {
-                VisualElement scrollBar = new() { name = "console-scrollbar" };
-                scrollBar.style.position = Position.Absolute;
-                scrollBar.style.right = m_Config.scrollBarInsetRight;
-                scrollBar.style.top = m_Config.scrollBarInsetTop;
-                scrollBar.style.bottom = m_Config.scrollBarInsetBottom;
-                scrollBar.style.width = m_Config.scrollButtonSize;
-                scrollBar.style.backgroundImage = new StyleBackground(scrollBarTex);
-                scrollBar.pickingMode = PickingMode.Ignore;
-                parent.Add(scrollBar);
-            }
-
-            // Scroll-Up (top right of scroll lane)
-            VisualElement scrollUp = BuildStatefulButton(
-                "console-scroll-up",
-                m_Config.scrollUpIdleTexture,
-                m_Config.scrollUpHoverTexture,
-                m_Config.scrollUpPressTexture,
-                m_Config.scrollButtonSize, m_Config.scrollButtonSize,
-                onClick: () => ScrollBy(-m_Config.logFontSize * 3f));
-            scrollUp.style.right = m_Config.scrollBarInsetRight;
-            scrollUp.style.top = m_Config.scrollBarInsetTop - m_Config.scrollButtonSize - 2f;
-            parent.Add(scrollUp);
-
-            // Scroll-Down (bottom right of scroll lane)
-            VisualElement scrollDown = BuildStatefulButton(
-                "console-scroll-down",
-                m_Config.scrollDownIdleTexture,
-                m_Config.scrollDownHoverTexture,
-                m_Config.scrollDownPressTexture,
-                m_Config.scrollButtonSize, m_Config.scrollButtonSize,
-                onClick: () => ScrollBy(m_Config.logFontSize * 3f));
-            scrollDown.style.right = m_Config.scrollBarInsetRight;
-            scrollDown.style.bottom = m_Config.scrollBarInsetBottom - m_Config.scrollButtonSize - 2f;
-            parent.Add(scrollDown);
-        }
-
-        private VisualElement BuildStatefulButton(
-            string elementName, string idleKey, string hoverKey, string pressKey,
-            float width, float height, System.Action onClick)
-        {
-            Texture2D idle = LoadTexture(idleKey);
-            Texture2D hover = LoadTexture(hoverKey) ?? idle;
-            Texture2D press = LoadTexture(pressKey) ?? idle;
-
-            VisualElement btn = new() { name = elementName };
-            btn.style.position = Position.Absolute;
-            btn.style.width = width;
-            btn.style.height = height;
-            btn.pickingMode = PickingMode.Position;
-            if (idle != null)
-            {
-                btn.style.backgroundImage = new StyleBackground(idle);
-            }
-
-            btn.RegisterCallback<PointerEnterEvent>(_ =>
-            {
-                if (hover != null) btn.style.backgroundImage = new StyleBackground(hover);
-            });
-            btn.RegisterCallback<PointerLeaveEvent>(_ =>
-            {
-                if (idle != null) btn.style.backgroundImage = new StyleBackground(idle);
-            });
-            btn.RegisterCallback<PointerDownEvent>(_ =>
-            {
-                if (press != null) btn.style.backgroundImage = new StyleBackground(press);
-            });
-            btn.RegisterCallback<PointerUpEvent>(evt =>
-            {
-                if (hover != null) btn.style.backgroundImage = new StyleBackground(hover);
-                if (evt.button == 0)
-                {
-                    onClick?.Invoke();
-                }
-            });
-            return btn;
-        }
-
         // ---------------------------------------------------------------------
         // State + Events
         // ---------------------------------------------------------------------
@@ -485,10 +275,8 @@ namespace Riftstorm.Game.UI.Console
             {
                 return;
             }
-            // Den naechsten Enter-KeyDown auf dem TextField verwerfen — sonst
-            // schliesst der eben aufgemachte Input sich sofort wieder, weil
-            // dieselbe Enter-Taste auch durch das UIToolkit-Eventsystem laeuft.
-            m_SwallowNextEnterKeyDown = true;
+            // Ignore only the opening key event, not the next Enter press.
+            m_InputOpenedFrame = Time.frameCount;
             SetInputActive(true);
         }
 
@@ -496,9 +284,8 @@ namespace Riftstorm.Game.UI.Console
         {
             if (evt.keyCode == KeyCode.Return || evt.keyCode == KeyCode.KeypadEnter)
             {
-                if (m_SwallowNextEnterKeyDown)
+                if (m_InputOpenedFrame == Time.frameCount)
                 {
-                    m_SwallowNextEnterKeyDown = false;
                     evt.StopPropagation();
                     return;
                 }
@@ -532,19 +319,9 @@ namespace Riftstorm.Game.UI.Console
                 return;
             }
             m_InputField.SetValueWithoutNotify(string.Empty);
+            ChatFocusState.SetTyping(true);
             ConsoleLog.SubmitCommand(text);
             SetInputActive(false);
-        }
-
-        private void ScrollBy(float delta)
-        {
-            if (m_LogView == null)
-            {
-                return;
-            }
-            Vector2 off = m_LogView.scrollOffset;
-            off.y = Mathf.Max(0f, off.y + delta);
-            m_LogView.scrollOffset = off;
         }
 
         private void ScrollToBottom()
@@ -597,11 +374,16 @@ namespace Riftstorm.Game.UI.Console
                 return;
             }
             Label label = new(line.Text) { name = "console-line" };
+            label.enableRichText = false;
             label.style.color = new StyleColor(ColorFor(line.Channel));
             label.style.fontSize = m_Config.logFontSize;
             label.style.whiteSpace = WhiteSpace.Normal;
             UIFonts.Apply(label, UIFonts.Body);
             m_LogView.Add(label);
+            while (m_LogView.contentContainer.childCount > m_Config.logMaxLines && m_LogView.contentContainer.childCount > 1)
+            {
+                m_LogView.contentContainer.RemoveAt(0);
+            }
         }
 
         private static Color ColorFor(ConsoleChannel channel) => channel switch
@@ -614,17 +396,5 @@ namespace Riftstorm.Game.UI.Console
             _ => k_ColorStandard,
         };
 
-        // ---------------------------------------------------------------------
-        // Helpers
-        // ---------------------------------------------------------------------
-
-        private Texture2D LoadTexture(string key)
-        {
-            if (string.IsNullOrEmpty(key) || m_TextureManager == null)
-            {
-                return null;
-            }
-            return m_TextureManager.GetTexture(key);
-        }
     }
 }

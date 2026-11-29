@@ -7,7 +7,7 @@ namespace Riftstorm.Game.UI.Console
     /// <summary>
     /// Channel / Farbe einer Console-Zeile. Mirror der Source-<c>ConsoleColors</c>:
     /// Standard = weiss, Error = rot, Warning = gelb, System = grau (z.B. autoexec),
-    /// Command = cyan (User-Echo "[CMD]: ..."), Chat = hellblau (spaeterer Server-Broadcast).
+    /// Command = cyan (User-Echo "[CMD]: ..."), Chat = hellblau (Server-Broadcast).
     /// </summary>
     public enum ConsoleChannel
     {
@@ -21,7 +21,7 @@ namespace Riftstorm.Game.UI.Console
         System = 3,
         /// <summary>Echo eines vom User eingegebenen Commands (cyan, Source: "[CMD]: ...").</summary>
         Command = 4,
-        /// <summary>Server-Chat-Broadcast (hellblau) - kommt in Phase 2 ueber NGO rein.</summary>
+        /// <summary>Server-Chat-Broadcast (hellblau).</summary>
         Chat = 5,
     }
 
@@ -72,13 +72,13 @@ namespace Riftstorm.Game.UI.Console
         /// <summary>
         /// Wird gefeuert, wenn der User im <see cref="ConsoleHUD"/> einen Command
         /// eingibt und mit Enter / Enter-Button abschickt. Konsument ist der
-        /// <c>ConsoleManager</c> (Phase 2), der die Zeile parst und ausfuehrt.
+        /// <c>ConsoleManager</c>, der Nachrichten und Commands verarbeitet.
         /// </summary>
         public static event Action<string> CommandSubmitted;
 
         /// <summary>
-        /// Wird von <see cref="ConsoleHUD"/> aufgerufen, wenn der User Enter drueckt
-        /// oder den Enter-Button klickt. Echo + Event-Fan-out passiert hier zentral.
+        /// Wird von <see cref="ConsoleHUD"/> beim Absenden aufgerufen.
+        /// Nur Slash-Befehle werden lokal als Command angezeigt.
         /// </summary>
         public static void SubmitCommand(string command)
         {
@@ -86,9 +86,17 @@ namespace Riftstorm.Game.UI.Console
             {
                 return;
             }
-            CommandEcho(command);
+            string trimmed = command.TrimStart();
+            if (trimmed.StartsWith("/", StringComparison.Ordinal) && !IsChannelCommand(trimmed))
+            {
+                CommandEcho(command);
+            }
             CommandSubmitted?.Invoke(command);
         }
+
+        private static bool IsChannelCommand(string text) =>
+            text.Length >= 2 && (text[1] == '1' || text[1] == '2')
+            && (text.Length == 2 || text[2] == ' ' || text[2] == '\t');
 
         /// <summary>Aktuelle Snapshot-Kopie aller Zeilen (oldest first).</summary>
         public static IReadOnlyCollection<ConsoleLine> Snapshot() => new List<ConsoleLine>(s_Lines);

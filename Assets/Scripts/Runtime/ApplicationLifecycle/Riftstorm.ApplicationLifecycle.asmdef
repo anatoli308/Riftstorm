@@ -14,7 +14,11 @@
         "Unity.InputSystem",
         "Unity.Netcode.Runtime",
         "Unity.Networking.Transport",
-        "Unity.DedicatedServer.MultiplayerRoles"
+        "Unity.DedicatedServer.MultiplayerRoles",
+        "Unity.Multiplayer.Tools.NetStats",
+        "Unity.Multiplayer.Tools.MetricTypes",
+        "Unity.Multiplayer.Tools.NetStatsMonitor.Component",
+        "Unity.Multiplayer.Tools.NetStatsMonitor.Configuration"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

@@ -3,6 +3,7 @@ using Riftstorm.Game.Movement;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.Tilemaps;
 
 namespace Riftstorm.Game.World
 {
@@ -16,6 +17,20 @@ namespace Riftstorm.Game.World
         {
             if (m_SpawnPoints.Length == 0) { return transform.position; }
             return m_SpawnPoints[(int)(clientId % (ulong)m_SpawnPoints.Length)].position;
+        }
+
+        /// <summary>Checks whether a server position belongs to this map's ground.</summary>
+        public bool ContainsPosition(Vector3 position)
+        {
+            Transform world = transform.parent != null ? transform.parent.Find("World") : null;
+            Tilemap ground = world != null ? world.GetComponent<Tilemap>() : null;
+            if (ground == null)
+            {
+                Debug.LogError("[IsometricMapSpawn] Cannot resolve the World tilemap for region membership.");
+                return false;
+            }
+            position.z = ground.transform.position.z;
+            return ground.HasTile(ground.WorldToCell(position));
         }
 
         /// <summary>Subscribes to scene completion so players created in Boot enter this map.</summary>
