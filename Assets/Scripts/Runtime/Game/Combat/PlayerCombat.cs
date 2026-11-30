@@ -269,23 +269,23 @@ namespace Riftstorm.Game.Combat
 
             // Audio-Bridge fuer SpellVisualSpawner registrieren (Gameplay-
             // Assembly darf SoundManager/ServiceLocator nicht direkt sehen).
-            SpellVisualAudioHook.ClipResolver ??= ResolveSpellVisualClip;
+            SpellVisualAudioHook.SoundPlayer ??= PlaySpellVisualSound;
         }
 
         /// <summary>
-        /// Resolver fuer <see cref="SpellVisualAudioHook.ClipResolver"/>. Mappt
-        /// einen Sound-Dateinamen (inkl. Extension) auf einen <see cref="AudioClip"/>
-        /// via <see cref="SoundManager"/>. No-Op (<c>null</c>) wenn der Manager
+        /// Player fuer <see cref="SpellVisualAudioHook.SoundPlayer"/>. Spielt
+        /// einen Sound-Dateinamen (inkl. Extension) ueber den
+        /// <see cref="SoundManager"/> an einer Weltposition. No-Op wenn der Manager
         /// noch nicht im ServiceLocator registriert ist.
         /// </summary>
-        private AudioClip ResolveSpellVisualClip(string fileName)
+        private void PlaySpellVisualSound(string fileName, Vector3 position)
         {
             if (string.IsNullOrEmpty(fileName))
             {
-                return null;
+                return;
             }
             m_SoundManager ??= ServiceLocator.Get<SoundManager>();
-            return m_SoundManager != null ? m_SoundManager.GetClip(fileName) : null;
+            m_SoundManager?.PlayAtPoint(fileName, position);
         }
 
         /// <inheritdoc/>

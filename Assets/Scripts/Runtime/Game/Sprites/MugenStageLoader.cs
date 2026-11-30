@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
+using Riftstorm.Core.Content;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -10,7 +11,7 @@ namespace Riftstorm.Game.Sprites
     /// <summary>
     /// Lädt eine aus MUGEN konvertierte Stage: Definition aus
     /// <c>StreamingAssets/Custom_Stages/&lt;Name&gt;/</c>, Atlas-Seiten aus
-    /// <c>Assets/Art/Custom_Stages/&lt;Name&gt;/</c>.
+    /// <c>Art/Custom_Stages/&lt;Name&gt;/</c> (siehe <see cref="RuntimeContent.ArtParentPath"/>).
     /// </summary>
     public sealed class MugenStageLoader
     {
@@ -26,7 +27,7 @@ namespace Riftstorm.Game.Sprites
             m_JsonFolder = Path.Combine(
                 Application.streamingAssetsPath, "Custom_Stages", stageName);
             m_TextureFolder = Path.Combine(
-                Application.dataPath, "Art", "Custom_Stages", stageName);
+                RuntimeContent.ArtParentPath, RuntimeContent.ArtFolderName, "Custom_Stages", stageName);
             StageName = stageName;
         }
 

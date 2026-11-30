@@ -12,6 +12,7 @@ timestamp does not make an old architecture claim authoritative.
 | Architecture / lifecycle / authority | [Architecture](ARCHITECTURE.md) |
 | Implemented, verified and open work | [Project Status](PROJECT_STATUS.md) |
 | FLARE layers / animation / coordinates | [Animation](ANIMATION.md) |
+| Browser client, content shipping, WebSockets | [Web Build](WEB_BUILD.md) |
 | Copilot prompts / local and CI checks | [AI Workflow](AI_WORKFLOW.md) |
 | Local editor MCP connection | [Unity MCP](UNITY_MCP.md) |
 | Development conventions | [Copilot entry point](../.github/copilot-instructions.md) |
@@ -35,4 +36,4 @@ Review the affected owning document, change code and documentation together, run
 relevant checks and record their limits. Structural checks cannot prove runtime
 semantics; do not change historical dates to hide that distinction.
 
-Reviewed: 2026-11-01
+Reviewed: 2026-11-30

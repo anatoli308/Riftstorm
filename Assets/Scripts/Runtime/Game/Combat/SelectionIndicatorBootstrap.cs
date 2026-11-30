@@ -1,3 +1,4 @@
+using Riftstorm.Core.Content;
 using Riftstorm.Game.UI;
 using Tolik.Riftstorm.Runtime.Gameplay.Combat;
 using UnityEngine;
@@ -12,7 +13,9 @@ namespace Riftstorm.Game.Combat
     /// in dem der <c>TextureManager</c> im <c>ServiceLocator</c> registriert
     /// wird) und vor dem ersten <c>Start()</c> aller Szenen-Objekte —
     /// genau in dem Fenster, das <see cref="HitboxIndicator"/> nutzt, um
-    /// seine Visualisierung lazy in <c>Start()</c> aufzubauen.
+    /// seine Visualisierung lazy in <c>Start()</c> aufzubauen. Im Browser
+    /// wartet es auf <see cref="RuntimeContent.RunWhenReady"/>, also bis Config
+    /// und Texturen vorgeladen sind; das liegt vor dem Laden der Game-Szene.
     /// </summary>
     /// <remarks>
     /// Bewusst in der <c>Riftstorm.Game</c>-Assembly, damit
@@ -23,6 +26,11 @@ namespace Riftstorm.Game.Combat
     internal static class SelectionIndicatorBootstrap
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void PopulateWhenContentIsReady()
+        {
+            RuntimeContent.RunWhenReady(Populate);
+        }
+
         private static void Populate()
         {
             HudConfig cfg = HudConfigLoader.Load();

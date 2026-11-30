@@ -2,22 +2,23 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
+using Riftstorm.Core.Content;
 using UnityEngine;
 using UnityEngine.Networking;
 
 namespace Riftstorm.Gameplay.Combat.Spells.Visuals
 {
     /// <summary>
-    /// Scant <c>StreamingAssets/spells/animations/</c> rekursiv und lädt jedes
+    /// Scant <c>StreamingAssets/spells/animations/</c> und lädt jedes
     /// <c>*.json</c> als <see cref="SpellAnimationDefinition"/> in einen
     /// <see cref="SpellAnimationCatalog"/>. Reiner Service (kein MonoBehaviour);
     /// wird im <c>ApplicationEntryPoint</c> per <c>ServiceLocator.Register</c>
     /// bereitgestellt.
     /// </summary>
     /// <remarks>
-    /// Auf Desktop-Plattformen wird via <see cref="Directory"/> gelistet;
-    /// die Inhalte werden über <see cref="UnityWebRequest"/> gelesen, damit der
-    /// Pfad auch auf Plattformen mit JAR/APK-Zugriff funktioniert.
+    /// Gelistet wird über <see cref="RuntimeContent"/> (Verzeichnis oder, im
+    /// Browser, der Content-Index); die Inhalte werden über
+    /// <see cref="UnityWebRequest"/> gelesen.
     /// </remarks>
     public sealed class SpellAnimationCatalogLoader
     {
@@ -61,13 +62,13 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
                 return m_Cached;
             }
 
-            if (!Directory.Exists(m_AbsoluteFolder))
+            if (!RuntimeContent.DirectoryExists(m_AbsoluteFolder))
             {
                 Debug.LogWarning($"[SpellAnimationCatalogLoader] Ordner fehlt: {m_AbsoluteFolder}");
                 return null;
             }
 
-            string[] files = Directory.GetFiles(m_AbsoluteFolder, "*.json", SearchOption.TopDirectoryOnly);
+            string[] files = RuntimeContent.GetFiles(m_AbsoluteFolder, ".json", SearchOption.TopDirectoryOnly);
             List<SpellAnimationDefinition> defs = new(files.Length);
             int errors = 0;
 

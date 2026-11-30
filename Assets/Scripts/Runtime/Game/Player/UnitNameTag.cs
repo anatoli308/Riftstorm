@@ -318,7 +318,10 @@ namespace Riftstorm.Game.Player
             // zuverlaessige Methode, IMGUI-State-Switching am Label abzuschalten.
             m_Style.normal.textColor = m_Color;
             m_Style.normal.background = null;
+#if UNITY_EDITOR
+            // scaledBackgrounds existiert nur im Editor.
             m_Style.normal.scaledBackgrounds = System.Array.Empty<Texture2D>();
+#endif
             m_Style.hover = m_Style.normal;
             m_Style.active = m_Style.normal;
             m_Style.focused = m_Style.normal;

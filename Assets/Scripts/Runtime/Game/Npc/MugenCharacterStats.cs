@@ -1,5 +1,6 @@
 using System.IO;
 using Newtonsoft.Json;
+using Riftstorm.Core.Content;
 using UnityEngine;
 
 namespace Riftstorm.Game.Npc
@@ -283,7 +284,7 @@ namespace Riftstorm.Game.Npc
                 streamingSubFolder,
                 atlasName + ".stats.json");
 
-            if (!File.Exists(path))
+            if (!RuntimeContent.FileExists(path))
             {
                 Debug.Log($"[MugenCharacterStatsLoader] Keine Stats-Sidecar gefunden ({path}) - Inspector-Defaults aktiv.");
                 return null;
@@ -291,7 +292,7 @@ namespace Riftstorm.Game.Npc
 
             try
             {
-                string json = File.ReadAllText(path);
+                string json = RuntimeContent.ReadAllText(path);
                 MugenCharacterStats stats = JsonConvert.DeserializeObject<MugenCharacterStats>(json);
                 if (stats == null)
                 {

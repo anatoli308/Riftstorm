@@ -1,0 +1,122 @@
+# Web-Build (Browser-Client)
+
+Der Browser-Client ist ein zusätzliches Ziel für die Client-Rolle. Der Dedicated
+Server bleibt ein Standalone-Build; Gameplay-Autorität und Szenenfluss ändern sich
+nicht. Diese Seite beschreibt, was im Browser anders ist und wem es gehört.
+
+## Was Der Browser Nicht Kann
+
+| Einschränkung | Lösung im Projekt |
+|---|---|
+| Kein UDP | UnityTransport in der Boot-Szene nutzt WebSockets, für Server und alle Clients |
+| Kein Dateisystem, nur HTTP | [RuntimeContent](../Assets/Scripts/Runtime/Core/Content/RuntimeContent.cs) statt `File`/`Directory` |
+| Keine Ordner-Scans | [ContentIndex](../Assets/Scripts/Runtime/Core/Content/ContentIndex.cs) aus `content_index.txt` |
+| Kein blockierendes Warten | Sounds und Addressables-Prefabs laden asynchron |
+| Keine Editor-`AssetDatabase` | UI-Fonts sind serialisierte Referenzen am ApplicationEntryPoint |
+
+## Content-Auslieferung
+
+Zur Laufzeit aus Dateien geladene Grafiken und Sounds liegen im Editor unter
+`Assets/Art`, im Build unter `StreamingAssets/Art`; `RuntimeContent.ArtParentPath`
+liefert den jeweils gültigen Elternordner. Der
+[Build-Schritt](../Assets/Scripts/Editor/RuntimeContentBuildStep.cs) läuft nach
+jedem Web-, Windows- und Linux-Build:
+
+- kopiert `Assets/Art` ohne `tiles`, `fonts` und `Shaders` in das gebaute
+  `StreamingAssets/Art`. Diese drei Ordner sind importierte Assets und kommen über
+  Szenen- und Asset-Referenzen in den Build. Dedicated-Server-Builds erhalten
+  keine Art-Kopie.
+- schreibt `StreamingAssets/content_index.txt`, eine Zeile je Datei relativ zu
+  `StreamingAssets`.
+
+Das behebt zugleich die fehlende Art-Auslieferung im Standalone-Client.
+
+## Start-Reihenfolge
+
+[ApplicationEntryPoint](../Assets/Scripts/Runtime/ApplicationLifecycle/ApplicationEntryPoint.cs)
+registriert die Services in Awake. Mit Dateisystem indexieren TextureManager und
+SoundManager dort sofort und die asynchronen Kataloge starten, wie bisher. Im
+Browser läuft stattdessen:
+
+1. `RuntimeContent.PreloadAsync` lädt den Index und alle synchron gelesenen
+   Dateien: `interface/`, Tabellen `_*.json`, `*.stats.json`,
+   `particles/particles.png` sowie `Art/interface`, `Art/item_icons` und
+   `Art/spell_icons`.
+2. TextureManager und SoundManager indexieren, die asynchronen Kataloge starten,
+   danach `RuntimeContent.MarkReady`.
+3. Rollenlogik und Szenenfluss wie bisher.
+4. Im Hintergrund folgen `Art/spells` und `Art/spells2`. Bis sie da sind, liefert
+   `SpellSpriteCache` für diese Frames `null`.
+
+Code, der direkt nach dem Szenen-Load synchron Content liest (z. B.
+`SelectionIndicatorBootstrap`), hängt sich an `RuntimeContent.RunWhenReady`.
+Ein Zugriff vor dem Index wird mit einer Warnung protokolliert und liefert
+"nicht vorhanden"; ein `JsonConfigFile` würde dann dauerhaft Defaults cachen.
+
+Neue synchron gelesene Dateien müssen unter eine der Regeln aus Schritt 1 fallen,
+sonst fehlen sie im Browser. FLARE-Atlanten, Waffen-, Offhand- und
+Spell-Visual-Kataloge laden per `UnityWebRequest` bei Bedarf und brauchen keinen
+Preload.
+
+`SoundManager.PlayAtPoint` spielt, sobald der Clip geladen ist, und verwirft den
+Ton, wenn das länger als 0,75 Sekunden dauert. `GetClip` liefert nur bereits
+geladene Clips und stößt sonst das Laden an.
+
+## Bauen Und Lokal Testen
+
+Das [Build-Menü](../Assets/Scripts/Editor/BuildMenu.cs) unter Riftstorm > Builds
+stellt die Plattform selbst um und baut in feste Ordner:
+
+| Menüpunkt | Ausgabe |
+|---|---|
+| Build Web Client | `Builds/Client/Web` |
+| Build Windows Client | `Builds/Client/Windows/Riftstorm.exe` |
+| Build Windows Server | `Builds/Server/Windows/Riftstorm.exe` |
+| Build Windows Server And Web Client | beide, Server zuerst; der Editor steht danach auf Web |
+
+Der Haken Development Build gilt für alle Punkte und ist anfangs gesetzt.
+Linux ist nicht enthalten, weil das Build-Modul hier nicht installiert ist.
+
+Jeder Plattformwechsel lässt Unity alle plattformabhängigen Assets neu
+verarbeiten. `Assets/Art` wird vollständig von Unity importiert, auch die
+Dateien, die zur Laufzeit nur roh geladen werden; beim Wechsel von Windows Server
+zurück auf Web waren das am 2026-11-30 6.646 Art-Dateien. Der Web-Build dauerte
+mit Wechsel 475 Sekunden, ohne Wechsel 144. Das Menü spart die Handgriffe, nicht
+diese Zeit. Die Art-Kopie selbst dauert rund sechs Sekunden.
+
+Lokal testen:
+
+1. Server starten, nur auf Loopback:
+   `Builds\Server\Windows\Riftstorm.exe --listen-address 127.0.0.1 --port 7777`.
+   Alternativ den Editor in der Play-Mode-Rolle Server starten.
+2. Den Web-Ordner über einen lokalen HTTP-Server ausliefern, nicht per `file://`
+   öffnen: `python -m http.server 8090 --bind 127.0.0.1 --directory Builds/Client/Web`.
+   Decompression Fallback ist aktiv, daher genügt ein einfacher statischer Server.
+3. Im Browser `http://127.0.0.1:8090` öffnen und mit Adresse und Port des Servers
+   verbinden.
+
+Entwickelt wird weiterhin im Editor; er läuft unabhängig von der aktiven
+Plattform mit Dateisystem. Der Web-Build ist nur nötig, um die oben genannten
+Browser-Unterschiede zu prüfen.
+
+## Bekannte Grenzen
+
+- Liegt die Seite auf HTTPS, verlangt der Browser `wss`. TLS am Server oder ein
+  Reverse-Proxy ist nicht eingerichtet.
+- WebSockets laufen über TCP, auch für Standalone-Clients. Bei Paketverlust
+  entstehen eher kurze Hänger als mit UDP.
+- Der Boot-Preload holt rund 800 Einzeldateien, der Hintergrund-Preload rund
+  2.300. Das ist über HTTP/1.1 langsam; Bündeln in wenige Pakete oder Atlanten
+  ist offen.
+- Vorgeladene Dateien bleiben als Bytes im Speicher, darunter die Item-Tabelle
+  mit rund 7 MB.
+- Webserver unterscheiden Groß- und Kleinschreibung. Abweichende Schreibweisen
+  in JSON-Verweisen fallen unter Windows nicht auf.
+- Browser drosseln Hintergrund-Tabs; Verbindungsabbrüche sind dort möglich.
+- OGG wird nicht von jedem Browser dekodiert.
+
+## Nachweis
+
+Siehe [Projektstatus](PROJECT_STATUS.md) für den geprüften Umfang.
+
+Reviewed: 2026-11-30

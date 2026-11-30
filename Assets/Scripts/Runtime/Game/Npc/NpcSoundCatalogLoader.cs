@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using Newtonsoft.Json;
+using Riftstorm.Core.Content;
 using UnityEngine;
 
 namespace Riftstorm.Game.Npc
@@ -83,7 +84,7 @@ namespace Riftstorm.Game.Npc
             s_ByModel = new Dictionary<string, Dictionary<string, List<string>>>(System.StringComparer.OrdinalIgnoreCase);
 
             string path = Path.Combine(Application.streamingAssetsPath, SubFolder, SoundsFileName);
-            if (!File.Exists(path))
+            if (!RuntimeContent.FileExists(path))
             {
                 Debug.LogWarning($"[NpcSoundCatalogLoader] Datei fehlt: {path}");
                 return;
@@ -91,7 +92,7 @@ namespace Riftstorm.Game.Npc
 
             try
             {
-                string json = File.ReadAllText(path);
+                string json = RuntimeContent.ReadAllText(path);
                 List<NpcSoundEntry> entries = JsonConvert.DeserializeObject<List<NpcSoundEntry>>(json);
                 if (entries == null)
                 {

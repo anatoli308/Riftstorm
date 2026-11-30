@@ -1,3 +1,5 @@
+using System;
+using Riftstorm.Core.Content;
 using Riftstorm.Management.FontManagement;
 using Riftstorm.Gameplay.Combat;
 using Riftstorm.Gameplay.Combat.Spells.Visuals;
@@ -34,6 +36,18 @@ namespace Tolik.Riftstorm.Runtime.ApplicationLifecycle
         ConnectionManager m_ConnectionManager;
         public ConnectionManager ConnectionManager => m_ConnectionManager;
 
+        [SerializeField, Tooltip("UI-Fonts aus Assets/Art/fonts. Lookup per Asset-Name aus StreamingAssets/interface/ui_fonts.json.")]
+        Font[] m_UIFonts;
+
+        WeaponCatalogLoader m_WeaponLoader;
+        OffhandCatalogLoader m_OffhandLoader;
+        SpellAnimationCatalogLoader m_SpellAnimationLoader;
+        SpellVisualKitMappingCatalogLoader m_SpellVisualMappingLoader;
+        SpellVisualKitDefinitionCatalogLoader m_SpellVisualKitLoader;
+        ParticleSystemCatalogLoader m_ParticleCatalogLoader;
+        TextureManager m_TextureManager;
+        SoundManager m_SoundManager;
+
         void Awake()
         {
             if (Singleton != null && Singleton != this)
@@ -46,6 +60,10 @@ namespace Tolik.Riftstorm.Runtime.ApplicationLifecycle
             DontDestroyOnLoad(gameObject);
 
             RegisterPureServices();
+            if (RuntimeContent.IsReady)
+            {
+                BeginContentLoads();
+            }
 
             if (m_ConnectionManager == null)
             {
@@ -64,6 +82,7 @@ namespace Tolik.Riftstorm.Runtime.ApplicationLifecycle
             }
 
             ServiceLocator.ClearAll();
+            RuntimeContent.Clear();
         }
 
         [RuntimeInitializeOnLoadMethod]
@@ -75,29 +94,72 @@ namespace Tolik.Riftstorm.Runtime.ApplicationLifecycle
                 return;
             }
 
-            Singleton.InitializeNetworkLogic();
+            Singleton.StartWhenContentIsReady();
+        }
+
+        /// <summary>
+        /// Starts the scene-flow once content is ready. With a file system that is already
+        /// the case; in the browser the synchronously read content is downloaded first.
+        /// </summary>
+        async void StartWhenContentIsReady()
+        {
+            try
+            {
+                if (!RuntimeContent.IsReady)
+                {
+                    await RuntimeContent.PreloadAsync(IsBootContent, destroyCancellationToken);
+                    BeginContentLoads();
+                    RuntimeContent.MarkReady();
+                }
+                InitializeNetworkLogic();
+                await RuntimeContent.PreloadAsync(IsBackgroundContent, destroyCancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                // Entry point was destroyed while content was still downloading.
+            }
+        }
+
+        /// <summary>
+        /// Files that synchronous loaders read: the catalog tables (<c>_*.json</c>), the
+        /// UI configs, MUGEN stat sidecars, the particle atlas and the UI/icon textures.
+        /// </summary>
+        static bool IsBootContent(string relativePath)
+        {
+            string fileName = relativePath.Substring(relativePath.LastIndexOf('/') + 1);
+            return relativePath.StartsWith("interface/", StringComparison.OrdinalIgnoreCase)
+                || relativePath.StartsWith("Art/interface/", StringComparison.OrdinalIgnoreCase)
+                || relativePath.StartsWith("Art/item_icons/", StringComparison.OrdinalIgnoreCase)
+                || relativePath.StartsWith("Art/spell_icons/", StringComparison.OrdinalIgnoreCase)
+                || relativePath.Equals("particles/particles.png", StringComparison.OrdinalIgnoreCase)
+                || fileName.EndsWith(".stats.json", StringComparison.OrdinalIgnoreCase)
+                || (fileName.StartsWith("_", StringComparison.Ordinal)
+                    && fileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>Spell frame textures: too many to block the start, fetched while the client is already usable.</summary>
+        static bool IsBackgroundContent(string relativePath)
+        {
+            return relativePath.StartsWith("Art/spells/", StringComparison.OrdinalIgnoreCase)
+                || relativePath.StartsWith("Art/spells2/", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
         /// Registers pure services (no MonoBehaviour) in the <see cref="ServiceLocator"/>.
-        /// Kicks off async preloads (data-driven catalogs from <c>StreamingAssets</c>) without
-        /// blocking <c>Awake</c>; first consumers will await the same <c>LoadAsync</c> task.
+        /// No I/O happens here; <see cref="BeginContentLoads"/> starts it once the content is reachable.
         /// </summary>
         void RegisterPureServices()
         {
-            WeaponCatalogLoader weaponLoader = new();
-            ServiceLocator.Register(weaponLoader);
-            _ = weaponLoader.LoadAsync();
+            m_WeaponLoader = new WeaponCatalogLoader();
+            ServiceLocator.Register(m_WeaponLoader);
 
-            OffhandCatalogLoader offhandLoader = new();
-            ServiceLocator.Register(offhandLoader);
-            _ = offhandLoader.LoadAsync();
+            m_OffhandLoader = new OffhandCatalogLoader();
+            ServiceLocator.Register(m_OffhandLoader);
 
             // Spell-Animations-Bibliothek (StreamingAssets/spells/animations/*.json).
             // Sprite-Sheet-Definitionen; per Name (= Dateistem) gelookupt.
-            SpellAnimationCatalogLoader spellAnimLoader = new();
-            ServiceLocator.Register(spellAnimLoader);
-            _ = spellAnimLoader.LoadAsync();
+            m_SpellAnimationLoader = new SpellAnimationCatalogLoader();
+            ServiceLocator.Register(m_SpellAnimationLoader);
 
             // Source-Port der Visual-Pipeline (2 Tabellen, mirror der DB):
             //   _visuals.json      → spell_visual_kit  (per Spell-Entry → Kit-IDs)
@@ -105,49 +167,61 @@ namespace Tolik.Riftstorm.Runtime.ApplicationLifecycle
             // Resolver (SpellVisualResolver) baut daraus zur Laufzeit das
             // 3-Phasen-Modell (Casting → Travel → Impact + Aura) fuer den
             // bestehenden WorldSpellAnimation-Player.
-            SpellVisualKitMappingCatalogLoader spellVisualMappingLoader = new();
-            ServiceLocator.Register(spellVisualMappingLoader);
-            _ = spellVisualMappingLoader.LoadAsync();
+            m_SpellVisualMappingLoader = new SpellVisualKitMappingCatalogLoader();
+            ServiceLocator.Register(m_SpellVisualMappingLoader);
 
-            SpellVisualKitDefinitionCatalogLoader spellVisualKitLoader = new();
-            ServiceLocator.Register(spellVisualKitLoader);
-            _ = spellVisualKitLoader.LoadAsync();
+            m_SpellVisualKitLoader = new SpellVisualKitDefinitionCatalogLoader();
+            ServiceLocator.Register(m_SpellVisualKitLoader);
 
             // Partikelsystem-Katalog (StreamingAssets/particles/_particles.json).
             // Source-Port der .psi-Definitionen; vom Client-Visual-Pfad
             // (PlayerCombat.TryTriggerCasterParticles) per Name aus dem Visual-Kit
             // (psystem-Feld) gelookupt und via CasterParticleSpawner instanziiert.
-            ParticleSystemCatalogLoader particleCatalogLoader = new();
-            ServiceLocator.Register(particleCatalogLoader);
-            _ = particleCatalogLoader.LoadAsync();
+            m_ParticleCatalogLoader = new ParticleSystemCatalogLoader();
+            ServiceLocator.Register(m_ParticleCatalogLoader);
 
-            // Scant Application.dataPath/Art rekursiv und indexiert alle Bilddateien
-            // mit Keys ohne Extension (z. B. "interface/unit_frame"). Texturen werden
-            // erst beim ersten GetTexture(key) lazy geladen.
-            TextureManager textureManager = new();
-            ServiceLocator.Register(textureManager);
+            // Indexiert Art rekursiv mit Keys ohne Extension (z. B. "interface/unit_frame").
+            // Texturen werden erst beim ersten GetTexture(key) lazy dekodiert.
+            m_TextureManager = new TextureManager();
+            ServiceLocator.Register(m_TextureManager);
 
             // Resolver für den Gameplay-seitigen Sprite-Cache injizieren. So bleibt
             // Riftstorm.Gameplay frei von Management-/ApplicationLifecycle-Refs.
-            SpellSpriteCache.TextureResolver = textureManager.GetTexture;
+            SpellSpriteCache.TextureResolver = m_TextureManager.GetTexture;
 
-            // Scant Application.dataPath/Art/sounds und persistentDataPath/CustomSounds.
+            // Indexiert Art/sounds und persistentDataPath/CustomSounds.
             // Keys sind Dateinamen inkl. Extension (matched _visual_kits.json -> "sound").
-            // AudioClips werden lazy beim ersten GetClip(...) aus der Datei geladen.
-            SoundManager soundManager = new();
-            ServiceLocator.Register(soundManager);
+            // AudioClips werden beim ersten Abspielen asynchron geladen.
+            m_SoundManager = new SoundManager();
+            ServiceLocator.Register(m_SoundManager);
 
-            // UI-Fonts: laedt alle Fonts aus Assets/Art/fonts. Das Font-Asset
-            // wird im Editor ueber die AssetDatabase geladen. Die Rolle->Name-
+            // UI-Fonts: serialisierte Font-Assets aus Assets/Art/fonts. Die Rolle->Name-
             // Zuordnung kommt zur Laufzeit aus StreamingAssets/interface/ui_fonts.json
             // (UIFontConfigLoader).
-            FontManager fontManager = new();
+            FontManager fontManager = new(m_UIFonts);
             ServiceLocator.Register(fontManager);
 
             // Resolver in den statischen UIFonts-Accessor injizieren. So bleibt
             // Riftstorm.Management frei von ApplicationLifecycle-Refs (Asmdef-Zyklus).
             UIFonts.FontResolver = fontManager.GetFont;
             Debug.Log($"[ApplicationEntryPoint] FontManager mit {fontManager.Count} Font(s) geladen.");
+        }
+
+        /// <summary>
+        /// Indexes textures and sounds and kicks off the async catalog preloads without
+        /// blocking; first consumers will await the same <c>LoadAsync</c> task.
+        /// </summary>
+        void BeginContentLoads()
+        {
+            m_TextureManager.Scan();
+            m_SoundManager.Scan();
+
+            _ = m_WeaponLoader.LoadAsync();
+            _ = m_OffhandLoader.LoadAsync();
+            _ = m_SpellAnimationLoader.LoadAsync();
+            _ = m_SpellVisualMappingLoader.LoadAsync();
+            _ = m_SpellVisualKitLoader.LoadAsync();
+            _ = m_ParticleCatalogLoader.LoadAsync();
         }
 
         /// <summary>

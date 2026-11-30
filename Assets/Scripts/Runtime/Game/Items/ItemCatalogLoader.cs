@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using Newtonsoft.Json;
+using Riftstorm.Core.Content;
 using UnityEngine;
 
 namespace Riftstorm.Game.Items
@@ -180,7 +181,7 @@ namespace Riftstorm.Game.Items
         {
             const string LogTag = "ItemCatalogLoader";
 
-            if (!File.Exists(path))
+            if (!RuntimeContent.FileExists(path))
             {
                 Debug.LogWarning($"[{LogTag}] Datei fehlt: {path}");
                 return new Dictionary<int, ItemTemplate>();
@@ -188,7 +189,7 @@ namespace Riftstorm.Game.Items
 
             try
             {
-                string json = File.ReadAllText(path);
+                string json = RuntimeContent.ReadAllText(path);
                 Dictionary<int, ItemTemplate> result =
                     JsonConvert.DeserializeObject<Dictionary<int, ItemTemplate>>(json)
                     ?? new Dictionary<int, ItemTemplate>();

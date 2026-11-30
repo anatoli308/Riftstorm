@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using Newtonsoft.Json;
+using Riftstorm.Core.Content;
 using UnityEngine;
 
 namespace Riftstorm.Game.Items
@@ -98,7 +99,7 @@ namespace Riftstorm.Game.Items
         /// <summary>Laedt das Source-Affix-Dictionary (Key=String EntryId).</summary>
         private static Dictionary<int, ItemAffix> LoadDictionary(string path)
         {
-            if (!File.Exists(path))
+            if (!RuntimeContent.FileExists(path))
             {
                 Debug.LogWarning($"[{LogTag}] Datei fehlt: {path}");
                 return new Dictionary<int, ItemAffix>();
@@ -106,7 +107,7 @@ namespace Riftstorm.Game.Items
 
             try
             {
-                string json = File.ReadAllText(path);
+                string json = RuntimeContent.ReadAllText(path);
                 Dictionary<string, ItemAffix> raw =
                     JsonConvert.DeserializeObject<Dictionary<string, ItemAffix>>(json)
                     ?? new Dictionary<string, ItemAffix>();

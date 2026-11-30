@@ -1,5 +1,6 @@
 using System.IO;
 using System.Threading.Tasks;
+using Riftstorm.Core.Content;
 using Riftstorm.Game.Combat;
 using Riftstorm.Game.Sprites;
 using UnityEngine;
@@ -40,7 +41,7 @@ namespace Riftstorm.Game.Npc
         [Tooltip("Unterordner unter Application.streamingAssetsPath mit den JSONs, z. B. 'Custom_Characters/Truffe'.")]
         [SerializeField] private string m_StreamingSubFolder = "Custom_Characters/Truffe";
 
-        [Tooltip("Unterordner unter Application.dataPath (= Assets/) mit Atlas-PNGs und sounds/, z. B. 'Art/Custom_Characters/Truffe'.")]
+        [Tooltip("Unterordner mit Atlas-PNGs und sounds/ (Editor: unter Assets/, Build: unter StreamingAssets/), z. B. 'Art/Custom_Characters/Truffe'.")]
         [SerializeField] private string m_ArtSubFolder = "Art/Custom_Characters/Truffe";
 
         [Tooltip("Dateiname (ohne .json) des FLARE-Atlas, z. B. 'Truffe'.")]
@@ -86,7 +87,7 @@ namespace Riftstorm.Game.Npc
         public FlareCharacter Character => m_Character;
 
         /// <summary>Ordner mit den extrahierten MUGEN-Samples dieses Charakters.</summary>
-        public string SoundFolder => Path.Combine(Application.dataPath, m_ArtSubFolder, "sounds");
+        public string SoundFolder => Path.Combine(RuntimeContent.ArtParentPath, m_ArtSubFolder, "sounds");
 
         private void Awake()
         {
@@ -148,7 +149,7 @@ namespace Riftstorm.Game.Npc
             }
 
             string jsonFolder = Path.Combine(Application.streamingAssetsPath, m_StreamingSubFolder);
-            string textureFolder = Path.Combine(Application.dataPath, m_ArtSubFolder);
+            string textureFolder = Path.Combine(RuntimeContent.ArtParentPath, m_ArtSubFolder);
             FlareAtlasLoader loader = new(jsonFolder, textureFolder);
             FlareAtlas atlas = await loader.LoadAsync(m_AtlasName);
             if (atlas == null)

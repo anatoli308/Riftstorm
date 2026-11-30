@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
 using UnityEngine.ResourceManagement.AsyncOperations;
@@ -54,6 +55,37 @@ namespace Riftstorm.Management.PrefabManagement
 
             Debug.LogWarning($"[PrefabRegistry] Prefab not found: {key}");
             return null;
+        }
+
+        /// <summary>
+        /// Gibt PrefabData nach Key zurück. Nutzt Cache oder lädt über Addressables,
+        /// ohne den Main Thread zu blockieren.
+        /// </summary>
+        public async Task<PrefabData<T>> GetOrLoadPrefabDataAsync<T>(string key) where T : UnityEngine.Object
+        {
+            if (string.IsNullOrEmpty(key))
+                return null;
+
+            if (m_PrefabCache.TryGetValue(key, out object cached) && cached is PrefabData<T> castedData)
+                return castedData;
+
+            AsyncOperationHandle<T> handle = Addressables.LoadAssetAsync<T>(key);
+            while (!handle.IsDone)
+            {
+                await Task.Yield();
+            }
+
+            if (handle.Status != AsyncOperationStatus.Succeeded || handle.Result == null)
+            {
+                Debug.LogWarning($"[PrefabRegistry] Prefab not found: {key}");
+                Addressables.Release(handle);
+                return null;
+            }
+
+            PrefabData<T> data = PrefabDataFactory.Create(key, handle.Result, PrefabSource.System);
+            data.Handle = handle;
+            m_PrefabCache[key] = data;
+            return data;
         }
 
         /// <summary>

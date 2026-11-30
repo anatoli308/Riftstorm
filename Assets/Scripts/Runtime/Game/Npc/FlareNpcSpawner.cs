@@ -1,5 +1,6 @@
 using System.IO;
 using System.Threading.Tasks;
+using Riftstorm.Core.Content;
 using Riftstorm.Game.Combat;
 using Riftstorm.Game.Sprites;
 using UnityEngine;
@@ -50,7 +51,7 @@ namespace Riftstorm.Game.Npc
         [Tooltip("Unterordner unter Application.streamingAssetsPath, in dem die FLARE-JSONs flach liegen (neben _templates.json). Pfad zur Datei: <StreamingAssets>/<Sub>/<model.Name>.json.")]
         [SerializeField] private string m_AtlasJsonSubFolder = "npc";
 
-        [Tooltip("Unterordner unter Application.dataPath (= Assets/), in dem die zugehoerigen PNG-Texturen liegen. Pfad zur Textur: <Assets>/<Sub>/<image-Feld aus JSON>. Editor-only: bei Builds muessen Texturen via Addressables/Resources kommen.")]
+        [Tooltip("Unterordner mit den zugehoerigen PNG-Texturen: im Editor unter Assets/, im Build unter StreamingAssets/. Pfad zur Textur: <Sub>/<image-Feld aus JSON>.")]
         [SerializeField] private string m_AtlasTextureSubFolder = "Art/npc";
 
         [Header("Wiedergabe")]
@@ -252,7 +253,7 @@ namespace Riftstorm.Game.Npc
             }
 
             string jsonFolder = Path.Combine(Application.streamingAssetsPath, m_AtlasJsonSubFolder);
-            string textureFolder = Path.Combine(Application.dataPath, m_AtlasTextureSubFolder);
+            string textureFolder = Path.Combine(RuntimeContent.ArtParentPath, m_AtlasTextureSubFolder);
             FlareAtlasLoader loader = new(jsonFolder, textureFolder);
             FlareAtlas atlas = await loader.LoadAsync(m_Model.Name);
             if (atlas == null)

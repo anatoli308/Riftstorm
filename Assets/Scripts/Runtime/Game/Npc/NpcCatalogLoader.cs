@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using Newtonsoft.Json;
+using Riftstorm.Core.Content;
 using UnityEngine;
 
 namespace Riftstorm.Game.Npc
@@ -124,7 +125,7 @@ namespace Riftstorm.Game.Npc
         /// </summary>
         private static Dictionary<int, T> LoadDictionary<T>(string path, string logTag)
         {
-            if (!File.Exists(path))
+            if (!RuntimeContent.FileExists(path))
             {
                 Debug.LogWarning($"[{logTag}] Datei fehlt: {path}");
                 return new Dictionary<int, T>();
@@ -132,7 +133,7 @@ namespace Riftstorm.Game.Npc
 
             try
             {
-                string json = File.ReadAllText(path);
+                string json = RuntimeContent.ReadAllText(path);
                 Dictionary<int, T> result =
                     JsonConvert.DeserializeObject<Dictionary<int, T>>(json) ?? new Dictionary<int, T>();
                 Debug.Log($"[{logTag}] {result.Count} Eintraege geladen aus {path}");

@@ -1,14 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
+using Riftstorm.Core.Content;
 using UnityEngine;
 
 namespace Riftstorm.Management.SoundManagement
 {
     /// <summary>
-    /// Pure Service: scannt System-Sounds unter <c>Application.dataPath/Art/sounds</c>
-    /// (Editor &amp; Player-Standalone falls die Dateien ins Build-Output kopiert
-    /// wurden) und Custom-Sounds unter <c>Application.persistentDataPath/CustomSounds</c>.
+    /// Pure Service: indexiert System-Sounds unter <c>Art/sounds</c> (Editor:
+    /// <c>Assets/Art</c>, Build: <c>StreamingAssets/Art</c>, siehe
+    /// <see cref="RuntimeContent.ArtParentPath"/>) und Custom-Sounds unter
+    /// <c>Application.persistentDataPath/CustomSounds</c>.
     /// Keys sind Dateinamen inklusive Extension (z. B. <c>"e3_stereoskill_spell1.ogg"</c>) —
     /// genau das Format, das <c>spell_visual.sound</c> in <c>_visual_kits.json</c> liefert.
     /// </summary>
@@ -16,12 +19,16 @@ namespace Riftstorm.Management.SoundManagement
     /// Architektur-Spiegel des <see cref="Riftstorm.Management.TextureManagement.TextureManager"/>:
     /// SoundManager + SoundRegistry + LazyAudioLoader, ohne weitere
     /// Audio-Pipeline-Stufen. Lookup per Dateiname (inkl. Extension), weil das
-    /// Source-Schema genau so referenziert.
+    /// Source-Schema genau so referenziert. Clips werden asynchron geladen.
     /// </remarks>
     public sealed class SoundManager
     {
-        private const string SystemSubFolder = "Art/sounds";
+        private const string SystemSubFolder = "sounds";
         private const string CustomDirectoryName = "CustomSounds";
+
+        /// <summary>Ein One-Shot, dessen Clip spaeter als nach dieser Zeit fertig laedt, wird verworfen.</summary>
+        private const float MaxPlayDelaySeconds = 0.75f;
+
         private static readonly string[] s_SupportedExtensions = { ".ogg", ".wav", ".mp3", ".aif", ".aiff" };
 
         private readonly SoundRegistry m_Registry = new();
@@ -29,28 +36,60 @@ namespace Riftstorm.Management.SoundManagement
         /// <summary>Direkter Zugriff auf die Registry (fuer Loader-Erweiterungen).</summary>
         public SoundRegistry Registry => m_Registry;
 
-        /// <summary>Konstruktor — scant beide Verzeichnisse und indexiert alle Sound-Dateien.</summary>
-        public SoundManager()
+        /// <summary>
+        /// Indexiert alle Sound-Dateien neu. Der Composition Root ruft das auf,
+        /// sobald der Content erreichbar ist (im Browser erst nach dem Content-Index).
+        /// </summary>
+        public void Scan()
         {
             ScanAllSoundDirectories();
-            Debug.Log($"[SoundManager] Initialized. Indexed {m_Registry.SoundCache.Count} sounds.");
+            Debug.Log($"[SoundManager] Indexed {m_Registry.SoundCache.Count} sounds.");
         }
 
-        /// <summary>Bequemer Accessor: laedt (lazy) und gibt den AudioClip zurueck oder <c>null</c>.</summary>
+        /// <summary>
+        /// Liefert den AudioClip, wenn er bereits geladen ist. Sonst <c>null</c>;
+        /// der Clip wird dann im Hintergrund fuer den naechsten Aufruf geladen.
+        /// </summary>
         public AudioClip GetClip(string fileName)
         {
             SoundData data = m_Registry.GetSoundData(fileName);
-            return data != null && data.HasClip() ? data.Clip : null;
+            if (data != null)
+            {
+                return data.Clip;
+            }
+            _ = LoadClipAsync(fileName);
+            return null;
         }
 
-        /// <summary>Liefert das volle Daten-Objekt (inkl. Pfad/Source).</summary>
+        /// <summary>Laedt (falls noetig) den AudioClip und liefert ihn oder <c>null</c>.</summary>
+        public async Task<AudioClip> LoadClipAsync(string fileName)
+        {
+            SoundData data = await m_Registry.LoadSoundDataAsync(fileName);
+            return data?.Clip;
+        }
+
+        /// <summary>
+        /// Spielt einen 3D-One-Shot an <paramref name="position"/>, sobald der Clip
+        /// geladen ist. Stilles No-Op, wenn der Sound unbekannt ist oder zu spaet fertig wird.
+        /// </summary>
+        public async void PlayAtPoint(string fileName, Vector3 position)
+        {
+            float requestedAt = Time.realtimeSinceStartup;
+            AudioClip clip = await LoadClipAsync(fileName);
+            if (clip != null && Time.realtimeSinceStartup - requestedAt <= MaxPlayDelaySeconds)
+            {
+                AudioSource.PlayClipAtPoint(clip, position);
+            }
+        }
+
+        /// <summary>Liefert das Daten-Objekt (inkl. Pfad/Source), wenn der Clip geladen ist.</summary>
         public SoundData GetSoundData(string fileName) => m_Registry.GetSoundData(fileName);
 
         /// <summary>Wird vom <c>ServiceLocator.ClearAll()</c> per Reflection aufgerufen.</summary>
         public void ClearCache() => m_Registry.ClearCache();
 
         private static string GetSystemSoundsFullPath()
-            => Path.Combine(Application.dataPath, SystemSubFolder);
+            => Path.Combine(RuntimeContent.ArtParentPath, RuntimeContent.ArtFolderName, SystemSubFolder);
 
         private static string GetCustomSoundsFullPath()
             => Path.Combine(Application.persistentDataPath, CustomDirectoryName);
@@ -60,13 +99,19 @@ namespace Riftstorm.Management.SoundManagement
             m_Registry.ClearCache();
 
             string systemPath = GetSystemSoundsFullPath();
-            if (Directory.Exists(systemPath))
+            if (RuntimeContent.DirectoryExists(systemPath))
             {
                 ScanDirectory(systemPath, SoundSource.System);
             }
             else
             {
                 Debug.LogWarning($"[SoundManager] System sound directory missing: {systemPath}");
+            }
+
+            // Custom-Overrides sind lokale Dateien des Spielers; im Browser gibt es sie nicht.
+            if (!RuntimeContent.HasFileSystem)
+            {
+                return;
             }
 
             string customPath = GetCustomSoundsFullPath();
@@ -85,7 +130,7 @@ namespace Riftstorm.Management.SoundManagement
             {
                 try
                 {
-                    all.AddRange(Directory.GetFiles(root, "*" + ext, SearchOption.AllDirectories));
+                    all.AddRange(RuntimeContent.GetFiles(root, ext, SearchOption.AllDirectories));
                 }
                 catch (Exception ex)
                 {

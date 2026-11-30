@@ -19,7 +19,7 @@ namespace Riftstorm.Management.PrefabManagement
         /// <summary>
         /// Lädt ein Prefab synchron über Addressables.
         /// Nutzt Cache falls vorhanden.
-        /// WARNUNG: Blockiert den Main Thread - verwende LoadPrefabAsync wenn möglich!
+        /// WARNUNG: Blockiert den Main Thread und funktioniert nicht im Browser - dort LoadPrefabAsync verwenden!
         /// </summary>
         public T LoadPrefab<T>(string key) where T : UnityEngine.Object
         {
@@ -32,7 +32,8 @@ namespace Riftstorm.Management.PrefabManagement
         /// </summary>
         public async Task<T> LoadPrefabAsync<T>(string key) where T : UnityEngine.Object
         {
-            return await Task.FromResult(LoadPrefab<T>(key));
+            PrefabData<T> data = await m_Registry.GetOrLoadPrefabDataAsync<T>(key);
+            return data?.Prefab;
         }
 
         #endregion

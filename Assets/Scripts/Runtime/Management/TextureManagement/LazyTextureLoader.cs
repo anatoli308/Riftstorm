@@ -1,13 +1,14 @@
 using System;
-using System.IO;
+using Riftstorm.Core.Content;
 using UnityEngine;
 
 namespace Riftstorm.Management.TextureManagement
 {
     /// <summary>
     /// Default-Loader: greift auf bereits gescannte Registry-Eintraege zu und
-    /// laedt die zugehoerige Bilddatei on demand per
-    /// <c>File.ReadAllBytes</c> + <c>Texture2D.LoadImage</c>.
+    /// dekodiert die zugehoerige Bilddatei on demand per
+    /// <see cref="RuntimeContent.ReadAllBytes"/> + <c>Texture2D.LoadImage</c>.
+    /// Im Browser liefert er nur Dateien, die beim Boot vorgeladen wurden.
     /// </summary>
     public sealed class LazyTextureLoader : ITextureLoader
     {
@@ -26,9 +27,13 @@ namespace Riftstorm.Management.TextureManagement
             {
                 return null;
             }
-            if (!File.Exists(data.FilePath))
+            if (!RuntimeContent.IsAvailable(data.FilePath))
             {
-                Debug.LogWarning($"[LazyTextureLoader] File not found: {data.FilePath}");
+                // Im Browser ist eine gelistete Datei evtl. nur noch nicht heruntergeladen.
+                if (RuntimeContent.HasFileSystem)
+                {
+                    Debug.LogWarning($"[LazyTextureLoader] File not found: {data.FilePath}");
+                }
                 return null;
             }
             if (data.HasTexture())
@@ -49,7 +54,7 @@ namespace Riftstorm.Management.TextureManagement
         {
             try
             {
-                byte[] bytes = File.ReadAllBytes(filePath);
+                byte[] bytes = RuntimeContent.ReadAllBytes(filePath);
                 Texture2D tex = new(2, 2, TextureFormat.RGBA32, mipChain: false)
                 {
                     wrapMode = TextureWrapMode.Clamp,

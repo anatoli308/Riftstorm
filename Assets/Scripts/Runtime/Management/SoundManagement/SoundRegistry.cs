@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using UnityEngine;
 
 namespace Riftstorm.Management.SoundManagement
@@ -14,6 +15,7 @@ namespace Riftstorm.Management.SoundManagement
     {
         private readonly Dictionary<string, SoundData> m_SoundCache = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, ISoundLoader> m_CustomLoaders = new();
+        private readonly Dictionary<string, Task<SoundData>> m_PendingLoads = new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>Read-only Sicht auf den Cache (Lookup per Dateiname inkl. Extension).</summary>
         public IReadOnlyDictionary<string, SoundData> SoundCache => m_SoundCache;
@@ -59,8 +61,8 @@ namespace Riftstorm.Management.SoundManagement
         }
 
         /// <summary>
-        /// Liefert (falls noetig: laedt) die <see cref="SoundData"/> zu einem Key
-        /// oder <c>null</c>. Pruefung erfolgt cache-first, dann Loader-Chain.
+        /// Liefert die <see cref="SoundData"/> zu einem Key, wenn ihr Clip bereits
+        /// geladen ist, sonst <c>null</c>. Loest keinen Ladevorgang aus.
         /// </summary>
         public SoundData GetSoundData(string key)
         {
@@ -68,20 +70,44 @@ namespace Riftstorm.Management.SoundManagement
             {
                 return null;
             }
-            if (m_SoundCache.TryGetValue(key, out SoundData cached) && cached.HasClip())
+            return m_SoundCache.TryGetValue(key, out SoundData cached) && cached.HasClip() ? cached : null;
+        }
+
+        /// <summary>
+        /// Liefert (falls noetig: laedt) die <see cref="SoundData"/> zu einem Key
+        /// oder <c>null</c>. Parallele Anfragen fuer denselben Key teilen sich einen Ladevorgang.
+        /// </summary>
+        public async Task<SoundData> LoadSoundDataAsync(string key)
+        {
+            SoundData cached = GetSoundData(key);
+            if (cached != null || string.IsNullOrEmpty(key))
             {
                 return cached;
             }
-            return TryLoadFromLoaders(key);
+            if (m_PendingLoads.TryGetValue(key, out Task<SoundData> pending))
+            {
+                return await pending;
+            }
+
+            Task<SoundData> load = LoadFromLoadersAsync(key);
+            m_PendingLoads[key] = load;
+            try
+            {
+                return await load;
+            }
+            finally
+            {
+                m_PendingLoads.Remove(key);
+            }
         }
 
-        private SoundData TryLoadFromLoaders(string key)
+        private async Task<SoundData> LoadFromLoadersAsync(string key)
         {
             foreach (ISoundLoader loader in m_CustomLoaders.Values)
             {
                 if (loader.CanLoad(key))
                 {
-                    SoundData result = loader.Load(key);
+                    SoundData result = await loader.LoadAsync(key);
                     if (result != null)
                     {
                         return result;

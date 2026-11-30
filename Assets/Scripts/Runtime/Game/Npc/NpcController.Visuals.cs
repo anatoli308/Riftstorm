@@ -319,7 +319,7 @@ namespace Riftstorm.Game.Npc
         /// Loest auf diesem Client den Caster-Sound des Spells aus. Resolved
         /// <c>spellEntry</c> &#8594; <see cref="SpellVisualKitMapping.CastingKit"/>
         /// &#8594; <see cref="SpellVisualKitDefinition.Sound"/> &#8594;
-        /// <see cref="SoundManager.GetClip"/> und spielt einen 3D-One-Shot am NPC.
+        /// <see cref="SoundManager.PlayAtPoint"/> und spielt einen 3D-One-Shot am NPC.
         /// Stilles No-Op falls Mapping/Kit/Sound-Name fehlt. Spiegelt
         /// <c>Combat.PlayerCombat.TryTriggerCasterSound</c>.
         /// </summary>
@@ -348,12 +348,7 @@ namespace Riftstorm.Game.Npc
             {
                 return;
             }
-            AudioClip clip = m_SoundManager.GetClip(kit.Sound);
-            if (clip == null)
-            {
-                return;
-            }
-            AudioSource.PlayClipAtPoint(clip, transform.position);
+            m_SoundManager.PlayAtPoint(kit.Sound, transform.position);
         }
 
         /// <summary>
@@ -527,12 +522,7 @@ namespace Riftstorm.Game.Npc
                 return;
             }
 
-            AudioClip clip = m_SoundManager.GetClip(soundFile);
-            if (clip == null)
-            {
-                return;
-            }
-            AudioSource.PlayClipAtPoint(clip, transform.position);
+            m_SoundManager.PlayAtPoint(soundFile, transform.position);
         }
     }
 }

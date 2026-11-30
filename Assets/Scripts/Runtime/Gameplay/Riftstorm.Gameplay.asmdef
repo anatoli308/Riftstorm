@@ -2,6 +2,7 @@
     "name": "Riftstorm.Gameplay",
     "rootNamespace": "Riftstorm.Gameplay",
     "references": [
+        "Riftstorm.Core",
         "Riftstorm.Shared",
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.InputSystem"

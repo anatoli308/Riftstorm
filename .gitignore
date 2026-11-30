@@ -126,3 +126,5 @@ good_assets
 mugen_stage_data
 mugen_common
 log/
+
+.playwright-mcp

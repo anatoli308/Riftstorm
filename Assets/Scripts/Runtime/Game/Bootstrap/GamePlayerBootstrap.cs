@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Riftstorm.Core.Content;
 using Riftstorm.Game.CameraRig;
 using Riftstorm.Game.Combat;
 using Riftstorm.Game.Input;
@@ -26,7 +27,7 @@ namespace Riftstorm.Game.Bootstrap
         [Header("FLARE Atlas")]
         [Tooltip("Unterordner unter Application.streamingAssetsPath mit den JSON-Atlanten.")]
         [SerializeField] private string m_StreamingSubFolder = "player_male";
-        [Tooltip("Unterordner unter Application.dataPath (Editor: Assets/) mit den PNG-Texturen. Leer = gleicher Ordner wie JSON.")]
+        [Tooltip("Unterordner mit den PNG-Texturen: im Editor unter Assets/, im Build unter StreamingAssets/. Leer = gleicher Ordner wie JSON.")]
         [SerializeField] private string m_TextureSubFolder = "Art/player_male";
         [SerializeField] private string[] m_LayerAtlases = { "default_legs", "default_feet", "default_chest", "default_hands", "head_short", "longsword", "buckler" };
         [SerializeField] private string m_InitialAnimation = "stance";
@@ -245,7 +246,7 @@ namespace Riftstorm.Game.Bootstrap
             {
                 return new FlareAtlasLoader(jsonFolder, jsonFolder);
             }
-            string textureFolder = System.IO.Path.Combine(Application.dataPath, m_TextureSubFolder);
+            string textureFolder = System.IO.Path.Combine(RuntimeContent.ArtParentPath, m_TextureSubFolder);
             return new FlareAtlasLoader(jsonFolder, textureFolder);
         }
 

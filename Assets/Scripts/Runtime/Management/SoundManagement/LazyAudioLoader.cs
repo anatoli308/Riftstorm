@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -8,10 +9,8 @@ namespace Riftstorm.Management.SoundManagement
     /// <summary>
     /// Default-Loader: greift auf bereits gescannte Registry-Eintraege zu und
     /// laedt die zugehoerige Audio-Datei on demand per
-    /// <c>UnityWebRequestMultimedia.GetAudioClip</c>. Synchron blockierend (das
-    /// Pattern spiegelt den <see cref="LazyTextureLoader"/>) — fuer kurze
-    /// Spell-Cast-Sounds (~50 KB .ogg) akzeptabel; ein Async-Pfad kann spaeter
-    /// nachgeruestet werden, sobald Streaming-Sounds dazukommen.
+    /// <c>UnityWebRequestMultimedia.GetAudioClip</c>. Asynchron, weil der Browser
+    /// Audio weder synchron laden noch dekodieren kann.
     /// </summary>
     public sealed class LazyAudioLoader : ISoundLoader
     {
@@ -27,15 +26,10 @@ namespace Riftstorm.Management.SoundManagement
         public bool CanLoad(string key) => m_Registry.SoundCache.ContainsKey(key);
 
         /// <inheritdoc/>
-        public SoundData Load(string key)
+        public async Task<SoundData> LoadAsync(string key)
         {
             if (!m_Registry.SoundCache.TryGetValue(key, out SoundData data))
             {
-                return null;
-            }
-            if (!File.Exists(data.FilePath))
-            {
-                Debug.LogWarning($"[LazyAudioLoader] File not found: {data.FilePath}");
                 return null;
             }
             if (data.HasClip())
@@ -43,16 +37,17 @@ namespace Riftstorm.Management.SoundManagement
                 return data;
             }
 
-            AudioClip clip = LoadClipFromFile(data.FilePath);
-            if (clip != null)
+            AudioClip clip = await LoadClipFromFileAsync(data.FilePath);
+            if (clip == null)
             {
-                clip.name = key;
-                m_Registry.UpdateClip(key, clip);
+                return null;
             }
+            clip.name = key;
+            m_Registry.UpdateClip(key, clip);
             return data;
         }
 
-        private static AudioClip LoadClipFromFile(string filePath)
+        private static async Task<AudioClip> LoadClipFromFileAsync(string filePath)
         {
             try
             {
@@ -60,7 +55,10 @@ namespace Riftstorm.Management.SoundManagement
                 string uri = new Uri(filePath).AbsoluteUri;
                 using UnityWebRequest req = UnityWebRequestMultimedia.GetAudioClip(uri, type);
                 UnityWebRequestAsyncOperation op = req.SendWebRequest();
-                while (!op.isDone) { /* synchroner Spin — Datei liegt lokal, Latenz < 1 ms. */ }
+                while (!op.isDone)
+                {
+                    await Task.Yield();
+                }
 
                 if (req.result != UnityWebRequest.Result.Success)
                 {

@@ -87,6 +87,12 @@ namespace Riftstorm.Game.Input
             m_CancelMouseAction = new InputAction(binding: "<Mouse>/rightButton");
             m_CancelKeyAction = new InputAction(binding: "<Keyboard>/escape");
 
+            // Dedicated Server: keine Shader im Build und niemand, der Bodenziele waehlt.
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+            {
+                return;
+            }
+
             BuildRing(ref m_ReticleRing, "GroundTargetPicker_Reticle", m_ReticleColor, m_ReticleLineWidth);
             BuildRing(ref m_RangeRing, "GroundTargetPicker_Range", m_RangeColor, m_RangeLineWidth);
             m_ReticleRing.enabled = false;

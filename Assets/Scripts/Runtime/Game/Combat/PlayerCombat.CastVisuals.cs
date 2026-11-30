@@ -331,7 +331,7 @@ namespace Riftstorm.Game.Combat
         /// Loest auf diesem Client den Caster-Sound des Spells aus.
         /// Resolved <c>spellEntry</c> → <see cref="SpellVisualKitMapping.CastingKit"/>
         /// → <see cref="SpellVisualKitDefinition.Sound"/> (Dateiname inkl. Extension,
-        /// z. B. <c>"skill_heal.wav"</c>) → <see cref="SoundManager.GetClip"/>. Wird
+        /// z. B. <c>"skill_heal.wav"</c>) → <see cref="SoundManager.PlayAtPoint"/>. Wird
         /// parallel zu Cast-Pose / Cast-Particles aus <see cref="BeginCastClientRpc"/>
         /// bei Cast-START auf allen Peers gefeuert. Stilles No-Op falls Mapping/Kit/
         /// Sound-Name nicht im Index vorhanden.
@@ -361,14 +361,9 @@ namespace Riftstorm.Game.Combat
             {
                 return;
             }
-            AudioClip clip = m_SoundManager.GetClip(kit.Sound);
-            if (clip == null)
-            {
-                return;
-            }
             // 3D one-shot am Caster; PlayClipAtPoint zerstoert das temporäre GO automatisch
             // nach Clip-Ende. Event-Frequenz (Cast-Start) ist niedrig genug fuer dieses Pattern.
-            AudioSource.PlayClipAtPoint(clip, transform.position);
+            m_SoundManager.PlayAtPoint(kit.Sound, transform.position);
         }
 
         /// <summary>

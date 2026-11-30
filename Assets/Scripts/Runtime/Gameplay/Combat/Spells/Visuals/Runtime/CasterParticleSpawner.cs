@@ -1,3 +1,4 @@
+using Riftstorm.Core.Content;
 using UnityEngine;
 
 namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
@@ -359,11 +360,11 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
                 ParticleSystemCatalogLoader.DefaultSubFolder,
                 "particles.png");
 
-            if (System.IO.File.Exists(atlasPath))
+            if (RuntimeContent.FileExists(atlasPath))
             {
                 try
                 {
-                    byte[] bytes = System.IO.File.ReadAllBytes(atlasPath);
+                    byte[] bytes = RuntimeContent.ReadAllBytes(atlasPath);
                     Texture2D real = new(2, 2, TextureFormat.RGBA32, mipChain: false);
                     if (real.LoadImage(bytes))
                     {

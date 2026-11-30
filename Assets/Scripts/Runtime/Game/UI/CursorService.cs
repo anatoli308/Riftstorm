@@ -123,11 +123,14 @@ namespace Riftstorm.Game.UI
                 {
                     filterMode = FilterMode.Bilinear,
                     wrapMode = TextureWrapMode.Clamp,
-                    // Pflicht fuer CursorMode.ForceSoftware: Unity behandelt
-                    // sonst Alpha als regulaeren Kanal und warnt beim Apply.
-                    alphaIsTransparency = true,
                     name = source.name + "_Cursor"
                 };
+#if UNITY_EDITOR
+                // Pflicht fuer CursorMode.ForceSoftware: Unity behandelt
+                // sonst Alpha als regulaeren Kanal und warnt beim Apply.
+                // Das Property existiert nur im Editor.
+                scaled.alphaIsTransparency = true;
+#endif
                 scaled.ReadPixels(new Rect(0, 0, newWidth, newHeight), 0, 0);
                 scaled.Apply(false, false);
                 return scaled;

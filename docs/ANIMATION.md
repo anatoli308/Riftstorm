@@ -8,7 +8,8 @@ Owner erhält die automatisch angebundene Kamera.
 ## Datenfluss
 
 1. FlareAtlasLoader lädt JSON aus StreamingAssets/player_male und Texturen aus
-	Art/player_male über den vorhandenen Loader-/Cache-Pfad.
+	Art/player_male über den vorhandenen Loader-/Cache-Pfad. Art liegt im Editor
+	unter Assets, im Build unter StreamingAssets.
 2. FlareLayerAnimator stellt einzelne Körper-/Ausrüstungs-Layer dar.
 3. FlareCharacter koordiniert Animation und FLARE-Richtungsindex.
 4. PlayerMovement bindet Visuals; PlayerCombatVisuals und EquipmentVisuals übernehmen
@@ -30,11 +31,11 @@ darauf ab. Die frühere umgekehrte Nord-/Süd-Annahme wurde gegen reale Atlasbil
 korrigiert; der Test umfasst alle acht Hin-/Rückkonvertierungen und echte
 Player-Prefab-Simulation. NPC-Facing und MUGEN-Hitboxrotation sind nachgezogen.
 
-Der aktuelle Texturpfad über Application.dataPath/Art ist nicht automatisch ein
-Nachweis korrekter Standalone-/Server-Asset-Auslieferung. Änderungen an Deployment
-und Loader-Lifecycle brauchen eigene Verifikation.
+Die Art-Texturen kopiert ein Build-Schritt nach StreamingAssets/Art; Details und
+Nachweisgrenzen stehen im [Web-Build](WEB_BUILD.md). Dedicated-Server-Builds
+erhalten keine Art-Kopie.
 
 Ältere Import-/Richtungsnotizen: [Referenzindex](../referenzen/README.md).
 Welt-/Kameravertrag: [Map](ISOMETRIC_MAP.md). Diese Seite ist kein MUGEN-Vollständigkeitsaudit.
 
-Reviewed: 2026-11-01
+Reviewed: 2026-11-30 (Texturpfad; übrige Abschnitte 2026-11-01)

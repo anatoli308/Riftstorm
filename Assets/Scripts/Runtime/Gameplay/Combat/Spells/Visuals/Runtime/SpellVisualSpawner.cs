@@ -252,17 +252,7 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
             {
                 return;
             }
-            System.Func<string, AudioClip> resolver = SpellVisualAudioHook.ClipResolver;
-            if (resolver == null)
-            {
-                return;
-            }
-            AudioClip clip = resolver(phase.SoundFile);
-            if (clip == null)
-            {
-                return;
-            }
-            AudioSource.PlayClipAtPoint(clip, worldPosition);
+            SpellVisualAudioHook.SoundPlayer?.Invoke(phase.SoundFile, worldPosition);
         }
 
         /// <summary>

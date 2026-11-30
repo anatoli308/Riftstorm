@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
+using Riftstorm.Core.Content;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -39,7 +40,7 @@ namespace Riftstorm.Game.Sprites
             }
 
             string path = Path.Combine(m_SoundFolder, $"{group}_{index}.wav");
-            if (!File.Exists(path))
+            if (!RuntimeContent.FileExists(path))
             {
                 // Negativ-Eintrag, damit ein fehlendes Sample nicht bei jedem Move erneut sucht.
                 m_Clips[key] = null;

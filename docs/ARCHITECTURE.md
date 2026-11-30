@@ -13,15 +13,19 @@
 | Sprite-Layer / Owner-Kamera | [GamePlayerBootstrap](../Assets/Scripts/Runtime/Game/Bootstrap/GamePlayerBootstrap.cs) |
 
 ApplicationEntryPoint bleibt mit DontDestroyOnLoad bestehen. Awake registriert
-Services und beginnt Katalog-Preloads. Manche Loads werden nicht gemeinsam awaited;
-ein einheitliches Ready-Gate ist damit nicht belegt. Die Rollenlogik startet separat
-über den Runtime-Initialize-Pfad. Server laden Game nach erfolgreichem Start über
-NGO, Clients laden Metagame. Host ist in diesem Einstieg nicht offiziell unterstützt.
+Services, indexiert Texturen und Sounds und beginnt die Katalog-Preloads. Im
+Browser geschieht das Indexieren erst nach dem Content-Preload im
+Runtime-Initialize-Pfad (siehe [Web-Build](WEB_BUILD.md)). Die Rollenlogik startet
+über denselben Pfad. Die asynchronen Kataloge werden weiterhin nicht gemeinsam
+awaited; ein einheitliches Ready-Gate für sie ist damit nicht belegt. Server laden Game
+nach erfolgreichem Start über NGO, Clients laden Metagame. Host ist in diesem
+Einstieg nicht offiziell unterstützt. Der Transport ist WebSocket für alle Rollen.
 
 ## Abhängigkeiten
 
 Die Assemblies trennen Core, Gameplay, Management, ApplicationLifecycle, Networking,
-Game und Metagame. Game und Metagame haben getrennte MVC-Owner und referenzieren
+Game und Metagame. Gameplay referenziert Core für den Content-Zugriff, aber weder
+Management noch ApplicationLifecycle. Game und Metagame haben getrennte MVC-Owner und referenzieren
 nicht einfach gegenseitig sämtliche Implementierungen. Asmdefs sind maßgeblich,
 nicht die gelegentlich veralteten generierten csproj-Dateien.
 
@@ -72,4 +76,4 @@ Dieser Überblick basiert auf den genannten Ownern, Asmdefs und dem Szenenfluss.
 Er ist kein semantischer Komplettaudit aller Combat-, Auth- oder Backend-Pfade.
 Offene und verifizierte Zustände: [Projektstatus](PROJECT_STATUS.md).
 
-Reviewed: 2026-11-01
+Reviewed: 2026-11-30 (Bootstrap, Assemblies und Transport; übrige Abschnitte 2026-11-01)

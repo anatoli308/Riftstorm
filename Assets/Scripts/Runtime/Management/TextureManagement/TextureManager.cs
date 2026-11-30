@@ -1,14 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Riftstorm.Core.Content;
 using UnityEngine;
 
 namespace Riftstorm.Management.TextureManagement
 {
     /// <summary>
-    /// Pure Service: scannt System-Texturen unter <c>Application.dataPath/Art</c>
-    /// (Editor &amp; Player-Standalone falls die Dateien ins Build-Output kopiert
-    /// wurden) und Custom-Texturen unter <c>Application.persistentDataPath/CustomTextures</c>.
+    /// Pure Service: indexiert System-Texturen unter <c>Art</c> (Editor:
+    /// <c>Assets/Art</c>, Build: <c>StreamingAssets/Art</c>, siehe
+    /// <see cref="RuntimeContent.ArtParentPath"/>) und Custom-Texturen unter
+    /// <c>Application.persistentDataPath/CustomTextures</c>.
     /// Keys sind relative Pfade ohne Extension (z. B. <c>"interface/unit_frame"</c>).
     /// </summary>
     /// <remarks>
@@ -18,7 +20,6 @@ namespace Riftstorm.Management.TextureManagement
     /// </remarks>
     public sealed class TextureManager
     {
-        private const string SystemSubFolder = "Art";
         private const string CustomDirectoryName = "CustomTextures";
         private static readonly string[] s_SupportedExtensions = { ".png", ".jpg", ".jpeg", ".tga", ".tif", ".tiff" };
 
@@ -26,10 +27,14 @@ namespace Riftstorm.Management.TextureManagement
 
         public TextureRegistry Registry => m_Registry;
 
-        public TextureManager()
+        /// <summary>
+        /// Indexiert alle Textur-Dateien neu. Der Composition Root ruft das auf,
+        /// sobald der Content erreichbar ist (im Browser erst nach dem Content-Index).
+        /// </summary>
+        public void Scan()
         {
             ScanAllTextureDirectories();
-            Debug.Log($"[TextureManager] Initialized. Indexed {m_Registry.TextureCache.Count} textures.");
+            Debug.Log($"[TextureManager] Indexed {m_Registry.TextureCache.Count} textures.");
         }
 
         /// <summary>Bequemer Accessor: laedt (lazy) und gibt die Texture2D zurueck oder null.</summary>
@@ -45,7 +50,7 @@ namespace Riftstorm.Management.TextureManagement
         public void ClearCache() => m_Registry.ClearCache();
 
         private static string GetSystemTexturesFullPath()
-            => Path.Combine(Application.dataPath, SystemSubFolder);
+            => Path.Combine(RuntimeContent.ArtParentPath, RuntimeContent.ArtFolderName);
 
         private static string GetCustomTexturesFullPath()
             => Path.Combine(Application.persistentDataPath, CustomDirectoryName);
@@ -55,13 +60,19 @@ namespace Riftstorm.Management.TextureManagement
             m_Registry.ClearCache();
 
             string systemPath = GetSystemTexturesFullPath();
-            if (Directory.Exists(systemPath))
+            if (RuntimeContent.DirectoryExists(systemPath))
             {
                 ScanDirectory(systemPath, TextureSource.System);
             }
             else
             {
                 Debug.LogWarning($"[TextureManager] System texture directory missing: {systemPath}");
+            }
+
+            // Custom-Overrides sind lokale Dateien des Spielers; im Browser gibt es sie nicht.
+            if (!RuntimeContent.HasFileSystem)
+            {
+                return;
             }
 
             string customPath = GetCustomTexturesFullPath();
@@ -80,7 +91,7 @@ namespace Riftstorm.Management.TextureManagement
             {
                 try
                 {
-                    all.AddRange(Directory.GetFiles(root, "*" + ext, SearchOption.AllDirectories));
+                    all.AddRange(RuntimeContent.GetFiles(root, ext, SearchOption.AllDirectories));
                 }
                 catch (Exception ex)
                 {
@@ -88,25 +99,16 @@ namespace Riftstorm.Management.TextureManagement
                 }
             }
 
+            string normalizedRoot = ContentIndex.Normalize(root);
             foreach (string filePath in all)
             {
-                string fileName = Path.GetFileNameWithoutExtension(filePath);
-                string relative = GetRelativePath(root, filePath);
-                string key = Path
-                    .Combine(Path.GetDirectoryName(relative) ?? string.Empty, fileName)
-                    .Replace('\\', '/');
+                string relative = ContentIndex.Normalize(filePath).Substring(normalizedRoot.Length + 1);
+                string key = relative.Substring(0, relative.Length - Path.GetExtension(relative).Length);
 
                 TextureData data = TextureDataFactory.Create(key, filePath, null, source);
                 m_Registry.RegisterTextureData(data);
             }
             Debug.Log($"[TextureManager] Scanned {root}: {all.Count} files ({source})");
-        }
-
-        private static string GetRelativePath(string basePath, string fullPath)
-        {
-            Uri baseUri = new(basePath + Path.DirectorySeparatorChar);
-            Uri fullUri = new(fullPath);
-            return Uri.UnescapeDataString(baseUri.MakeRelativeUri(fullUri).ToString());
         }
     }
 }

@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using Newtonsoft.Json;
+using Riftstorm.Core.Content;
 using UnityEngine;
 
 namespace Riftstorm.Core.Configuration
@@ -53,7 +54,7 @@ namespace Riftstorm.Core.Configuration
             m_LoadAttempted = true;
 
             string path = Path.Combine(Application.streamingAssetsPath, m_SubFolder, m_FileName);
-            if (!File.Exists(path))
+            if (!RuntimeContent.FileExists(path))
             {
                 Debug.Log($"[{m_LogTag}] Kein Config gefunden ({path}) - Defaults aktiv.");
                 m_Cached = new T();
@@ -62,7 +63,7 @@ namespace Riftstorm.Core.Configuration
 
             try
             {
-                string json = File.ReadAllText(path);
+                string json = RuntimeContent.ReadAllText(path);
                 m_Cached = (m_Settings == null
                     ? JsonConvert.DeserializeObject<T>(json)
                     : JsonConvert.DeserializeObject<T>(json, m_Settings)) ?? new T();
