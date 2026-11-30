@@ -77,16 +77,33 @@ stellt die Plattform selbst um und baut in feste Ordner:
 | Build Release (Linux Server And Web Client) | beide ohne Development-Flag; das Paar für [Distribution](DISTRIBUTION.md) |
 
 Der Haken Development Build gilt für die einzelnen Punkte und ist anfangs gesetzt.
-Optimize Web Code (Slow Build) schaltet die Wasm-Code-Optimierung von Shorter
-Build Time auf Runtime Speed; ohne Haken baut der Web-Client deutlich schneller
-und läuft langsamer. Jeder Build schreibt `build_info.json` mit Version und Paket
-in seinen Ausgabeordner.
+Er bestimmt beim Web-Client auch die Wasm-Code-Optimierung: mit Haken Shorter
+Build Time (baut deutlich schneller, läuft langsamer), ohne Haken und im
+Release-Build Runtime Speed. Jeder Build schreibt `build_info.json` mit Version
+und Paket in seinen Ausgabeordner.
 
 Web-Einstellungen im Projekt: eigenes
 [Template](../Assets/WebGLTemplates/Riftstorm/index.html) mit fensterfüllendem
 Canvas, Build-Dateien nach Inhalts-Hash benannt, gzip mit Decompression Fallback
 (nur ohne Development-Flag; Development-Builds sind unkomprimiert), IL2CPP Code
 Generation auf Faster (smaller) builds.
+
+Laufzeit-Einstellungen, Stand 2026-11-30:
+
+| Einstellung | Wert | Grund |
+|---|---|---|
+| Graphics API | Automatisch (WebGL 2) | läuft über die GPU; WebGPU ist nicht aktiviert |
+| Auflösung | Canvas-Größe mal `devicePixelRatio` | das Template setzt keinen eigenen Wert, Unity rendert in Gerätepixeln des Fensters |
+| Power Preference | High Performance | fordert bei zwei GPUs die dedizierte an |
+| WebAssembly 2023 | an | native Wasm-Exceptions, SIMD und Bulk Memory: kleinerer, schnellerer Code |
+| Threads Support | aus | betrifft nur nativen C++-Code, C# bleibt einthreadig; bräuchte COOP/COEP-Header in nginx |
+| Memory | 32 MB Start, 2048 MB Maximum, geometrisches Wachstum | der Heap wächst beim Laden nach Bedarf; der tatsächliche Bedarf ist nicht gemessen |
+| Run In Background | an | sonst hält der Client an, sobald Canvas oder Fenster den Fokus verliert, und die Verbindung läuft in den Timeout. Gilt auch für den Windows-Client |
+| Quality Level | Mobile ([Mobile_RPAsset](../Assets/Settings/Mobile_RPAsset.asset)) | Forward ohne SSAO, Depth- und Opaque-Kopie; Render Scale 1 statt der Vorlage 0,8, damit Sprites nicht hochskaliert werden |
+| Static Batching | aus | Sprites und Tilemaps nutzen es nicht; der SRP Batcher ist an |
+
+WebAssembly 2023, Run In Background und Render Scale 1 wurden am 2026-11-30
+gesetzt und sind noch in keinem Web-Build geprüft.
 
 Jeder Plattformwechsel lässt Unity alle plattformabhängigen Assets neu
 verarbeiten. `Assets/Art` wird vollständig von Unity importiert, auch die
@@ -101,7 +118,9 @@ allein über fünf Minuten. Gemessen am selben Tag ohne Development-Flag: 642
 Sekunden nach Code-Änderungen mit den alten Einstellungen, 459 Sekunden beim
 ersten Build nach der Umstellung auf Faster (smaller) builds (alles neu
 kompiliert), 50 Sekunden ohne Code-Änderung. Wie lange ein Build nach einer
-Code-Änderung mit den neuen Einstellungen dauert, ist noch nicht gemessen. Burst
+Code-Änderung mit den neuen Einstellungen dauert, ist noch nicht gemessen; seit
+dem 2026-11-30 bauen Builds ohne Development-Flag zudem immer mit Runtime Speed.
+Burst
 übersetzt für Web nichts und spielt dabei keine Rolle. Der Linux-Server (Mono)
 baute in 77 Sekunden.
 
@@ -135,6 +154,9 @@ Browser-Unterschiede zu prüfen.
 - Webserver unterscheiden Groß- und Kleinschreibung. Abweichende Schreibweisen
   in JSON-Verweisen fallen unter Windows nicht auf.
 - Browser drosseln Hintergrund-Tabs; Verbindungsabbrüche sind dort möglich.
+  Run In Background hilft nur, solange der Tab sichtbar bleibt.
+- WebAssembly 2023 setzt laut Unity-Dokumentation Chrome 91, Firefox 89 oder
+  Safari 16.4 voraus; ältere Browser laden den Client nicht.
 - OGG-Sounds spielen im Browser nicht: beim ersten Spell-Sound am 2026-11-30 in
   Chromium meldete Unity `Streaming of 'ogg' on this platform is not supported`,
   der `LazyAudioLoader` bekam keinen Clip. Die Sounds unter `Art/sounds` liegen

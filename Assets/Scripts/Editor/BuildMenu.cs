@@ -17,8 +17,6 @@ namespace Riftstorm.EditorTools
         private const string MenuRoot = "Riftstorm/Builds/";
         private const string DevelopmentMenu = MenuRoot + "Development Build";
         private const string DevelopmentPref = "Riftstorm.Builds.Development";
-        private const string OptimizeMenu = MenuRoot + "Optimize Web Code (Slow Build)";
-        private const string OptimizePref = "Riftstorm.Builds.OptimizeWebCode";
 
         internal const string WebClientPath = "Builds/Client/Web";
         internal const string WindowsClientPath = "Builds/Client/Windows/Riftstorm.exe";
@@ -29,12 +27,6 @@ namespace Riftstorm.EditorTools
         {
             get => EditorPrefs.GetBool(DevelopmentPref, true);
             set => EditorPrefs.SetBool(DevelopmentPref, value);
-        }
-
-        private static bool OptimizeWebCode
-        {
-            get => EditorPrefs.GetBool(OptimizePref, false);
-            set => EditorPrefs.SetBool(OptimizePref, value);
         }
 
         [MenuItem(MenuRoot + "Build Web Client", false, 0)]
@@ -107,19 +99,6 @@ namespace Riftstorm.EditorTools
             return true;
         }
 
-        [MenuItem(OptimizeMenu, false, 21)]
-        private static void ToggleOptimizeWebCode()
-        {
-            OptimizeWebCode = !OptimizeWebCode;
-        }
-
-        [MenuItem(OptimizeMenu, true)]
-        private static bool ValidateOptimizeWebCode()
-        {
-            Menu.SetChecked(OptimizeMenu, OptimizeWebCode);
-            return true;
-        }
-
         private static bool Build(NamedBuildTarget namedTarget, BuildTarget target, StandaloneBuildSubtarget subtarget, string outputPath, bool development)
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -140,11 +119,11 @@ namespace Riftstorm.EditorTools
 
             if (target == BuildTarget.WebGL)
             {
-                // Unoptimized wasm compiles several times faster; the setting is per user, not per project.
+                // Unoptimized wasm compiles several times faster but runs slower; the setting is per user, not per project.
                 EditorUserBuildSettings.SetPlatformSettings(
                     BuildPipeline.GetBuildTargetName(BuildTarget.WebGL),
                     "CodeOptimization",
-                    OptimizeWebCode ? "RuntimeSpeed" : "BuildTimes");
+                    development ? "BuildTimes" : "RuntimeSpeed");
             }
 
             Debug.Log($"[BuildMenu] Building {namedTarget.TargetName} ({target}) version {PlayerSettings.bundleVersion}, development: {development}.");
