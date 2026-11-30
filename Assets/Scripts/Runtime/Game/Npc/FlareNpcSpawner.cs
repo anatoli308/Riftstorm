@@ -240,6 +240,12 @@ namespace Riftstorm.Game.Npc
             unitStats.SetWeaponDamage(
                 tpl.WeaponValue > 0 ? tpl.WeaponValue : 10,
                 Mathf.Max(0, tpl.RangedWeaponValue));
+
+            // Caster-Attribute und Waffen-Skills: ohne sie skalieren NPC-Spells
+            // nicht mit intellect/willpower, courage zaehlt nicht fuer Parry und
+            // melee_skill/ranged_skill ergeben keinen Trefferbonus.
+            unitStats.SetAttributes(tpl.Intellect, tpl.Willpower, tpl.Courage);
+            unitStats.SetWeaponSkills(tpl.MeleeSkill, tpl.RangedSkill);
         }
 
         private async Task BuildAsync()

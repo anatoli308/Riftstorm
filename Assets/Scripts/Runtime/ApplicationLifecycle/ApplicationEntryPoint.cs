@@ -1,5 +1,6 @@
 using System;
 using Riftstorm.Core.Content;
+using Riftstorm.Core.Settings;
 using Riftstorm.Management.FontManagement;
 using Riftstorm.Gameplay.Combat;
 using Riftstorm.Gameplay.Combat.Spells.Visuals;
@@ -150,6 +151,9 @@ namespace Tolik.Riftstorm.Runtime.ApplicationLifecycle
         /// </summary>
         void RegisterPureServices()
         {
+            // Lokale Steuerungs-Einstellungen (PlayerPrefs); Settings-View schreibt, Input liest.
+            ServiceLocator.Register(new ControlSettings());
+
             m_WeaponLoader = new WeaponCatalogLoader();
             ServiceLocator.Register(m_WeaponLoader);
 

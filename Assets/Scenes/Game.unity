@@ -374333,7 +374333,7 @@ Tilemap:
     second:
       serializedVersion: 2
       m_TileIndex: 4
-      m_TileSpriteIndex: 4
+      m_TileSpriteIndex: 8
       m_TileMatrixIndex: 0
       m_TileColorIndex: 0
       m_TileObjectToInstantiateIndex: 65535
@@ -374463,7 +374463,7 @@ Tilemap:
     second:
       serializedVersion: 2
       m_TileIndex: 3
-      m_TileSpriteIndex: 3
+      m_TileSpriteIndex: 4
       m_TileMatrixIndex: 0
       m_TileColorIndex: 0
       m_TileObjectToInstantiateIndex: 65535
@@ -375273,7 +375273,7 @@ Tilemap:
     second:
       serializedVersion: 2
       m_TileIndex: 0
-      m_TileSpriteIndex: 0
+      m_TileSpriteIndex: 3
       m_TileMatrixIndex: 0
       m_TileColorIndex: 0
       m_TileObjectToInstantiateIndex: 65535
@@ -380772,24 +380772,24 @@ Tilemap:
   - m_RefCount: 2
     m_Data: {fileID: 11400000, guid: c802656810309e14283a9c9579f9c433, type: 2}
   m_TileSpriteArray:
-  - m_RefCount: 1
-    m_Data: {fileID: 21300000, guid: 2c13e0e019119c740b389f0500a1f8ac, type: 3}
+  - m_RefCount: 0
+    m_Data: {fileID: 0}
   - m_RefCount: 1
     m_Data: {fileID: 21300000, guid: 4f58f6708a561d04a9cd189cd6ce1d74, type: 3}
   - m_RefCount: 1
     m_Data: {fileID: 21300000, guid: c5a33cdcc2dfb654abc0871a78326e2d, type: 3}
   - m_RefCount: 1
-    m_Data: {fileID: 21300000, guid: 4e2efeb0b6434d347af7b179f5872710, type: 3}
+    m_Data: {fileID: 21300000, guid: 2c13e0e019119c740b389f0500a1f8ac, type: 3}
   - m_RefCount: 1
-    m_Data: {fileID: 21300000, guid: 8fc02d80c654fbd4daa891b1de3e6650, type: 3}
+    m_Data: {fileID: 21300000, guid: 4e2efeb0b6434d347af7b179f5872710, type: 3}
   - m_RefCount: 1
     m_Data: {fileID: 21300000, guid: 21f152dfb72d8b24eb3260c7c61c79e7, type: 3}
   - m_RefCount: 6
     m_Data: {fileID: 21300000, guid: 0002775eb25b027488cbd1dc6a5eb264, type: 3}
   - m_RefCount: 14
     m_Data: {fileID: 21300000, guid: 2e775d3d10879da4b9cae558a726d66d, type: 3}
-  - m_RefCount: 0
-    m_Data: {fileID: 0}
+  - m_RefCount: 1
+    m_Data: {fileID: 21300000, guid: 8fc02d80c654fbd4daa891b1de3e6650, type: 3}
   - m_RefCount: 1
     m_Data: {fileID: 21300000, guid: 5381018e88af9044187f08bc5d041196, type: 3}
   - m_RefCount: 1
@@ -474296,6 +474296,75 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1194647658
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1194647661}
+  - component: {fileID: 1194647660}
+  - component: {fileID: 1194647659}
+  m_Layer: 0
+  m_Name: SpellbookHUD
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1194647659
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1194647658}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8f1c362ae67e91d4384545aba8937853, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Riftstorm.Game::Riftstorm.Game.UI.Spellbook.SpellbookHUD
+  m_ActionBar: {fileID: 965377759}
+--- !u!114 &1194647660
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1194647658}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 19102, guid: 0000000000000000e000000000000000, type: 0}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.dll::UnityEngine.UIElements.UIDocument
+  m_PanelSettings: {fileID: 11400000, guid: afdeaa32988aacd498d416d01880c040, type: 2}
+  m_ParentUI: {fileID: 0}
+  sourceAsset: {fileID: 0}
+  m_SortingOrder: 50
+  m_Position: 0
+  m_WorldSpaceSizeMode: 1
+  m_WorldSpaceWidth: 1920
+  m_WorldSpaceHeight: 1080
+  m_PivotReferenceSize: 0
+  m_Pivot: 0
+  m_WorldSpaceCollider: {fileID: 0}
+--- !u!4 &1194647661
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1194647658}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1267822406
 GameObject:
   m_ObjectHideFlags: 0
@@ -502704,5 +502773,6 @@ SceneRoots:
   - {fileID: 2100000004}
   - {fileID: 439869215}
   - {fileID: 1786313081}
+  - {fileID: 1194647661}
   - {fileID: 1155321895}
   - {fileID: 2003477154}

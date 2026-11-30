@@ -1,6 +1,7 @@
 using Riftstorm.Management.FontManagement;
 using Riftstorm.Game.Combat;
 using Riftstorm.Game.Npc;
+using Riftstorm.Game.UI;
 using UnityEngine;
 using UnityEngine.Serialization;
 
@@ -330,8 +331,11 @@ namespace Riftstorm.Game.Player
             m_Style.onActive = m_Style.normal;
             m_Style.onFocused = m_Style.normal;
 
-            const float width = 220f;
-            const float height = 22f;
+            // IMGUI skaliert nicht mit dem Fenster; Masse folgen dem HUD-Massstab.
+            float scale = HudScale.Factor;
+            m_Style.fontSize = Mathf.Max(1, Mathf.RoundToInt(m_FontSize * scale));
+            float width = 220f * scale;
+            float height = 22f * scale;
             // GUI-Koordinaten: Y ist von oben gez\u00e4hlt, daher invertieren.
             float guiY = Screen.height - screen.y - height;
             Rect rect = new(screen.x - width * 0.5f, guiY, width, height);
@@ -377,11 +381,13 @@ namespace Riftstorm.Game.Player
                     Texture2D plate = mouseOver ? m_HoverPlateTexture : m_IdlePlateTexture;
                     if (plate != null)
                     {
+                        float paddingX = cfg.platePaddingX * scale;
+                        float paddingY = cfg.platePaddingY * scale;
                         Rect plateRect = new(
-                            rect.x - cfg.platePaddingX,
-                            rect.y - cfg.platePaddingY,
-                            rect.width + cfg.platePaddingX * 2f,
-                            rect.height + cfg.platePaddingY * 2f);
+                            rect.x - paddingX,
+                            rect.y - paddingY,
+                            rect.width + paddingX * 2f,
+                            rect.height + paddingY * 2f);
                         GUI.DrawTexture(plateRect, plate, ScaleMode.StretchToFill, alphaBlend: true);
                     }
                 }
@@ -414,11 +420,11 @@ namespace Riftstorm.Game.Player
             // Overhead-HP-Bar (nameplate_bg + nameplate_hp) unter dem Nametag.
             // Datengetrieben via nametag_config.json, fuer Player wie NPC. Das
             // eigene Nametag bleibt per Default ohne Bar (eigenes PlayerFrameUI).
-            DrawHealthBar(rect, isLocalPlayer);
+            DrawHealthBar(rect, isLocalPlayer, scale);
 
             // NPC-Cast-Bar direkt UNTER der HP-Bar. Teilt sich dasselbe nameRect,
             // damit sie nie gegenueber Name + HP-Bar verrutscht.
-            DrawCastBar(rect, isLocalPlayer);
+            DrawCastBar(rect, isLocalPlayer, scale);
 
             // Klick auf das Label selektiert die Einheit (source-aequivalent zum
             // Overhead-Klick im SoF-Client). Manueller MouseDown-Hit-Test \u2014 kein
@@ -464,7 +470,8 @@ namespace Riftstorm.Game.Player
         /// </summary>
         /// <param name="nameRect">Das bereits berechnete Rect des Nametag-Labels.</param>
         /// <param name="isLocalPlayer">True, wenn dies das eigene Nametag ist.</param>
-        private void DrawHealthBar(Rect nameRect, bool isLocalPlayer)
+        /// <param name="scale">HUD-Massstab fuer die Pixelmasse aus der Config.</param>
+        private void DrawHealthBar(Rect nameRect, bool isLocalPlayer, float scale)
         {
             NameTagConfig cfg = NameTagConfigLoader.Load();
             if (!cfg.healthBarEnabled)
@@ -487,10 +494,10 @@ namespace Riftstorm.Game.Player
                 m_NameplateResolved = true;
             }
 
-            float width = cfg.healthBarWidth;
-            float height = cfg.healthBarHeight;
+            float width = cfg.healthBarWidth * scale;
+            float height = cfg.healthBarHeight * scale;
             float barX = nameRect.x + (nameRect.width - width) * 0.5f;
-            float barY = nameRect.yMax + cfg.healthBarOffsetY;
+            float barY = nameRect.yMax + cfg.healthBarOffsetY * scale;
             Rect bgRect = new(barX, barY, width, height);
 
             if (m_NameplateBgTexture != null)
@@ -517,7 +524,8 @@ namespace Riftstorm.Game.Player
         /// </summary>
         /// <param name="nameRect">Das bereits berechnete Rect des Nametag-Labels.</param>
         /// <param name="isLocalPlayer">True, wenn dies das eigene Nametag ist.</param>
-        private void DrawCastBar(Rect nameRect, bool isLocalPlayer)
+        /// <param name="scale">HUD-Massstab fuer die Pixelmasse aus der Config.</param>
+        private void DrawCastBar(Rect nameRect, bool isLocalPlayer, float scale)
         {
             if (m_CastBarView == null)
             {
@@ -539,9 +547,10 @@ namespace Riftstorm.Game.Player
             }
 
             NameTagConfig cfg = NameTagConfigLoader.Load();
-            float width = cfg.healthBarWidth;
-            float height = cfg.healthBarHeight;
+            float width = cfg.healthBarWidth * scale;
+            float height = cfg.healthBarHeight * scale;
             float barX = nameRect.x + (nameRect.width - width) * 0.5f;
+            float gap = k_CastBarGap * scale;
 
             // Direkt unter der HP-Bar stapeln. Ist die HP-Bar (de)aktiviert oder
             // ohne gueltige HP-Quelle, sitzt die Cast-Bar entsprechend direkt unter
@@ -550,8 +559,8 @@ namespace Riftstorm.Game.Player
                            && !(isLocalPlayer && !cfg.healthBarShowSelf)
                            && m_HpMax > 0;
             float barTop = hpShown
-                ? nameRect.yMax + cfg.healthBarOffsetY + cfg.healthBarHeight + k_CastBarGap
-                : nameRect.yMax + k_CastBarGap;
+                ? nameRect.yMax + (cfg.healthBarOffsetY + cfg.healthBarHeight) * scale + gap
+                : nameRect.yMax + gap;
 
             Rect bgRect = new(barX, barTop, width, height);
             if (bg != null)

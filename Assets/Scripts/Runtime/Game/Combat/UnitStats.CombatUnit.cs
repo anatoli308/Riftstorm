@@ -111,7 +111,7 @@ namespace Riftstorm.Game.Combat
             {
                 return;
             }
-            m_CurrentMana.Value = Mathf.Clamp(amount, 0, m_MaxMana);
+            m_CurrentMana.Value = Mathf.Clamp(amount, 0, MaxMana);
         }
 
         /// <inheritdoc/>

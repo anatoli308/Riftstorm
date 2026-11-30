@@ -1,4 +1,6 @@
+using Riftstorm.Core.Settings;
 using Riftstorm.Game.Combat;
+using Tolik.Riftstorm.Runtime.ApplicationLifecycle;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -6,11 +8,14 @@ using UnityEngine.InputSystem;
 namespace Riftstorm.Game.Input
 {
     /// <summary>
-    /// LoL-Style MOBA-Steuerung. Uebersetzt einen einzelnen RMB-Klick
-    /// (<see cref="PlayerInputController.MoveCommandPressed"/>) in einen
-    /// persistenten Bewegungs-Intent (Move-to-Point oder Follow-Target) und
-    /// liefert pro Frame einen normalisierten 2D-Move-Vektor — dieselbe
-    /// Vertragsfläche wie der frühere WASD-Input.
+    /// Bewegungsquelle des Owners. Je nach <see cref="ControlSettings.MovementScheme"/>
+    /// liefert sie pro Frame einen normalisierten 2D-Move-Vektor aus W/A/S/D oder
+    /// uebersetzt einen RMB-Klick (<see cref="PlayerInputController.MoveCommandPressed"/>)
+    /// LoL-Style in einen persistenten Bewegungs-Intent (Move-to-Point). In beiden
+    /// Schemata verfolgt ein RMB-Klick auf einen Gegner das Ziel (Follow-Target) und
+    /// loest den Auto-Attack aus; im Tastatur-Schema bricht eine Bewegungstaste das ab.
+    /// Ist im Tastatur-Schema der Maus-Slot der Action-Bar belegt, castet der
+    /// Rechtsklick stattdessen dessen Spell (<see cref="PlayerSpellInput.TryCastMouseSlot"/>).
     ///
     /// <para>
     /// <b>Architektur</b>: Owner-Client only. Klick → Maus-Raycast →
@@ -46,6 +51,9 @@ namespace Riftstorm.Game.Input
         [SerializeField] private TargetSelection m_TargetSelection;
         [SerializeField] private UnitStats m_SelfStats;
         [SerializeField] private PlayerCombat m_Combat;
+        [Tooltip("Loadout des Spielers. Im Tastatur-Schema castet ein Rechtsklick dessen Maus-Slot, " +
+                 "statt ein Ziel zu verfolgen. Wird in Awake gesucht, falls leer.")]
+        [SerializeField] private PlayerSpellInput m_SpellInput;
         [Tooltip("Optional. Bei Prefabs leer lassen — Unity erlaubt keine Scene-Camera-Referenz im Prefab. " +
                  "Bleibt das Feld leer, faellt der Code zur Laufzeit auf Camera.main zurueck.")]
         [SerializeField] private Camera m_Camera;
@@ -89,6 +97,18 @@ namespace Riftstorm.Game.Input
 
         /// <summary>Reusable 2D picking buffer without click-time allocations.</summary>
         private readonly RaycastHit2D[] m_HitBuffer = new RaycastHit2D[16];
+
+        private ControlSettings m_ControlSettings;
+
+        /// <summary>True fuer W/A/S/D-Bewegung; auch der Default, wenn kein Settings-Service registriert ist.</summary>
+        private bool UsesKeyboardMovement
+        {
+            get
+            {
+                m_ControlSettings ??= ServiceLocator.Get<ControlSettings>();
+                return m_ControlSettings == null || m_ControlSettings.MovementScheme == MovementScheme.Keyboard;
+            }
+        }
 
         // -------------------------------------------------------------------------
         // Public Surface (identisch zur frueheren WASD-Schnittstelle)
@@ -174,6 +194,10 @@ namespace Riftstorm.Game.Input
             {
                 m_Combat = GetComponentInParent<PlayerCombat>();
             }
+            if (m_SpellInput == null)
+            {
+                m_SpellInput = GetComponentInParent<PlayerSpellInput>();
+            }
             if (m_Camera == null)
             {
                 m_Camera = Camera.main;
@@ -184,7 +208,7 @@ namespace Riftstorm.Game.Input
         {
             if (m_Input != null)
             {
-                m_Input.MoveCommandPressed += OnMoveCommandPressed;
+                m_Input.MoveCommandPressed += OnMoveCommandEvent;
                 m_Input.ClearTargetPressed += OnClearTargetPressed;
                 m_Input.WeaponModeTogglePressed += OnWeaponModeTogglePressed;
             }
@@ -194,7 +218,7 @@ namespace Riftstorm.Game.Input
         {
             if (m_Input != null)
             {
-                m_Input.MoveCommandPressed -= OnMoveCommandPressed;
+                m_Input.MoveCommandPressed -= OnMoveCommandEvent;
                 m_Input.ClearTargetPressed -= OnClearTargetPressed;
                 m_Input.WeaponModeTogglePressed -= OnWeaponModeTogglePressed;
             }
@@ -204,6 +228,28 @@ namespace Riftstorm.Game.Input
         // -------------------------------------------------------------------------
         // Input-Handler
         // -------------------------------------------------------------------------
+
+        /// <summary>True, wenn der Rechtsklick im Tastatur-Schema dem belegten Maus-Slot gehoert.</summary>
+        private bool MouseSlotOwnsRightClick =>
+            UsesKeyboardMovement && m_SpellInput != null && m_SpellInput.HasMouseSlotSpell;
+
+        /// <summary>
+        /// RMB-Druck: castet im Tastatur-Schema den belegten Maus-Slot, sonst gilt
+        /// der Klick als Bewegungs-/Verfolgungs-Befehl.
+        /// </summary>
+        private void OnMoveCommandEvent()
+        {
+            if (m_OwnerNetworkObject == null || !m_OwnerNetworkObject.IsOwner)
+            {
+                return;
+            }
+            if (MouseSlotOwnsRightClick)
+            {
+                m_SpellInput.TryCastMouseSlot();
+                return;
+            }
+            OnMoveCommandPressed();
+        }
 
         /// <summary>
         /// RMB-Klick: bestimmt aus der aktuellen Maus-Position einen neuen Bewegungs-Intent.
@@ -289,6 +335,11 @@ namespace Riftstorm.Game.Input
             }
 
             // Ground clicks use the XY plane independently of raised tile visuals.
+            if (UsesKeyboardMovement)
+            {
+                return;
+            }
+
             Vector3 destination;
             {
                 Plane ground = new(Vector3.forward, new Vector3(0f, 0f, transform.position.z));
@@ -358,6 +409,11 @@ namespace Riftstorm.Game.Input
 
             ProcessHeldMoveCommand();
 
+            if (UsesKeyboardMovement && TryUpdateKeyboardMovement())
+            {
+                return;
+            }
+
             switch (m_Intent)
             {
                 case CommandIntent.MoveToPoint:
@@ -375,6 +431,33 @@ namespace Riftstorm.Game.Input
             }
         }
 
+        /// <summary>
+        /// W/A/S/D: Bildschirm-oben ist Welt-+Y. Liefert <c>false</c>, solange keine
+        /// Taste gehalten wird, damit ein laufender Follow-Intent weiterarbeitet.
+        /// </summary>
+        private bool TryUpdateKeyboardMovement()
+        {
+            Vector2 input = m_Input != null ? m_Input.MoveInput : Vector2.zero;
+            if (input == Vector2.zero)
+            {
+                return false;
+            }
+
+            // Weglaufen ersetzt Follow/Auto-Attack, wie ein Boden-Klick im Maus-Schema.
+            if (m_Intent != CommandIntent.Idle)
+            {
+                if (m_Combat != null)
+                {
+                    m_Combat.RequestCancelAttack();
+                }
+                ResetIntent();
+            }
+
+            MoveDirection = input.normalized;
+            IsMoving = true;
+            return true;
+        }
+
         private void ProcessHeldMoveCommand()
         {
             bool isHeld = m_Input != null && m_Input.IsMoveCommandHeld;
@@ -386,6 +469,13 @@ namespace Riftstorm.Game.Input
             }
 
             if (m_SuppressHeldMoveUntilRelease)
+            {
+                m_WasMoveHeldLastFrame = true;
+                return;
+            }
+
+            // Gehaltener Rechtsklick wiederholt keinen Cast, sonst hagelt es Fehl-Toasts.
+            if (MouseSlotOwnsRightClick)
             {
                 m_WasMoveHeldLastFrame = true;
                 return;

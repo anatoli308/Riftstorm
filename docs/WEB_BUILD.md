@@ -73,9 +73,20 @@ stellt die Plattform selbst um und baut in feste Ordner:
 | Build Windows Client | `Builds/Client/Windows/Riftstorm.exe` |
 | Build Windows Server | `Builds/Server/Windows/Riftstorm.exe` |
 | Build Windows Server And Web Client | beide, Server zuerst; der Editor steht danach auf Web |
+| Build Linux Server | `Builds/Server/Linux/Riftstorm.x86_64` |
+| Build Release (Linux Server And Web Client) | beide ohne Development-Flag; das Paar für [Distribution](DISTRIBUTION.md) |
 
-Der Haken Development Build gilt für alle Punkte und ist anfangs gesetzt.
-Linux ist nicht enthalten, weil das Build-Modul hier nicht installiert ist.
+Der Haken Development Build gilt für die einzelnen Punkte und ist anfangs gesetzt.
+Optimize Web Code (Slow Build) schaltet die Wasm-Code-Optimierung von Shorter
+Build Time auf Runtime Speed; ohne Haken baut der Web-Client deutlich schneller
+und läuft langsamer. Jeder Build schreibt `build_info.json` mit Version und Paket
+in seinen Ausgabeordner.
+
+Web-Einstellungen im Projekt: eigenes
+[Template](../Assets/WebGLTemplates/Riftstorm/index.html) mit fensterfüllendem
+Canvas, Build-Dateien nach Inhalts-Hash benannt, gzip mit Decompression Fallback
+(nur ohne Development-Flag; Development-Builds sind unkomprimiert), IL2CPP Code
+Generation auf Faster (smaller) builds.
 
 Jeder Plattformwechsel lässt Unity alle plattformabhängigen Assets neu
 verarbeiten. `Assets/Art` wird vollständig von Unity importiert, auch die
@@ -83,6 +94,16 @@ Dateien, die zur Laufzeit nur roh geladen werden; beim Wechsel von Windows Serve
 zurück auf Web waren das am 2026-11-30 6.646 Art-Dateien. Der Web-Build dauerte
 mit Wechsel 475 Sekunden, ohne Wechsel 144. Das Menü spart die Handgriffe, nicht
 diese Zeit. Die Art-Kopie selbst dauert rund sechs Sekunden.
+
+Den Rest der Zeit braucht IL2CPP: jede C#-Änderung erzeugt C++ neu, das Emscripten
+zu Wasm kompiliert; eine einzelne große Übersetzungseinheit lief am 2026-11-30
+allein über fünf Minuten. Gemessen am selben Tag ohne Development-Flag: 642
+Sekunden nach Code-Änderungen mit den alten Einstellungen, 459 Sekunden beim
+ersten Build nach der Umstellung auf Faster (smaller) builds (alles neu
+kompiliert), 50 Sekunden ohne Code-Änderung. Wie lange ein Build nach einer
+Code-Änderung mit den neuen Einstellungen dauert, ist noch nicht gemessen. Burst
+übersetzt für Web nichts und spielt dabei keine Rolle. Der Linux-Server (Mono)
+baute in 77 Sekunden.
 
 Lokal testen:
 
@@ -101,8 +122,9 @@ Browser-Unterschiede zu prüfen.
 
 ## Bekannte Grenzen
 
-- Liegt die Seite auf HTTPS, verlangt der Browser `wss`. TLS am Server oder ein
-  Reverse-Proxy ist nicht eingerichtet.
+- Liegt die Seite auf HTTPS, verlangt der Browser `wss`. Der Client nutzt dann den
+  Host der Seite und den Pfad `/ws`; TLS endet am Reverse-Proxy
+  ([Distribution](DISTRIBUTION.md)). Der Game-Server selbst spricht kein TLS.
 - WebSockets laufen über TCP, auch für Standalone-Clients. Bei Paketverlust
   entstehen eher kurze Hänger als mit UDP.
 - Der Boot-Preload holt rund 800 Einzeldateien, der Hintergrund-Preload rund
@@ -113,7 +135,10 @@ Browser-Unterschiede zu prüfen.
 - Webserver unterscheiden Groß- und Kleinschreibung. Abweichende Schreibweisen
   in JSON-Verweisen fallen unter Windows nicht auf.
 - Browser drosseln Hintergrund-Tabs; Verbindungsabbrüche sind dort möglich.
-- OGG wird nicht von jedem Browser dekodiert.
+- OGG-Sounds spielen im Browser nicht: beim ersten Spell-Sound am 2026-11-30 in
+  Chromium meldete Unity `Streaming of 'ogg' on this platform is not supported`,
+  der `LazyAudioLoader` bekam keinen Clip. Die Sounds unter `Art/sounds` liegen
+  als OGG vor.
 
 ## Nachweis
 

@@ -12,32 +12,69 @@ namespace Riftstorm.Game.Combat
     public sealed partial class UnitStats
     {
         /// <summary>
-        /// Liefert den unveraenderten Basiswert eines Primaerattributs OHNE
-        /// Aura-Modifikatoren. Fuer Spieler aus dem <see cref="PlayerStats"/>-
-        /// Aggregat (Basis + Item-Boni), fuer NPCs aus den Raw-Feldern. Dient
-        /// als Vergleichswert fuer die HUD-Faerbung (siehe
-        /// <see cref="GetDisplayStat"/>) und als Eingang fuer
+        /// Liefert den Wert eines Stats OHNE Aura-Modifikatoren. Fuer Spieler aus
+        /// dem <see cref="PlayerStats"/>-Aggregat (Basis + Item-Boni), fuer NPCs
+        /// aus den Raw-Feldern. Dient als Vergleichswert fuer die HUD-Faerbung
+        /// (siehe <see cref="GetDisplayStat"/>) und als Eingang fuer
         /// <see cref="ApplyStatAuraModifiers"/>.
         /// </summary>
-        /// <param name="stat">Abgefragtes Primaerattribut.</param>
-        /// <returns>Basiswert vor Aura-Modifikatoren.</returns>
+        /// <param name="stat">Abgefragter Stat.</param>
+        /// <returns>Wert vor Aura-Modifikatoren.</returns>
         private int GetUnmodifiedStat(StatId stat)
         {
-            // Courage/Fortitude werden nicht ueber PlayerStats aggregiert
-            // (kein GetBase-Mapping) — direkt aus den Raw-Feldern lesen, damit
-            // Basiswert und Aura-Modifikator auf derselben Quelle aufsetzen.
-            if (stat == StatId.Courage) { return m_Courage; }
-            if (stat == StatId.Fortitude) { return m_Fortitude; }
-            if (m_PlayerStats != null)
-            {
-                return m_PlayerStats.GetTotal(stat);
-            }
+            return m_PlayerStats != null ? m_PlayerStats.GetTotal(stat) : GetRawStat(stat);
+        }
+
+        /// <summary>
+        /// Effektiver Wert eines Stats: Basis, bei Spielern plus Item-Boni, plus
+        /// aktive <see cref="AuraType.ModifyStat"/>-/<see cref="AuraType.ModifyStatPct"/>-Auren.
+        /// Alle Kampf-Getter laufen hierueber, damit kein Stat an Ausruestung
+        /// oder Auren vorbei ausgewertet wird.
+        /// </summary>
+        private int GetEffectiveStat(StatId stat)
+        {
+            return ApplyStatAuraModifiers(stat, GetUnmodifiedStat(stat));
+        }
+
+        /// <summary>
+        /// Roher Inspector-/Template-Wert eines Stats ohne Ausruestung und Auren.
+        /// Einzige Zuordnung von <see cref="StatId"/> auf die serialisierten Felder;
+        /// <see cref="PlayerStats.GetBase"/> liest sie, um den Zyklus
+        /// PlayerStats → UnitStats-Getter → PlayerStats zu vermeiden. Stats ohne
+        /// Feld liefern 0.
+        /// </summary>
+        internal int GetRawStat(StatId stat)
+        {
             return stat switch
             {
+                StatId.Mana => m_MaxMana,
+                StatId.Health => m_MaxHp,
+                StatId.ArmorValue => m_Armor,
                 StatId.Strength => m_Strength,
                 StatId.Agility => m_Agility,
-                StatId.Intelligence => m_Intelligence,
                 StatId.Willpower => m_Willpower,
+                StatId.Intelligence => m_Intelligence,
+                StatId.Courage => m_Courage,
+                StatId.Regeneration => m_HpRegen,
+                StatId.Meditate => m_ManaRegen,
+                StatId.WeaponValue => m_WeaponDamage,
+                StatId.RangedWeaponValue => m_RangedWeaponDamage,
+                StatId.MeleeCritical => m_MeleeCritChance,
+                StatId.RangedCritical => m_RangedCritChance,
+                StatId.SpellCritical => m_SpellCritChance,
+                StatId.DodgeRating => m_DodgeChance,
+                StatId.BlockRating => m_BlockChance,
+                StatId.ResistFrost => m_ResistFrost,
+                StatId.ResistFire => m_ResistFire,
+                StatId.ResistShadow => m_ResistShadow,
+                StatId.ResistHoly => m_ResistHoly,
+                StatId.ShieldSkill => m_ShieldSkill,
+                StatId.NpcMeleeSkill => m_MeleeSkill,
+                StatId.NpcRangedSkill => m_RangedSkill,
+                StatId.ParryChanceBonus => m_ParryChanceBonus,
+                StatId.BlockChanceBonus => m_BlockChanceBonus,
+                StatId.ParryRating => m_ParryChance,
+                StatId.Fortitude => m_Fortitude,
                 _ => 0,
             };
         }

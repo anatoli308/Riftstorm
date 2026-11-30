@@ -633,8 +633,9 @@ namespace Riftstorm.Game.UI.Character
         /// "-" wenn keine Ranged-Waffe equipped ist, weil
         /// <see cref="Spells.Runtime.SpellCaster"/> Ranged-Spells
         /// dann ohnehin via <c>NoRangedWeapon</c> blockt.
-        /// Effektiver Wert: <c>BASE_CRIT(5) + RangedCritChance</c> (RangedCritChance
-        /// liefert bereits Rating + <c>AGI/53</c>), Cap 0..95 wie in CombatFormulas.
+        /// Effektiver Wert gegen einen Gleich-Level-Gegner aus
+        /// <see cref="CombatFormulas.GetCritChance"/> (RangedCritChance liefert
+        /// bereits Rating + <c>AGI/53</c>).
         /// </summary>
         private void AppendRangedCritLine(StringBuilder sb)
         {
@@ -644,10 +645,7 @@ namespace Riftstorm.Game.UI.Character
                 sb.Append("Ranged Crit -\n");
                 return;
             }
-            int rangedCritEff = Mathf.Clamp(
-                CombatFormulas.BaseCritChance + m_BoundStats.RangedCritChance,
-                0,
-                95);
+            int rangedCritEff = CombatFormulas.GetCritChance(m_BoundStats, m_BoundStats, m_BoundStats.RangedCritChance);
             sb.Append("Ranged Crit ").Append(rangedCritEff).Append('%').Append('\n');
         }
 
@@ -712,24 +710,14 @@ namespace Riftstorm.Game.UI.Character
             sb.Append("Heal  ").Append(healPower).Append('\n');
             sb.Append('\n');
 
-            // Crit getrennt nach Schule (MeleeCritical / RangedCritical / SpellCritical),
-            // Avoidance bleibt vereint da das Original nur Rating-Werte hatte.
-            // Anzeige als *effektive* Roll-% gegen einen Gleich-Level-Gegner
-            // (levelDiff=0): inklusive Source-Basen (BASE_CRIT=5, BASE_DODGE=5)
-            // und gleichen Caps wie in CombatFormulas (Crit 0..95, Avoidance 0..75).
-            // Damit liest das HUD denselben Wert ab, der in RollMeleeHit/Spell
-            // tatsaechlich gewuerfelt wird — keine Asymmetrie mehr zwischen
-            // Dodge/Crit (Rating-only) und Parry/Block (bereits aggregiert).
-            int meleeCritEff = Mathf.Clamp(CombatFormulas.BaseCritChance + m_BoundStats.MeleeCritChance, 0, 95);
-            int spellCritEff = Mathf.Clamp(CombatFormulas.BaseCritChance + m_BoundStats.SpellCritChance, 0, 95);
-            int healCritEff = Mathf.Clamp(
-                CombatFormulas.BaseCritChance + m_BoundStats.SpellCritChance + (m_BoundStats.Willpower / 40),
-                0,
-                95);
-            int dodgeEff = Mathf.Clamp(
-                CombatFormulas.BaseDodgeChance + (m_BoundStats.Agility / 20) + m_BoundStats.DodgeChance,
-                0,
-                CombatFormulas.MaxAvoidanceChance);
+            // Crit getrennt nach Schule (MeleeCritical / RangedCritical / SpellCritical).
+            // Anzeige als *effektive* Roll-% gegen einen Gleich-Level-Gegner, aus
+            // denselben CombatFormulas-Funktionen, mit denen der Server wuerfelt —
+            // inklusive Source-Basen (BASE_CRIT=5, BASE_DODGE=5) und Caps.
+            int meleeCritEff = CombatFormulas.GetCritChance(m_BoundStats, m_BoundStats, m_BoundStats.MeleeCritChance);
+            int spellCritEff = CombatFormulas.GetCritChance(m_BoundStats, m_BoundStats, m_BoundStats.SpellCritChance);
+            int healCritEff = CombatFormulas.GetHealCritChance(m_BoundStats);
+            int dodgeEff = CombatFormulas.GetDodgeChance(m_BoundStats);
 
             sb.Append("Melee Crit  ").Append(meleeCritEff).Append('%').Append('\n');
             AppendRangedCritLine(sb);

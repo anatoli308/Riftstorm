@@ -15,6 +15,7 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
         StartServerFailed,
         StartClientFailed,
         Reconnecting,
+        VersionMismatch,
     }
 
     /// <summary>
@@ -25,9 +26,13 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
     {
         public ConnectStatus status;
 
-        public ConnectionEvent(ConnectStatus status)
+        /// <summary>Extra information for the status, e.g. the server version on a version mismatch.</summary>
+        public string detail;
+
+        public ConnectionEvent(ConnectStatus status, string detail = null)
         {
             this.status = status;
+            this.detail = detail;
         }
     }
 }

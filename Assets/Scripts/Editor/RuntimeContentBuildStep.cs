@@ -34,7 +34,7 @@ namespace Riftstorm.EditorTools
             }
 
             Directory.CreateDirectory(streamingAssets);
-            int copied = IsDedicatedServer(report.summary)
+            int copied = BuildOutput.IsDedicatedServer(report.summary)
                 ? 0
                 : CopyArt(Path.Combine(streamingAssets, RuntimeContent.ArtFolderName));
             int indexed = WriteIndex(streamingAssets);
@@ -55,12 +55,6 @@ namespace Riftstorm.EditorTools
                 default:
                     return null;
             }
-        }
-
-        private static bool IsDedicatedServer(BuildSummary summary)
-        {
-            return summary.platform != BuildTarget.WebGL
-                && summary.GetSubtarget<StandaloneBuildSubtarget>() == StandaloneBuildSubtarget.Server;
         }
 
         private static int CopyArt(string targetRoot)

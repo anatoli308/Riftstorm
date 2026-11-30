@@ -1,3 +1,5 @@
+using Riftstorm.Core.Settings;
+using Riftstorm.Core.Web;
 using Tolik.Riftstorm.Runtime.ApplicationLifecycle;
 using Tolik.Riftstorm.Runtime.ConnectionManagement;
 using UnityEngine;
@@ -7,17 +9,20 @@ namespace Tolik.Riftstorm.Runtime.Metagame
     /// <summary>
     /// Bridges the metagame UI to <see cref="ConnectionManager"/>. Subscribes to the view's
     /// ConnectClicked event, pushes form input into the model, and triggers the client connect
-    /// flow. Also listens to ConnectionEvent so the UI can reflect connection results.
+    /// flow. Also listens to ConnectionEvent so the UI can reflect connection results, and
+    /// writes the Settings panel's choices to <see cref="ControlSettings"/>.
     /// </summary>
     public class MetagameController : Controller<MetagameApplication>
     {
         ConnectionManager m_ConnectionManager;
+        ControlSettings m_ControlSettings;
 
         void OnEnable()
         {
             if (App?.View != null)
             {
                 App.View.ConnectClicked += HandleConnectClicked;
+                App.View.MovementSchemeSelected += HandleMovementSchemeSelected;
             }
         }
 
@@ -27,8 +32,20 @@ namespace Tolik.Riftstorm.Runtime.Metagame
             MetagameView view = App.View;
             if (model != null && view != null)
             {
+                // Hosted in the browser, the game server is reached through the page's own host.
+                if (HostedPage.TryGetGameEndpoint(out string host, out ushort hostPort))
+                {
+                    model.ServerAddress = host;
+                    model.ServerPort = hostPort;
+                }
                 view.Initialize(model.ServerAddress, model.ServerPort, model.PlayerName);
-                view.SetStatus("Ready to connect.");
+                view.SetStatus($"Ready to connect. Version {Application.version}.");
+            }
+
+            m_ControlSettings = ServiceLocator.Get<ControlSettings>();
+            if (view != null)
+            {
+                view.SetMovementScheme(m_ControlSettings != null ? m_ControlSettings.MovementScheme : MovementScheme.Keyboard);
             }
 
             ApplicationEntryPoint entry = ApplicationEntryPoint.Singleton;
@@ -44,6 +61,7 @@ namespace Tolik.Riftstorm.Runtime.Metagame
             if (App?.View != null)
             {
                 App.View.ConnectClicked -= HandleConnectClicked;
+                App.View.MovementSchemeSelected -= HandleMovementSchemeSelected;
             }
 
             if (m_ConnectionManager != null)
@@ -59,6 +77,18 @@ namespace Tolik.Riftstorm.Runtime.Metagame
         public void RequestConnect()
         {
             HandleConnectClicked();
+        }
+
+        void HandleMovementSchemeSelected(MovementScheme scheme)
+        {
+            if (m_ControlSettings == null)
+            {
+                Debug.LogError("[MetagameController] ControlSettings service is not registered; the choice cannot be stored.");
+                return;
+            }
+
+            m_ControlSettings.MovementScheme = scheme;
+            App.View?.SetMovementScheme(scheme);
         }
 
         void HandleConnectClicked()
@@ -126,6 +156,13 @@ namespace Tolik.Riftstorm.Runtime.Metagame
                     break;
                 case ConnectStatus.ServerFull:
                     view.SetStatus("Server is full.", MetagameView.StatusKind.Error);
+                    view.SetConnectInteractable(true);
+                    break;
+                case ConnectStatus.VersionMismatch:
+                    string serverVersion = string.IsNullOrEmpty(evt.detail) ? "newer" : evt.detail;
+                    view.SetStatus(
+                        $"Version mismatch: client {Application.version}, server {serverVersion}. Reload the page to update.",
+                        MetagameView.StatusKind.Error);
                     view.SetConnectInteractable(true);
                     break;
                 case ConnectStatus.LoggedInAgain:

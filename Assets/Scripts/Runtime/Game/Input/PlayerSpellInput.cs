@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Riftstorm.Game.Combat;
 using Riftstorm.Game.Spells;
@@ -6,22 +7,31 @@ using UnityEngine;
 namespace Riftstorm.Game.Input
 {
     /// <summary>
-    /// Owner-Bridge zwischen <see cref="PlayerInputController.SpellSlotPressed"/>
-    /// und <see cref="PlayerCombat.TryRequestCastSpell"/>. Haelt das aktuelle
-    /// Loadout (Slot-Index → Spell-Entry aus <c>spells/_templates.json</c>) und
-    /// uebersetzt einen Hotkey-Druck in einen Cast-Request. Die Bridge ist bewusst
-    /// duenn — sie kennt keine Cooldowns, kein Ziel-Resolving und keine Resource-
-    /// Pruefung; das alles entscheidet der Server in
+    /// Owner-Bridge zwischen den Slot-Eingaben (Hotkeys ueber
+    /// <see cref="PlayerInputController.SpellSlotPressed"/>, Rechtsklick ueber
+    /// <see cref="TryCastMouseSlot"/>) und <see cref="PlayerCombat.TryRequestCastSpell"/>.
+    /// Haelt das aktuelle Loadout (Slot-Index → Spell-Entry aus
+    /// <c>spells/_templates.json</c>) und uebersetzt eine Slot-Eingabe in einen
+    /// Cast-Request. Die Bridge ist bewusst duenn — sie kennt keine Cooldowns, kein
+    /// Ziel-Resolving und keine Resource-Pruefung; das alles entscheidet der Server in
     /// <see cref="PlayerCombat.BeginCast"/> / <see cref="SpellExecutor"/>.
     /// <para>
-    /// Loadout-Quelle ist aktuell ein Inspector-Array (Test-/Bootstrap-Loadout),
-    /// bis der reguliere Loadout-Pipeline-Eintrag aus den character_actionbars
-    /// auf das Prefab fliesst.
+    /// Das Inspector-Array ist das Start-Loadout. Der Owner belegt Slots ueber die
+    /// Action-Bar um (<see cref="SetSlot"/>); die Belegung liegt lokal in den
+    /// PlayerPrefs, nicht auf dem Server.
     /// </para>
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class PlayerSpellInput : MonoBehaviour
     {
+        /// <summary>Slot, der per Rechtsklick ausgeloest wird; liegt hinter den Hotkey-Slots.</summary>
+        public const int MouseSlotIndex = PlayerInputController.SpellSlotCount;
+
+        /// <summary>Anzahl aller Slots: Hotkeys 1..0 plus Rechtsklick-Slot.</summary>
+        public const int SlotCount = PlayerInputController.SpellSlotCount + 1;
+
+        private const string LoadoutPrefsKey = "Riftstorm.ActionBar.Loadout";
+
         [Tooltip("PlayerInputController, dessen SpellSlotPressed-Event abonniert wird. " +
                  "Wird in Awake per GetComponentInParent gesucht, falls nicht gesetzt.")]
         [SerializeField] private PlayerInputController m_Input;
@@ -36,18 +46,19 @@ namespace Riftstorm.Game.Input
                  "stabil. Wird in Awake per GetComponentInParent gesucht, falls leer.")]
         [SerializeField] private GroundTargetPicker m_GroundPicker;
 
-        [Tooltip("Loadout-Mapping Slot-Index → Spell-Entry (Eintrag aus " +
+        [Tooltip("Start-Loadout Slot-Index → Spell-Entry (Eintrag aus " +
                  "spells/_templates.json, z. B. 133 fuer Fireball). Slot 0 entspricht " +
-                 "Taste '1', Slot 9 entspricht Taste '0'. Eintrag <= 0 = leerer Slot.")]
-        [SerializeField] private int[] m_SlotSpellEntries = new int[PlayerInputController.SpellSlotCount];
+                 "Taste '1', Slot 9 Taste '0', Slot 10 dem Rechtsklick. Eintrag <= 0 = leerer Slot.")]
+        [SerializeField] private int[] m_SlotSpellEntries = new int[SlotCount];
 
-        /// <summary>
-        /// Read-only Sicht auf das aktuelle Loadout (Slot-Index → Spell-Entry).
-        /// Wird von der ActionBar-HUD genutzt, um Icons und Cooldowns je Slot zu
-        /// rendern (kein Mutations-API — der Slot-Inhalt aendert sich aktuell
-        /// ausschliesslich ueber den Inspector / Loadout-Pipeline-Eintrag).
-        /// </summary>
+        /// <summary>Read-only Sicht auf das aktuelle Loadout (Slot-Index → Spell-Entry).</summary>
         public IReadOnlyList<int> SlotEntries => m_SlotSpellEntries;
+
+        /// <summary>Wird mit dem Slot-Index gefeuert, sobald sich dessen Belegung aendert.</summary>
+        public event Action<int> SlotChanged;
+
+        /// <summary>True, wenn der Rechtsklick-Slot einen Spell traegt.</summary>
+        public bool HasMouseSlotSpell => m_SlotSpellEntries[MouseSlotIndex] > 0;
 
         private void Awake()
         {
@@ -68,19 +79,7 @@ namespace Riftstorm.Game.Input
             // IndexOutOfRange-Probleme, falls das Array im Inspector aus Versehen
             // kuerzer/laenger angelegt wurde. Inhalte werden uebernommen, fehlende
             // Eintraege bleiben 0 (= leerer Slot).
-            if (m_SlotSpellEntries == null || m_SlotSpellEntries.Length != PlayerInputController.SpellSlotCount)
-            {
-                int[] resized = new int[PlayerInputController.SpellSlotCount];
-                if (m_SlotSpellEntries != null)
-                {
-                    int copyCount = Mathf.Min(m_SlotSpellEntries.Length, resized.Length);
-                    for (int i = 0; i < copyCount; i++)
-                    {
-                        resized[i] = m_SlotSpellEntries[i];
-                    }
-                }
-                m_SlotSpellEntries = resized;
-            }
+            m_SlotSpellEntries = Normalize(m_SlotSpellEntries);
         }
 
         private void OnEnable()
@@ -101,20 +100,35 @@ namespace Riftstorm.Game.Input
 
         private void OnSpellSlotPressed(int slotIndex)
         {
+            CastSlot(slotIndex, castGroundAtCursor: false);
+        }
+
+        /// <summary>
+        /// Castet den Spell im Rechtsklick-Slot. Boden-Spells gehen dabei direkt auf
+        /// den Punkt unter dem Cursor, weil ein Rechtsklick die Reticle-Auswahl abbricht.
+        /// </summary>
+        /// <returns><c>false</c>, wenn der Slot leer ist.</returns>
+        public bool TryCastMouseSlot()
+        {
+            return CastSlot(MouseSlotIndex, castGroundAtCursor: true);
+        }
+
+        private bool CastSlot(int slotIndex, bool castGroundAtCursor)
+        {
             if (m_Combat == null || m_SlotSpellEntries == null)
             {
-                return;
+                return false;
             }
             if (slotIndex < 0 || slotIndex >= m_SlotSpellEntries.Length)
             {
-                return;
+                return false;
             }
             int spellEntry = m_SlotSpellEntries[slotIndex];
             if (spellEntry <= 0)
             {
                 // Leerer Slot — kein Beep, kein Warn-Log; das ist der Default-Zustand
                 // fuer ein noch unbelegtes Hotkey-Slot und passiert haeufig.
-                return;
+                return false;
             }
 
             SpellTemplate spell = SpellCatalogLoader.GetTemplateOrNull(spellEntry);
@@ -123,7 +137,9 @@ namespace Riftstorm.Game.Input
             // Boden-Zielpunkt unter der Maus greifen und als Destination senden.
             // Faellt kein Aim-Punkt an (kein Picker/Kamera), feuert der Server in
             // Blickrichtung des Casters (Forward-Fallback).
-            if (spell != null && spell.IsSkillshot)
+            bool aimsAtCursor = spell != null
+                && (spell.IsSkillshot || (castGroundAtCursor && spell.IsGroundTargeted));
+            if (aimsAtCursor)
             {
                 if (m_GroundPicker != null && m_GroundPicker.TryGetAimPoint(out Vector3 aimPoint))
                 {
@@ -133,7 +149,7 @@ namespace Riftstorm.Game.Input
                 {
                     m_Combat.TryRequestCastSpell(spellEntry);
                 }
-                return;
+                return true;
             }
 
             // Ground-Target-Spells gehen ueber den Picker: erst Reticle anzeigen, dann
@@ -144,7 +160,7 @@ namespace Riftstorm.Game.Input
                 if (m_GroundPicker == null)
                 {
                     Debug.LogWarning($"[PlayerSpellInput] Ground-Spell {spellEntry} gedrueckt, aber kein GroundTargetPicker verdrahtet — Cast wird verworfen.");
-                    return;
+                    return true;
                 }
                 float rangeMeters = SpellUtils.RangeToMeters(spell.Range);
                 int capturedEntry = spellEntry;
@@ -159,30 +175,89 @@ namespace Riftstorm.Game.Input
                         }
                     },
                     onCancelled: null);
-                return;
+                return true;
             }
 
             m_Combat.TryRequestCastSpell(spellEntry);
+            return true;
         }
 
         /// <summary>
-        /// Server- bzw. Bootstrap-Einstieg, um das Loadout zur Laufzeit zu setzen.
-        /// Spaeter aus der character_actionbars-Pipeline aufgerufen. Idempotent:
-        /// ungueltige Laengen werden auf <see cref="PlayerInputController.SpellSlotCount"/>
-        /// getrimmt/aufgefuellt.
+        /// Belegt einen Slot mit einem Spell (<paramref name="spellEntry"/> &lt;= 0 leert ihn),
+        /// speichert das Loadout und meldet die Aenderung ueber <see cref="SlotChanged"/>.
+        /// </summary>
+        public void SetSlot(int slotIndex, int spellEntry)
+        {
+            if (slotIndex < 0 || slotIndex >= m_SlotSpellEntries.Length)
+            {
+                return;
+            }
+            int entry = Mathf.Max(0, spellEntry);
+            if (m_SlotSpellEntries[slotIndex] == entry)
+            {
+                return;
+            }
+            m_SlotSpellEntries[slotIndex] = entry;
+            SaveLoadout();
+            SlotChanged?.Invoke(slotIndex);
+        }
+
+        /// <summary>
+        /// Ersetzt das Start-Loadout durch die lokal gespeicherte Belegung, falls es
+        /// eine gibt. Der Bootstrap ruft das nur fuer den Owner auf. Eintraege, die
+        /// es im Spell-Katalog nicht mehr gibt, werden zu leeren Slots.
+        /// </summary>
+        public void LoadSavedLoadout()
+        {
+            string saved = PlayerPrefs.GetString(LoadoutPrefsKey, string.Empty);
+            if (string.IsNullOrEmpty(saved))
+            {
+                return;
+            }
+
+            string[] parts = saved.Split(',');
+            int[] loaded = new int[SlotCount];
+            for (int i = 0; i < loaded.Length && i < parts.Length; i++)
+            {
+                if (int.TryParse(parts[i], out int entry) && entry > 0 && SpellCatalogLoader.TryGetTemplate(entry, out _))
+                {
+                    loaded[i] = entry;
+                }
+            }
+            SetLoadout(loaded);
+        }
+
+        private void SaveLoadout()
+        {
+            PlayerPrefs.SetString(LoadoutPrefsKey, string.Join(",", m_SlotSpellEntries));
+            PlayerPrefs.Save();
+        }
+
+        /// <summary>
+        /// Setzt das gesamte Loadout zur Laufzeit, ohne es zu speichern. Idempotent:
+        /// ungueltige Laengen werden auf <see cref="SlotCount"/> getrimmt/aufgefuellt.
         /// </summary>
         public void SetLoadout(int[] spellEntriesBySlot)
         {
-            int[] target = new int[PlayerInputController.SpellSlotCount];
+            m_SlotSpellEntries = Normalize(spellEntriesBySlot);
+            for (int i = 0; i < m_SlotSpellEntries.Length; i++)
+            {
+                SlotChanged?.Invoke(i);
+            }
+        }
+
+        private static int[] Normalize(int[] spellEntriesBySlot)
+        {
+            if (spellEntriesBySlot != null && spellEntriesBySlot.Length == SlotCount)
+            {
+                return spellEntriesBySlot;
+            }
+            int[] target = new int[SlotCount];
             if (spellEntriesBySlot != null)
             {
-                int copyCount = Mathf.Min(spellEntriesBySlot.Length, target.Length);
-                for (int i = 0; i < copyCount; i++)
-                {
-                    target[i] = spellEntriesBySlot[i];
-                }
+                Array.Copy(spellEntriesBySlot, target, Mathf.Min(spellEntriesBySlot.Length, target.Length));
             }
-            m_SlotSpellEntries = target;
+            return target;
         }
     }
 }

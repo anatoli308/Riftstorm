@@ -169,3 +169,6 @@ Packages/packages-lock.json linguist-generated
 
 # Exceptions for .asset files such as lightning pre-baking
 LightingData.asset     binary
+
+# Files that run on the Linux game host must keep Unix line endings.
+Tools/Distribution/server/*  text eol=lf

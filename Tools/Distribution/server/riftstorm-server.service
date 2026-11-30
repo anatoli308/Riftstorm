@@ -1,0 +1,31 @@
+[Unit]
+Description=Riftstorm dedicated game server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=riftstorm
+Group=riftstorm
+WorkingDirectory=/opt/riftstorm/current/server
+# Loopback only: players reach the server through the nginx /ws proxy (TLS).
+ExecStart=/opt/riftstorm/current/server/Riftstorm.x86_64 -batchmode -nographics -logFile - --listen-address 127.0.0.1 --port 7777
+Restart=always
+RestartSec=5
+
+# Unity writes its player data below $HOME.
+StateDirectory=riftstorm
+Environment=HOME=/var/lib/riftstorm
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

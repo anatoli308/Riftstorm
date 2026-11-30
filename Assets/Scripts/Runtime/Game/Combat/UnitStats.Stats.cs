@@ -12,13 +12,13 @@ namespace Riftstorm.Game.Combat
     public sealed partial class UnitStats
     {
         /// <inheritdoc/>
-        public int Strength => ApplyStatAuraModifiers(StatId.Strength, GetUnmodifiedStat(StatId.Strength));
+        public int Strength => GetEffectiveStat(StatId.Strength);
 
         /// <inheritdoc/>
-        public int Agility => ApplyStatAuraModifiers(StatId.Agility, GetUnmodifiedStat(StatId.Agility));
+        public int Agility => GetEffectiveStat(StatId.Agility);
 
         /// <inheritdoc/>
-        public int Armor => m_PlayerStats != null ? m_PlayerStats.GetTotal(StatId.ArmorValue) : m_Armor;
+        public int Armor => GetEffectiveStat(StatId.ArmorValue);
 
         /// <inheritdoc/>
         public int Level => m_Level;
@@ -74,18 +74,48 @@ namespace Riftstorm.Game.Combat
             m_RangedWeaponDamage = Mathf.Max(0, ranged);
         }
 
-        /// <inheritdoc/>
-        public int Intelligence => ApplyStatAuraModifiers(StatId.Intelligence, GetUnmodifiedStat(StatId.Intelligence));
+        /// <summary>
+        /// Setzt die Caster-Attribute eines NPCs VOR dem Netcode-Spawn. Ohne sie
+        /// skalieren NPC-Spells nicht mit <c>intellect</c>/<c>willpower</c> und
+        /// <c>courage</c> traegt nichts zur Parry-Chance bei. Wird vom
+        /// <see cref="FlareNpcSpawner"/> aus dem <c>npc_template</c> gerufen, analog
+        /// zu <see cref="SetWeaponDamage"/>.
+        /// </summary>
+        /// <param name="intelligence">Template-Wert <c>intellect</c>.</param>
+        /// <param name="willpower">Template-Wert <c>willpower</c>.</param>
+        /// <param name="courage">Template-Wert <c>courage</c>.</param>
+        public void SetAttributes(int intelligence, int willpower, int courage)
+        {
+            m_Intelligence = Mathf.Max(0, intelligence);
+            m_Willpower = Mathf.Max(0, willpower);
+            m_Courage = Mathf.Max(0, courage);
+        }
+
+        /// <summary>
+        /// Setzt Melee- und Ranged-Skill eines NPCs VOR dem Netcode-Spawn. Die
+        /// Skills ergeben den Trefferchance-Bonus (<see cref="MeleeHitBonus"/>,
+        /// <see cref="RangedHitBonus"/>). Wird vom <see cref="FlareNpcSpawner"/> aus
+        /// <c>npc_template.melee_skill</c>/<c>ranged_skill</c> gerufen.
+        /// </summary>
+        /// <param name="melee">Template-Wert <c>melee_skill</c>.</param>
+        /// <param name="ranged">Template-Wert <c>ranged_skill</c>.</param>
+        public void SetWeaponSkills(int melee, int ranged)
+        {
+            m_MeleeSkill = Mathf.Max(0, melee);
+            m_RangedSkill = Mathf.Max(0, ranged);
+        }
 
         /// <inheritdoc/>
-        public int Willpower => ApplyStatAuraModifiers(StatId.Willpower, GetUnmodifiedStat(StatId.Willpower));
+        public int Intelligence => GetEffectiveStat(StatId.Intelligence);
 
         /// <inheritdoc/>
-        public int WeaponDamage => m_PlayerStats != null ? m_PlayerStats.GetTotal(StatId.WeaponValue) : m_WeaponDamage;
+        public int Willpower => GetEffectiveStat(StatId.Willpower);
 
-        /// <summary>Ranged-Waffenschaden (Original 'RangedWeaponValue'). Aggregiert Item-Boni
-        /// ueber <see cref="PlayerStats"/>, sobald gesetzt — sonst Raw-Inspector-Wert.</summary>
-        public int RangedWeaponDamage => m_PlayerStats != null ? m_PlayerStats.GetTotal(StatId.RangedWeaponValue) : m_RangedWeaponDamage;
+        /// <inheritdoc/>
+        public int WeaponDamage => GetEffectiveStat(StatId.WeaponValue);
+
+        /// <summary>Ranged-Waffenschaden (Original 'RangedWeaponValue') inkl. Item-Boni und Auren.</summary>
+        public int RangedWeaponDamage => GetEffectiveStat(StatId.RangedWeaponValue);
 
         /// <inheritdoc/>
         /// <remarks>
@@ -125,76 +155,99 @@ namespace Riftstorm.Game.Combat
             }
         }
 
-        /// <summary>Fortitude — fuenftes Primary-Attribut, skaliert HP. Reines Display.</summary>
-        public int Fortitude => m_Fortitude;
+        /// <summary>
+        /// Fortitude — Riftstorm-Attribut. Traegt <c>FRT/30 %</c> zur Block-Chance bei
+        /// (<see cref="CombatFormulas.GetBlockChance"/>).
+        /// </summary>
+        public int Fortitude => GetEffectiveStat(StatId.Fortitude);
 
         /// <summary>
-        /// Courage — Primary-Attribut (klassenspezifisch). Wird von Attribut-Auren
-        /// (Maske 248 = Strength|Agility|Willpower|Intelligence|Courage, z. B.
-        /// Blessing of Champions) mit erfasst und daher aura-modifiziert geliefert.
+        /// Courage — Primary-Attribut (klassenspezifisch). Traegt <c>CRG/30 %</c> zur
+        /// Parry-Chance bei. Wird von Attribut-Auren (Maske 248 =
+        /// Strength|Agility|Willpower|Intelligence|Courage, z. B. Blessing of
+        /// Champions) mit erfasst.
         /// </summary>
-        public int Courage => ApplyStatAuraModifiers(StatId.Courage, GetUnmodifiedStat(StatId.Courage));
+        public int Courage => GetEffectiveStat(StatId.Courage);
 
-        /// <summary>HP-Regeneration pro Tick (Original 'Regeneration'). Reines Display.</summary>
+        /// <summary>
+        /// HP-Regeneration (Original 'Regeneration'). Reines Display: es gibt noch
+        /// kein Regenerations-System, das den Wert auswertet.
+        /// </summary>
         public int HpRegen => m_HpRegen;
 
-        /// <summary>Mana-Regeneration pro Tick (Original 'Meditate'). Reines Display.</summary>
+        /// <summary>
+        /// Mana-Regeneration (Original 'Meditate'). Reines Display, siehe <see cref="HpRegen"/>.
+        /// </summary>
         public int ManaRegen => m_ManaRegen;
 
         /// <inheritdoc/>
         /// <remarks>
-        /// Setzt sich aus dem reinen Rating (Gear/Talente) + STR-Skill-Bonus
-        /// (+1 % pro 20 STR, WoW-Classic-Faktor) zusammen. Damit lohnt sich
-        /// STR fuer Melee-Builds doppelt: mehr Grundschaden (STR/2 in
-        /// <c>CalculateMeleeDamage</c>) und mehr Crit.
+        /// Rating (Basis + Gear + Auren) plus STR-Skill-Bonus (+1 % pro 20 STR,
+        /// WoW-Classic-Faktor).
         /// </remarks>
-        public int MeleeCritChance
-        {
-            get
-            {
-                int rating = m_PlayerStats != null ? m_PlayerStats.GetTotal(StatId.MeleeCritical) : m_MeleeCritChance;
-                return rating + (Strength / 20);
-            }
-        }
+        public int MeleeCritChance => GetEffectiveStat(StatId.MeleeCritical) + (Strength / 20);
 
         /// <inheritdoc/>
         /// <remarks>
-        /// Setzt sich zusammen aus dem reinen Rating (Gear/Talente) UND einem
-        /// AGI-abhaengigen Skill-Bonus (+1 % pro 53 AGI, Classic-Hunter-Faktor).
-        /// Dadurch lohnt sich AGI fuer Ranged-Builds doppelt: mehr Grundschaden
-        /// (siehe <c>CombatFormulas.CalculateSpellDamage</c> Ranged-Branch) und
-        /// mehr Crit. Im HUD wird der finale Wert angezeigt.
+        /// Rating (Basis + Gear + Auren) plus AGI-Skill-Bonus (+1 % pro 53 AGI,
+        /// Classic-Hunter-Faktor). Gilt fuer Ranged-Auto-Attacks und Ranged-
+        /// Waffen-Spells (<see cref="CombatFormulas.RollPhysicalHit"/>).
         /// </remarks>
-        public int RangedCritChance
-        {
-            get
-            {
-                int rating = m_PlayerStats != null ? m_PlayerStats.GetTotal(StatId.RangedCritical) : m_RangedCritChance;
-                return rating + (Agility / 53);
-            }
-        }
+        public int RangedCritChance => GetEffectiveStat(StatId.RangedCritical) + (Agility / 53);
 
         /// <inheritdoc/>
         /// <remarks>
-        /// Rohes Rating (Gear/Talente) + INT-Skill-Bonus (+1 % pro 30 INT,
-        /// WoW-Classic-Faktor). INT skaliert damit Spell-Damage doppelt:
-        /// Grundschaden (INT/20 in <c>CalculateSpellDamage</c>) und Crit.
-        /// Heal-Crit nutzt zusätzlich Willpower/40 — direkt in
-        /// <see cref="CombatFormulas.CalculateSpellHeal"/> verrechnet,
-        /// nicht über diese Property (sonst würde WIL auf Spell-Damage-Crit
-        /// "leaken").
+        /// Rating (Basis + Gear + Auren, z. B. Boon of Clairvoyance) plus
+        /// INT-Skill-Bonus (+1 % pro 30 INT, WoW-Classic-Faktor). Heal-Crit nutzt
+        /// zusätzlich Willpower/40 — direkt in
+        /// <see cref="CombatFormulas.GetHealCritChance"/> verrechnet, nicht über
+        /// diese Property (sonst würde WIL auf Spell-Damage-Crit "leaken").
         /// </remarks>
-        public int SpellCritChance
+        public int SpellCritChance => GetEffectiveStat(StatId.SpellCritical) + (Intelligence / 30);
+
+        /// <inheritdoc/>
+        public int MeleeHitBonus => GetWeaponSkill(ranged: false) / CombatFormulas.SkillPerHitPercent;
+
+        /// <inheritdoc/>
+        public int RangedHitBonus => GetWeaponSkill(ranged: true) / CombatFormulas.SkillPerHitPercent;
+
+        /// <summary>
+        /// Skill fuer den Trefferbonus. NPCs: <c>melee_skill</c>/<c>ranged_skill</c>
+        /// aus dem Template. Spieler: der Waffen-Skill, der zur gefuehrten Waffe
+        /// passt (Sword-Skill mit Schwert usw.). Aura-modifiziert, damit Debuffs
+        /// wie Eye Gouge die Trefferchance senken.
+        /// </summary>
+        private int GetWeaponSkill(bool ranged)
         {
-            get
+            if (m_PlayerCombat == null)
             {
-                int rating = m_PlayerStats != null ? m_PlayerStats.GetTotal(StatId.SpellCritical) : m_SpellCritChance;
-                return rating + (Intelligence / 30);
+                return GetEffectiveStat(ranged ? StatId.NpcRangedSkill : StatId.NpcMeleeSkill);
             }
+            WeaponDefinition weapon = ranged ? m_PlayerCombat.CurrentRangedWeapon : m_PlayerCombat.CurrentWeapon;
+            StatId skill = weapon == null ? StatId.None : GetWeaponSkillStat(weapon.Type);
+            return skill == StatId.None ? 0 : GetEffectiveStat(skill);
+        }
+
+        private static StatId GetWeaponSkillStat(WeaponType type)
+        {
+            return type switch
+            {
+                WeaponType.Sword => StatId.SwordSkill,
+                WeaponType.Axe => StatId.AxesSkill,
+                WeaponType.Mace => StatId.MaceSkill,
+                WeaponType.Dagger => StatId.DaggerSkill,
+                WeaponType.Staff => StatId.StaffSkill,
+                WeaponType.Wand => StatId.WandSkill,
+                WeaponType.Bow or WeaponType.Crossbow or WeaponType.Gun => StatId.RangedSkill,
+                _ => StatId.None,
+            };
         }
 
         /// <inheritdoc/>
-        public int DodgeChance => m_PlayerStats != null ? m_PlayerStats.GetTotal(StatId.DodgeRating) : m_DodgeChance;
+        public int DodgeChance => GetEffectiveStat(StatId.DodgeRating);
+
+        /// <inheritdoc/>
+        public int DodgeChanceBonus => GetEffectiveStat(StatId.DodgeChanceBonus);
 
         /// <inheritdoc/>
         /// <remarks>
@@ -207,18 +260,16 @@ namespace Riftstorm.Game.Combat
         public int ParryChance => CombatFormulas.GetParryChance(this, HasWeapon);
 
         /// <inheritdoc/>
-        public int ParryRating => m_PlayerStats != null ? m_PlayerStats.GetTotal(StatId.ParryRating) : m_ParryChance;
+        public int ParryRating => GetEffectiveStat(StatId.ParryRating);
 
         /// <inheritdoc/>
         /// <remarks>
-        /// Wendet Aura-Stat-Modifikatoren an (z. B. <c>Blessing of Defense</c>
+        /// Inklusive Aura-Stat-Modifikatoren (z. B. <c>Blessing of Defense</c>
         /// = flat <c>ModifyStat</c> auf die ParryChanceBonus-Maske), damit der
         /// Buff die finale Parry-% in <see cref="CombatFormulas.GetParryChance"/>
         /// und damit die Character-UI tatsaechlich erhoeht.
         /// </remarks>
-        public int ParryChanceBonus => ApplyStatAuraModifiers(
-            StatId.ParryChanceBonus,
-            m_PlayerStats != null ? m_PlayerStats.GetTotal(StatId.ParryChanceBonus) : m_ParryChanceBonus);
+        public int ParryChanceBonus => GetEffectiveStat(StatId.ParryChanceBonus);
 
         /// <inheritdoc/>
         /// <remarks>
@@ -231,20 +282,14 @@ namespace Riftstorm.Game.Combat
         public int BlockChance => CombatFormulas.GetBlockChance(this, HasShield);
 
         /// <inheritdoc/>
-        public int BlockRating => m_PlayerStats != null ? m_PlayerStats.GetTotal(StatId.BlockRating) : m_BlockChance;
+        /// <remarks>Inklusive Auren, z. B. <c>Shield Block</c> (ModifyStat auf BlockRating).</remarks>
+        public int BlockRating => GetEffectiveStat(StatId.BlockRating);
 
         /// <inheritdoc/>
-        /// <remarks>
-        /// Wendet Aura-Stat-Modifikatoren an (flat/prozentual auf die
-        /// BlockChanceBonus-Maske), analog zu <see cref="ParryChanceBonus"/>,
-        /// damit defensive Buffs/Debuffs die finale Block-% beeinflussen.
-        /// </remarks>
-        public int BlockChanceBonus => ApplyStatAuraModifiers(
-            StatId.BlockChanceBonus,
-            m_PlayerStats != null ? m_PlayerStats.GetTotal(StatId.BlockChanceBonus) : m_BlockChanceBonus);
+        public int BlockChanceBonus => GetEffectiveStat(StatId.BlockChanceBonus);
 
         /// <inheritdoc/>
-        public int ShieldSkill => m_PlayerStats != null ? m_PlayerStats.GetTotal(StatId.ShieldSkill) : m_ShieldSkill;
+        public int ShieldSkill => GetEffectiveStat(StatId.ShieldSkill);
 
         /// <inheritdoc/>
         /// <remarks>
@@ -266,10 +311,10 @@ namespace Riftstorm.Game.Combat
         public bool HasShield => ShieldSkill > 0;
 
         /// <inheritdoc/>
-        public int ResistFire => m_PlayerStats != null ? m_PlayerStats.GetTotal(StatId.ResistFire) : m_ResistFire;
+        public int ResistFire => GetEffectiveStat(StatId.ResistFire);
 
         /// <inheritdoc/>
-        public int ResistFrost => m_PlayerStats != null ? m_PlayerStats.GetTotal(StatId.ResistFrost) : m_ResistFrost;
+        public int ResistFrost => GetEffectiveStat(StatId.ResistFrost);
 
         /// <inheritdoc/>
         public int ResistArcane => m_ResistArcane;
@@ -278,39 +323,10 @@ namespace Riftstorm.Game.Combat
         public int ResistNature => m_ResistNature;
 
         /// <inheritdoc/>
-        public int ResistShadow => m_PlayerStats != null ? m_PlayerStats.GetTotal(StatId.ResistShadow) : m_ResistShadow;
+        public int ResistShadow => GetEffectiveStat(StatId.ResistShadow);
 
         /// <inheritdoc/>
-        public int ResistHoly => m_PlayerStats != null ? m_PlayerStats.GetTotal(StatId.ResistHoly) : m_ResistHoly;
-
-        // -------------------------------------------------------------------------
-        // Raw-Accessors fuer den Stat-Aggregator
-        // -------------------------------------------------------------------------
-        // <see cref="PlayerStats.GetBase"/> liest diese rohen Inspector-Werte,
-        // um den Zyklus PlayerStats → UnitStats.Strength → PlayerStats zu
-        // vermeiden. NPCs nutzen sie nicht — deren oeffentliche IUnitStats-
-        // Getter fallen ohnehin direkt auf <c>m_X</c> zurueck (m_PlayerStats=null).
-        internal int RawMaxHp => m_MaxHp;
-        internal int RawStrength => m_Strength;
-        internal int RawAgility => m_Agility;
-        internal int RawArmor => m_Armor;
-        internal int RawIntelligence => m_Intelligence;
-        internal int RawWillpower => m_Willpower;
-        internal int RawWeaponDamage => m_WeaponDamage;
-        internal int RawRangedWeaponDamage => m_RangedWeaponDamage;
-        internal int RawMeleeCritChance => m_MeleeCritChance;
-        internal int RawRangedCritChance => m_RangedCritChance;
-        internal int RawSpellCritChance => m_SpellCritChance;
-        internal int RawDodgeChance => m_DodgeChance;
-        internal int RawParryChance => m_ParryChance;
-        internal int RawParryChanceBonus => m_ParryChanceBonus;
-        internal int RawBlockChance => m_BlockChance;
-        internal int RawBlockChanceBonus => m_BlockChanceBonus;
-        internal int RawShieldSkill => m_ShieldSkill;
-        internal int RawResistFire => m_ResistFire;
-        internal int RawResistFrost => m_ResistFrost;
-        internal int RawResistShadow => m_ResistShadow;
-        internal int RawResistHoly => m_ResistHoly;
+        public int ResistHoly => GetEffectiveStat(StatId.ResistHoly);
 
         /// <inheritdoc/>
         public int DamageDealtPctMod => GetAuraPctMod(AuraType.ModifyDamageDealtPct);

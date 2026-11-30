@@ -51,6 +51,11 @@ namespace Riftstorm.Game.Bootstrap
                 return;
             }
 
+            if (IsOwner && TryGetComponent(out PlayerSpellInput spellInput))
+            {
+                spellInput.LoadSavedLoadout();
+            }
+
             _ = BuildVisualsAsync();
         }
 

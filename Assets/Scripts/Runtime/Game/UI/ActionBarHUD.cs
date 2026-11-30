@@ -10,9 +10,9 @@ namespace Riftstorm.Game.UI
 {
     /// <summary>
     /// WoW-Style Action-Bar-HUD: eine horizontale Bar unten in der Mitte
-    /// (Slots gebunden an <see cref="PlayerInputController.SpellSlotCount"/> +
-    /// duenne XP-Bar darunter) sowie zwei vertikale Bars am rechten Bildrand
-    /// (je <see cref="RightSlotCount"/> Slots, rein dekorativ).
+    /// (<see cref="PlayerSpellInput.SlotCount"/> Slots: Hotkeys 1..0 und ganz rechts
+    /// der Rechtsklick-Slot, dazu eine duenne XP-Bar) sowie zwei vertikale Bars am
+    /// rechten Bildrand (je <see cref="RightSlotCount"/> Slots, rein dekorativ).
     /// <para>
     /// Untere Slots werden zur Laufzeit an die Spell-Loadout-Eintraege aus
     /// <see cref="PlayerSpellInput.SlotEntries"/> des lokalen Spielers gebunden
@@ -22,9 +22,14 @@ namespace Riftstorm.Game.UI
     /// pro Slot wird das Maximum aus Spell-CD und Global-CD angezeigt (LoL/WoW-Konvention).
     /// </para>
     /// <para>
+    /// Belegung: Spells werden aus dem Spellbook auf einen Slot gezogen
+    /// (<see cref="TryGetSlotAt"/> + <see cref="AssignSpell"/>). Innerhalb der Bar
+    /// tauscht Ziehen zwei Slots; Loslassen ausserhalb leert den Slot.
+    /// </para>
+    /// <para>
     /// Bar-Hintergruende und XP-Fill stammen aus <see cref="HudConfig"/>
-    /// (Texturen <c>actionbar_base</c> und <c>xp_bar</c>). Spell-Icons werden
-    /// ueber <c>spell_icons/{Icon}</c> aufgeloest (siehe <see cref="NormalizeSpellIconKey"/>).
+    /// (Texturen <c>actionbar_base</c> und <c>xp_bar</c>). Spell-Icons loest
+    /// <see cref="SpellIcons"/> auf.
     /// </para>
     /// <para>
     /// Cooldowns liegen server-authoritativ in <see cref="CooldownManager"/>
@@ -54,6 +59,8 @@ namespace Riftstorm.Game.UI
         // wird beim Hover umpositioniert und neu befuellt). Initial unsichtbar.
         private TooltipPanel m_Tooltip;
 
+        private SpellIconDrag m_Drag;
+
         // Lokaler Spieler (zur Laufzeit gebunden, sobald NGO einen LocalClient hat).
         private PlayerSpellInput m_BoundInput;
         private UnitStats m_BoundStats;
@@ -71,10 +78,42 @@ namespace Riftstorm.Game.UI
         private void OnDisable()
         {
             // Bindings loslassen — bei Scene-Reload baut OnEnable den Tree neu auf.
+            if (m_BoundInput != null)
+            {
+                m_BoundInput.SlotChanged -= OnSlotChanged;
+            }
             m_BoundInput = null;
             m_BoundStats = null;
             m_BottomSlots = null;
             m_Tooltip = null;
+            m_Drag = null;
+        }
+
+        /// <summary>Liefert den Slot unter einer Panel-Position, z. B. dem Ende einer Zieh-Geste.</summary>
+        public bool TryGetSlotAt(Vector2 panelPosition, out int slotIndex)
+        {
+            if (m_BottomSlots != null)
+            {
+                for (int i = 0; i < m_BottomSlots.Length; i++)
+                {
+                    if (m_BottomSlots[i].SlotRoot.worldBound.Contains(panelPosition))
+                    {
+                        slotIndex = i;
+                        return true;
+                    }
+                }
+            }
+            slotIndex = -1;
+            return false;
+        }
+
+        /// <summary>Belegt einen Slot des lokalen Spielers mit einem Spell (&lt;= 0 leert ihn).</summary>
+        public void AssignSpell(int slotIndex, int spellEntry)
+        {
+            if (m_BoundInput != null)
+            {
+                m_BoundInput.SetSlot(slotIndex, spellEntry);
+            }
         }
 
         private void Update()
@@ -111,6 +150,15 @@ namespace Riftstorm.Game.UI
             // immer ueber den Bars liegt. Eine einzige Instanz fuer alle Slots.
             m_Tooltip = new TooltipPanel(m_Root);
 
+            m_Drag = new SpellIconDrag(m_Root, cfg.actionBarBottomSlotSize);
+            for (int i = 0; i < m_BottomSlots.Length; i++)
+            {
+                int slotIndex = i;
+                ActionSlotBinding binding = m_BottomSlots[i];
+                m_Drag.Register(binding.SlotRoot, () => binding.SpellEntry,
+                    (spellEntry, position) => OnSlotSpellDropped(slotIndex, spellEntry, position));
+            }
+
             float rightOffset = cfg.actionBarRightMargin;
             for (int i = 0; i < cfg.actionBarRightCount; i++)
             {
@@ -126,7 +174,8 @@ namespace Riftstorm.Game.UI
         private void BuildBottomBar(VisualElement root, HudConfig cfg, Texture2D baseTex, Texture2D xpTex,
             Texture2D slotIdleTex, Texture2D slotHoverTex, Texture2D slotPressTex)
         {
-            int slotCount = PlayerInputController.SpellSlotCount;
+            int slotCount = PlayerSpellInput.SlotCount;
+            int hotkeySlotCount = PlayerInputController.SpellSlotCount;
 
             float width = cfg.actionBarBottomWidth;
             float height = cfg.actionBarBottomHeight;
@@ -185,9 +234,10 @@ namespace Riftstorm.Game.UI
             // Slots werden INNERHALB der Reihe absolut positioniert (jede Position
             // einzeln auf ganze Pixel gerundet), damit sich keine Subpixel-Fehler
             // aufsummieren wie bei flex/marginLeft. Reihenbreite = N*slotSize +
-            // (N-1)*gap; die Reihe wird in der Bar horizontal zentriert.
+            // (N-1)*gap fuer die Hotkey-Slots; die Reihe wird in der Bar horizontal
+            // zentriert, der Rechtsklick-Slot belegt die naechste Well rechts davon.
             float gap = cfg.actionBarBottomSlotGap;
-            float rowWidth = slotCount * slotSize + (slotCount - 1) * gap;
+            float rowWidth = hotkeySlotCount * slotSize + (hotkeySlotCount - 1) * gap;
             float rowLeft = Mathf.Round((width - rowWidth) * 0.5f + cfg.actionBarBottomSlotsRowOffsetX);
 
             VisualElement slotsRow = new() { name = "action-bar-bottom-slots" };
@@ -300,10 +350,10 @@ namespace Riftstorm.Game.UI
             return binding;
         }
 
-        /// <summary>Hotkey-Labels parallel zu <see cref="PlayerInputController"/>-Bindings ("1"…"9","0").</summary>
+        /// <summary>Slot-Labels: Hotkeys parallel zu <see cref="PlayerInputController"/> ("1"…"9","0"), danach der Rechtsklick-Slot.</summary>
         private static readonly string[] BottomKeyBinds =
         {
-            "1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
+            "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "RMB",
         };
 
         private static string GetBottomKeyBind(int index)
@@ -341,14 +391,44 @@ namespace Riftstorm.Game.UI
 
             m_BoundInput = input;
             m_BoundStats = stats;
+            m_BoundInput.SlotChanged += OnSlotChanged;
 
             RefreshSlotIcons();
         }
 
+        private void OnSlotChanged(int slotIndex)
+        {
+            if (m_BottomSlots != null && slotIndex >= 0 && slotIndex < m_BottomSlots.Length)
+            {
+                BindSlot(m_BottomSlots[slotIndex], m_BoundInput.SlotEntries[slotIndex]);
+            }
+        }
+
+        /// <summary>Ende einer Zieh-Geste aus einem Bar-Slot: tauschen oder leeren.</summary>
+        private void OnSlotSpellDropped(int sourceSlot, int spellEntry, Vector2 panelPosition)
+        {
+            if (m_BoundInput == null)
+            {
+                return;
+            }
+            if (!TryGetSlotAt(panelPosition, out int targetSlot))
+            {
+                m_BoundInput.SetSlot(sourceSlot, 0);
+                return;
+            }
+            if (targetSlot == sourceSlot)
+            {
+                return;
+            }
+            int displaced = m_BoundInput.SlotEntries[targetSlot];
+            m_BoundInput.SetSlot(targetSlot, spellEntry);
+            m_BoundInput.SetSlot(sourceSlot, displaced);
+        }
+
         /// <summary>
-        /// Initial-Belegung der Slot-Icons aus dem aktuellen Loadout. Wird einmalig
-        /// beim Binden des lokalen Spielers aufgerufen — Slot-Inhalt aendert sich
-        /// aktuell zur Laufzeit nicht (kein Loadout-Swap-System).
+        /// Belegung aller Slot-Icons aus dem aktuellen Loadout. Wird beim Binden des
+        /// lokalen Spielers aufgerufen; einzelne Aenderungen kommen ueber
+        /// <see cref="PlayerSpellInput.SlotChanged"/>.
         /// </summary>
         private void RefreshSlotIcons()
         {
@@ -384,7 +464,7 @@ namespace Riftstorm.Game.UI
                 return;
             }
 
-            Texture2D icon = HudConfigLoader.LoadTextureOrNull(NormalizeSpellIconKey(template.Icon));
+            Texture2D icon = SpellIcons.LoadOrNull(template);
             if (icon != null)
             {
                 binding.IconElement.style.backgroundImage = new StyleBackground(icon);
@@ -494,40 +574,6 @@ namespace Riftstorm.Game.UI
                 // Unter 10s: eine Nachkommastelle, damit der Countdown weich wirkt.
                 b.CooldownLabel.text = remainingSec.ToString("0.0");
             }
-        }
-
-        /// <summary>
-        /// Spiegelt <see cref="UnitAuraBarUI"/>-Logik: blanke Icon-Dateinamen
-        /// (z. B. <c>"Whirlwind.png"</c>) auf <c>spell_icons/Whirlwind</c> mappen,
-        /// damit <see cref="HudConfigLoader.LoadTextureOrNull"/> den Pfad aufloest.
-        /// Lokal dupliziert statt cross-class exportiert, weil der Helper in
-        /// <see cref="UnitAuraBarUI"/> privat ist und ein eigener Helper-Typ hier
-        /// nichts spart.
-        /// </summary>
-        private static string NormalizeSpellIconKey(string raw)
-        {
-            if (string.IsNullOrWhiteSpace(raw))
-            {
-                return raw;
-            }
-            string normalized = raw.Replace('\\', '/');
-            int dot = normalized.LastIndexOf('.');
-            int slash = normalized.LastIndexOf('/');
-            if (dot > slash)
-            {
-                normalized = normalized[..dot];
-            }
-            if (normalized.IndexOf('/') < 0)
-            {
-                // Item- bzw. Scroll-Icons liegen unter Art/item_icons/, alle restlichen
-                // Spell-Icons unter Art/spell_icons/ (Konvention aus dem Source-Export:
-                // Item-Use-Effekte sind Spells, deren Icon-Datei mit "item_" oder
-                // "icon_item_" beginnt — z. B. Tranke und Scrolls).
-                bool isItem = normalized.StartsWith("item_", System.StringComparison.OrdinalIgnoreCase)
-                              || normalized.StartsWith("icon_item_", System.StringComparison.OrdinalIgnoreCase);
-                normalized = (isItem ? "item_icons/" : "spell_icons/") + normalized;
-            }
-            return normalized;
         }
 
         // -------------------------------------------------------------------------

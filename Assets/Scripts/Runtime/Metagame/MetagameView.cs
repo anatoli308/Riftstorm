@@ -1,4 +1,5 @@
 using System;
+using Riftstorm.Core.Settings;
 using Riftstorm.Management.FontManagement;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -7,11 +8,15 @@ namespace Tolik.Riftstorm.Runtime.Metagame
 {
     /// <summary>
     /// UI root for the metagame scene. Loads the ConnectScreen UIDocument, exposes form values
-    /// to the controller, and renders status messages while a connection attempt is in flight.
+    /// to the controller, renders status messages while a connection attempt is in flight and
+    /// hosts the Settings panel that replaces the connect form while it is open.
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
     public class MetagameView : View<MetagameApplication>
     {
+        const string k_HiddenClass = "hidden";
+        const string k_SelectedClass = "selected";
+
         /// <summary>
         /// Maximum number of characters allowed in the player name input.
         /// </summary>
@@ -22,11 +27,24 @@ namespace Tolik.Riftstorm.Runtime.Metagame
         /// </summary>
         public event Action ConnectClicked;
 
+        /// <summary>
+        /// Raised when the user picks a movement scheme in the Settings panel.
+        /// </summary>
+        public event Action<MovementScheme> MovementSchemeSelected;
+
         TextField m_AddressField;
         TextField m_PortField;
         TextField m_NameField;
         Button m_ConnectButton;
         Label m_StatusLabel;
+
+        VisualElement m_ConnectPanel;
+        VisualElement m_SettingsPanel;
+        Button m_SettingsButton;
+        Button m_SettingsBackButton;
+        Button m_MovementKeyboardButton;
+        Button m_MovementMouseButton;
+        Label m_MovementHint;
 
         void OnEnable()
         {
@@ -43,6 +61,14 @@ namespace Tolik.Riftstorm.Runtime.Metagame
             m_ConnectButton = root.Q<Button>("connect-button");
             m_StatusLabel = root.Q<Label>("status-label");
 
+            m_ConnectPanel = root.Q<VisualElement>("panel");
+            m_SettingsPanel = root.Q<VisualElement>("settings-panel");
+            m_SettingsButton = root.Q<Button>("settings-button");
+            m_SettingsBackButton = root.Q<Button>("settings-back-button");
+            m_MovementKeyboardButton = root.Q<Button>("movement-keyboard-button");
+            m_MovementMouseButton = root.Q<Button>("movement-mouse-button");
+            m_MovementHint = root.Q<Label>("movement-hint");
+
             if (m_NameField != null)
             {
                 // Hard cap via UI Toolkit, damit der Nutzer gar nicht mehr
@@ -54,6 +80,22 @@ namespace Tolik.Riftstorm.Runtime.Metagame
             if (m_ConnectButton != null)
             {
                 m_ConnectButton.clicked += OnConnectButtonClicked;
+            }
+            if (m_SettingsButton != null)
+            {
+                m_SettingsButton.clicked += OnSettingsButtonClicked;
+            }
+            if (m_SettingsBackButton != null)
+            {
+                m_SettingsBackButton.clicked += OnSettingsBackButtonClicked;
+            }
+            if (m_MovementKeyboardButton != null)
+            {
+                m_MovementKeyboardButton.clicked += OnMovementKeyboardClicked;
+            }
+            if (m_MovementMouseButton != null)
+            {
+                m_MovementMouseButton.clicked += OnMovementMouseClicked;
             }
 
             ApplyFonts(root);
@@ -67,9 +109,14 @@ namespace Tolik.Riftstorm.Runtime.Metagame
         /// </summary>
         void ApplyFonts(VisualElement root)
         {
-            UIFonts.Apply(root.Q<Label>(className: "title"), UIFonts.Title);
-            UIFonts.Apply(root.Q<Label>(className: "subtitle"), UIFonts.Small);
+            root.Query<Label>(className: "title").ForEach(label => UIFonts.Apply(label, UIFonts.Title));
+            root.Query<Label>(className: "subtitle").ForEach(label => UIFonts.Apply(label, UIFonts.Small));
             UIFonts.Apply(m_ConnectButton, UIFonts.Heading);
+            UIFonts.Apply(m_SettingsBackButton, UIFonts.Heading);
+            UIFonts.Apply(m_SettingsButton, UIFonts.Small);
+            UIFonts.Apply(m_MovementKeyboardButton, UIFonts.Body);
+            UIFonts.Apply(m_MovementMouseButton, UIFonts.Body);
+            UIFonts.Apply(m_MovementHint, UIFonts.Small);
             UIFonts.Apply(m_StatusLabel, UIFonts.Small);
 
             root.Query<Label>(className: "field-label").ForEach(label => UIFonts.Apply(label, UIFonts.Small));
@@ -82,6 +129,44 @@ namespace Tolik.Riftstorm.Runtime.Metagame
             {
                 m_ConnectButton.clicked -= OnConnectButtonClicked;
             }
+            if (m_SettingsButton != null)
+            {
+                m_SettingsButton.clicked -= OnSettingsButtonClicked;
+            }
+            if (m_SettingsBackButton != null)
+            {
+                m_SettingsBackButton.clicked -= OnSettingsBackButtonClicked;
+            }
+            if (m_MovementKeyboardButton != null)
+            {
+                m_MovementKeyboardButton.clicked -= OnMovementKeyboardClicked;
+            }
+            if (m_MovementMouseButton != null)
+            {
+                m_MovementMouseButton.clicked -= OnMovementMouseClicked;
+            }
+        }
+
+        /// <summary>
+        /// Highlights the active movement scheme in the Settings panel and explains it.
+        /// </summary>
+        public void SetMovementScheme(MovementScheme scheme)
+        {
+            bool keyboard = scheme == MovementScheme.Keyboard;
+            m_MovementKeyboardButton?.EnableInClassList(k_SelectedClass, keyboard);
+            m_MovementMouseButton?.EnableInClassList(k_SelectedClass, !keyboard);
+            if (m_MovementHint != null)
+            {
+                m_MovementHint.text = keyboard
+                    ? "Move with W, A, S, D. Right click an enemy to attack."
+                    : "Right click the ground to move. Right click an enemy to attack.";
+            }
+        }
+
+        void ShowSettings(bool visible)
+        {
+            m_ConnectPanel?.EnableInClassList(k_HiddenClass, visible);
+            m_SettingsPanel?.EnableInClassList(k_HiddenClass, !visible);
         }
 
         /// <summary>
@@ -145,6 +230,26 @@ namespace Tolik.Riftstorm.Runtime.Metagame
         void OnConnectButtonClicked()
         {
             ConnectClicked?.Invoke();
+        }
+
+        void OnSettingsButtonClicked()
+        {
+            ShowSettings(true);
+        }
+
+        void OnSettingsBackButtonClicked()
+        {
+            ShowSettings(false);
+        }
+
+        void OnMovementKeyboardClicked()
+        {
+            MovementSchemeSelected?.Invoke(MovementScheme.Keyboard);
+        }
+
+        void OnMovementMouseClicked()
+        {
+            MovementSchemeSelected?.Invoke(MovementScheme.Mouse);
         }
 
         public enum StatusKind

@@ -30,6 +30,9 @@ namespace Riftstorm.Game.Npc
     [DisallowMultipleComponent]
     public sealed class NpcCastBarView : MonoBehaviour
     {
+        /// <summary>Schriftgroesse des Spell-Namens bei Entwurfsaufloesung.</summary>
+        private const int k_NameFontSize = 11;
+
         private bool m_Active;
         private float m_CastStartUnscaled;
         private float m_CastDurationSeconds;
@@ -146,7 +149,6 @@ namespace Riftstorm.Game.Npc
                 m_NameStyle = new GUIStyle
                 {
                     alignment = TextAnchor.MiddleCenter,
-                    fontSize = 11,
                     fontStyle = FontStyle.Bold,
                 };
                 Font font = UIFonts.Small;
@@ -165,6 +167,7 @@ namespace Riftstorm.Game.Npc
                 m_NameStyle.onActive = m_NameStyle.normal;
                 m_NameStyle.onFocused = m_NameStyle.normal;
             }
+            m_NameStyle.fontSize = Mathf.Max(1, Mathf.RoundToInt(k_NameFontSize * HudScale.Factor));
         }
 
         /// <summary>Erzeugt eine 1x1-Volltextur f&#252;r IMGUI-Balkenfl&#228;chen.</summary>

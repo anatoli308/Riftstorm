@@ -72,12 +72,11 @@ namespace Riftstorm.Gameplay.Combat
         int BaseRangedWeaponDamage => 0;
 
         /// <summary>Melee-Crit-Chance in Prozent (additiv auf <c>BaseCritChance</c>),
-        /// konsumiert von <see cref="CombatFormulas.RollMeleeHit"/>.</summary>
+        /// konsumiert von <see cref="CombatFormulas.RollPhysicalHit"/> fuer Nahkampf.</summary>
         int MeleeCritChance => 0;
 
-        /// <summary>Ranged-Crit-Chance in Prozent. Reserviert fuer einen kuenftigen
-        /// separaten Ranged-Hit-Pfad; aktuell laufen Ranged-Skills ueber den
-        /// Spell-Pfad und nutzen daher <see cref="SpellCritChance"/>.</summary>
+        /// <summary>Ranged-Crit-Chance in Prozent (additiv auf <c>BaseCritChance</c>),
+        /// konsumiert von <see cref="CombatFormulas.RollPhysicalHit"/> fuer Fernkampf.</summary>
         int RangedCritChance => 0;
 
         /// <summary>Spell-Crit-Chance in Prozent (additiv auf <c>BaseCritChance</c>),
@@ -85,8 +84,21 @@ namespace Riftstorm.Gameplay.Combat
         /// <see cref="CombatFormulas.CalculateSpellHeal"/>.</summary>
         int SpellCritChance => 0;
 
-        /// <summary>Dodge-Chance in Prozent (additiv auf <c>BaseDodgeChance</c>).</summary>
+        /// <summary>Trefferchance-Bonus fuer Nahkampf in Prozent (Riftstorm-Erweiterung:
+        /// Waffen-Skill / <see cref="CombatFormulas.SkillPerHitPercent"/>).</summary>
+        int MeleeHitBonus => 0;
+
+        /// <summary>Trefferchance-Bonus fuer Fernkampf in Prozent, analog zu
+        /// <see cref="MeleeHitBonus"/>.</summary>
+        int RangedHitBonus => 0;
+
+        /// <summary>Dodge-Rating in Prozent (Source <c>Stat::DodgeRating=18</c>),
+        /// additiv auf <c>BaseDodgeChance</c>.</summary>
         int DodgeChance => 0;
+
+        /// <summary>Direkter Dodge-Chance-Bonus aus Gear/Auras
+        /// (Source <c>Stat::DodgeChanceBonus=39</c>), additiv auf <see cref="DodgeChance"/>.</summary>
+        int DodgeChanceBonus => 0;
 
         /// <summary>Parry-Chance in Prozent (additiv auf Basis 0).</summary>
         int ParryChance => 0;
@@ -98,7 +110,7 @@ namespace Riftstorm.Gameplay.Combat
         // Parry/Block-Rating + Bonus-Stats (Source-Parity Phase 16D).
         // Werden von <see cref="CombatFormulas.GetParryChance"/> /
         // <see cref="CombatFormulas.GetBlockChance"/> konsumiert und im
-        // <see cref="CombatFormulas.RollMeleeHit"/>-Pfad gewürfelt.
+        // <see cref="CombatFormulas.RollPhysicalHit"/>-Pfad gewürfelt.
         // Default 0 → bestehende Mocks/Tests bleiben unberührt.
         // ---------------------------------------------------------------------
 

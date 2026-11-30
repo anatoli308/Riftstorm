@@ -53,11 +53,10 @@ namespace Riftstorm.Game.Combat
         [SerializeField, Min(1)] private int m_Level = 1;
 
         [Header("Primary Attributes (Original-Stat-Set)")]
-        [Tooltip("Fortitude (FRT) — skaliert HP-Pool und (perspektivisch) Resistenz gegen " +
-                 "DOTs/CC. Aktuell reines Display-Stat; HP-Skalierung erfolgt im ExperienceSystem.")]
+        [Tooltip("Fortitude (FRT) — traegt FRT/30 % zur Block-Chance bei (CombatFormulas.GetBlockChance).")]
         [SerializeField, Min(0)] private int m_Fortitude = 0;
-        [Tooltip("Courage (CRG) — fünftes Primary-Attribut aus dem Original. Klassen-spezifische " +
-                 "Wirkung (Paladin/Bishop). Aktuell reines Display-Stat.")]
+        [Tooltip("Courage (CRG) — fünftes Primary-Attribut aus dem Original. Traegt CRG/30 % zur " +
+                 "Parry-Chance bei (CombatFormulas.GetParryChance).")]
         [SerializeField, Min(0)] private int m_Courage = 0;
 
         [Header("Magic Stats")]
@@ -80,10 +79,10 @@ namespace Riftstorm.Game.Combat
 
         [Header("Hit-Modifiers (in Prozent)")]
         [Tooltip("Crit-Chance fuer Melee-Angriffe (Original 'MeleeCritical'). " +
-                 "Wird von CombatFormulas.RollMeleeHit konsumiert.")]
+                 "Wird von CombatFormulas.RollPhysicalHit konsumiert.")]
         [SerializeField, Range(0, 100)] private int m_MeleeCritChance = 0;
-        [Tooltip("Crit-Chance fuer Ranged-Angriffe (Original 'RangedCritical'). Reserviert fuer einen " +
-                 "separaten Ranged-Hit-Pfad; aktuell laufen Ranged-Skills ueber RollSpellHit und nutzen SpellCrit.")]
+        [Tooltip("Crit-Chance fuer Ranged-Angriffe (Original 'RangedCritical'). Wird von " +
+                 "CombatFormulas.RollPhysicalHit fuer Ranged-Auto-Attacks und Ranged-Waffen-Spells konsumiert.")]
         [SerializeField, Range(0, 100)] private int m_RangedCritChance = 0;
         [Tooltip("Crit-Chance fuer Spells (Original 'SpellCritical'). Wird von " +
                  "CombatFormulas.RollSpellHit und CalculateSpellHeal konsumiert.")]
@@ -104,6 +103,11 @@ namespace Riftstorm.Game.Combat
         [Tooltip("Schild-Skill (Source 'ShieldSkill'=34). Trägt SLD/5 % zur Block-Chance bei. " +
                  "Für NPCs Proxy-Signal 'hat Schild' (>0 ⇒ HasShield=true).")]
         [SerializeField, Min(0)] private int m_ShieldSkill = 0;
+        [Tooltip("Melee-Skill eines NPCs (Template 'melee_skill'). Ergibt Skill/25 % Trefferchance-Bonus. " +
+                 "Spieler nutzen stattdessen den Waffen-Skill ihrer gefuehrten Waffe.")]
+        [SerializeField, Min(0)] private int m_MeleeSkill = 0;
+        [Tooltip("Ranged-Skill eines NPCs (Template 'ranged_skill'), analog zum Melee-Skill.")]
+        [SerializeField, Min(0)] private int m_RangedSkill = 0;
 
         [Tooltip("Bitmaske der Crowd-Control-Mechaniken, gegen die diese Einheit immun ist " +
                  "(Source 'mechanic_immune_mask'). Bit n = 1 << ((int)Mechanic - 1). Wird beim " +
@@ -285,8 +289,11 @@ namespace Riftstorm.Game.Combat
         /// <summary>Aktuelle Mana (0 falls die Einheit keine Mana hat).</summary>
         public int CurrentMana => m_CurrentMana.Value;
 
-        /// <summary>Maximale Mana (0 falls die Einheit keine Mana-Ressource besitzt).</summary>
-        public int MaxMana => m_MaxMana;
+        /// <summary>
+        /// Maximale Mana inkl. Item-Boni (<see cref="StatId.Mana"/>) und Mana-Auren.
+        /// 0, falls die Einheit keine Mana-Ressource besitzt.
+        /// </summary>
+        public int MaxMana => HasMana ? GetEffectiveStat(StatId.Mana) : 0;
 
         /// <summary>True, wenn diese Einheit ueberhaupt eine Mana-Ressource hat.</summary>
         public bool HasMana => m_MaxMana > 0;
@@ -400,7 +407,7 @@ namespace Riftstorm.Game.Combat
                 // Wichtig: MaxHp (aggregiert) statt m_MaxHp, damit Equipment-HP-Boni
                 // (z. B. Longsword +10 HP) das Cap bereits beim Initial-Fill anheben.
                 m_CurrentHp.Value = MaxHp;
-                m_CurrentMana.Value = m_MaxMana;
+                m_CurrentMana.Value = MaxMana;
                 // Owner setzen — AuraManager liest IsStunned/Silenced/Rooted vom Owner
                 // selbst nicht, aber Aura-Effekte greifen darüber auf die Unit zu.
                 m_Auras.SetOwner(this);
@@ -436,15 +443,15 @@ namespace Riftstorm.Game.Combat
             m_CurrentMana.OnValueChanged += OnManaValueChangedInternal;
             // Initialwerte einmal feuern, damit UI-Schichten korrekt initialisieren.
             HpChanged?.Invoke(m_CurrentHp.Value, MaxHp);
-            ManaChanged?.Invoke(m_CurrentMana.Value, m_MaxMana);
+            ManaChanged?.Invoke(m_CurrentMana.Value, MaxMana);
         }
 
         /// <summary>
-        /// Server-only: reagiert auf Equip-/Stat-&#196;nderungen. Wenn das
-        /// neue MaxHp gewachsen ist, bleibt CurrentHp wie er ist (Heal nur via
-        /// expliziten Heal-Pfad); wenn es geschrumpft ist, klammern wir
-        /// CurrentHp herunter. In beiden F&#228;llen feuern wir HpChanged neu,
-        /// damit HUDs den ge&#228;nderten Cap rendern.
+        /// Server-only: reagiert auf Equip-/Stat-&#196;nderungen. Ist ein Cap
+        /// (MaxHp, MaxMana) gewachsen, bleibt der aktuelle Wert wie er ist; ist
+        /// es geschrumpft, wird er heruntergeklammert. In beiden F&#228;llen
+        /// feuern HpChanged und ManaChanged neu, damit HUDs das ge&#228;nderte
+        /// Cap rendern.
         /// </summary>
         private void ServerOnStatsChanged()
         {
@@ -452,24 +459,38 @@ namespace Riftstorm.Game.Combat
             {
                 return;
             }
-            int cap = MaxHp;
-            if (m_CurrentHp.Value > cap)
+            // Beim Klammern feuert der NetworkVariable-Callback das Event bereits.
+            int hpCap = MaxHp;
+            if (m_CurrentHp.Value > hpCap)
             {
-                m_CurrentHp.Value = cap;
-                return; // OnHpValueChangedInternal feuert HpChanged bereits.
+                m_CurrentHp.Value = hpCap;
             }
-            HpChanged?.Invoke(m_CurrentHp.Value, cap);
+            else
+            {
+                HpChanged?.Invoke(m_CurrentHp.Value, hpCap);
+            }
+
+            int manaCap = MaxMana;
+            if (m_CurrentMana.Value > manaCap)
+            {
+                m_CurrentMana.Value = manaCap;
+            }
+            else
+            {
+                ManaChanged?.Invoke(m_CurrentMana.Value, manaCap);
+            }
         }
 
         /// <summary>
         /// Client-only Spiegel zu <see cref="ServerOnStatsChanged"/>: keine
-        /// HP-Mutation (das macht der Server via NetworkVariable), aber
-        /// HpChanged neu feuern, damit Portrait/Bar den geänderten MaxHp-Cap
+        /// Mutation (das macht der Server via NetworkVariable), aber HpChanged
+        /// und ManaChanged neu feuern, damit Portrait/Bar die geänderten Caps
         /// nach Equip/Unequip sehen.
         /// </summary>
         private void ClientOnStatsChanged()
         {
             HpChanged?.Invoke(m_CurrentHp.Value, MaxHp);
+            ManaChanged?.Invoke(m_CurrentMana.Value, MaxMana);
         }
 
         // -------------------------------------------------------------------------
@@ -525,7 +546,7 @@ namespace Riftstorm.Game.Combat
 
         private void OnManaValueChangedInternal(int previous, int current)
         {
-            ManaChanged?.Invoke(current, m_MaxMana);
+            ManaChanged?.Invoke(current, MaxMana);
         }
 
         // -------------------------------------------------------------------------

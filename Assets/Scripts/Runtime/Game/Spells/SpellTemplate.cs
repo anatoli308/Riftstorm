@@ -244,8 +244,14 @@ namespace Riftstorm.Game.Spells
 
         // ---- Talent-Tree -----------------------------------------------
 
-        /// <summary>Talent-Tab-Index (1..N), falls dieser Spell ueber einen Skill-Tree gelernt wird.</summary>
-        [JsonProperty("abilities_tab")] public int AbilitiesTab { get; set; }
+        /// <summary>
+        /// Spellbook-Tab des Spells (0 = Allgemein, 1..N = Faehigkeiten). <c>null</c>
+        /// fuer Spells ohne Spellbook-Eintrag (NPC-, Item- und interne Spells).
+        /// </summary>
+        [JsonProperty("abilities_tab")] public int? AbilitiesTab { get; set; }
+
+        /// <summary>True, wenn der Spell im Spellbook des Spielers erscheint.</summary>
+        [JsonIgnore] public bool IsPlayerAbility => AbilitiesTab.HasValue;
 
         /// <summary>0/1: ob der Spell ueber Spell-Level (<c>splvl</c>) gesteigert werden kann.</summary>
         [JsonProperty("can_level_up")] public int CanLevelUp { get; set; }

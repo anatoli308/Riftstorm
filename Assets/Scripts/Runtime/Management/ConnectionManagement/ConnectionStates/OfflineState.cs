@@ -1,3 +1,4 @@
+using Riftstorm.Core.Web;
 using Unity.Netcode.Transports.UTP;
 using UnityEngine;
 
@@ -18,7 +19,16 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
                 return;
             }
 
+            // A page served over HTTPS may only open wss connections. The browser does the
+            // TLS handshake against the reverse proxy and needs the host name to verify it.
+            bool secure = HostedPage.TryGetGameEndpoint(out _, out _);
+            transport.UseEncryption = secure;
+            if (secure)
+            {
+                transport.SetClientSecrets(ipAddress);
+            }
             transport.SetConnectionData(ipAddress, port);
+            transport.ConnectionData.WebSocketPath = secure ? HostedPage.WebSocketPath : "/";
             Manager.PendingPlayerName = playerName;
             Manager.ChangeState(Manager.m_ClientConnecting);
         }

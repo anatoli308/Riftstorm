@@ -13,7 +13,7 @@ namespace Riftstorm.Game.Movement
     /// Server-authoritative Topdown-Bewegung mit Client Prediction und Reconciliation.
     /// Drei Rollen teilen sich eine Komponente:
     ///
-    /// - <b>Owner-Client</b>: liest LoL-Style RMB-Klick via <see cref="MobaCommandController"/>, simuliert lokal sofort (Prediction), legt
+    /// - <b>Owner-Client</b>: liest den Move-Vektor (W/A/S/D oder RMB-Klick) via <see cref="MobaCommandController"/>, simuliert lokal sofort (Prediction), legt
     ///   jeden Command in einen Ringbuffer und schickt ihn via
     ///   <see cref="SubmitCommandServerRpc"/> an den Server. Auf Ack vergleicht er die
     ///   gespeicherte Vorhersage mit der autoritativen Position und re-simuliert alle

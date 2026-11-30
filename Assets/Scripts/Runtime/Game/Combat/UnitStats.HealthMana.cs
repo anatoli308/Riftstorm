@@ -28,7 +28,7 @@ namespace Riftstorm.Game.Combat
             {
                 return;
             }
-            m_CurrentMana.Value = m_MaxMana;
+            m_CurrentMana.Value = MaxMana;
         }
         
         /// <summary>
@@ -48,7 +48,7 @@ namespace Riftstorm.Game.Combat
             m_CurrentHp.Value = Mathf.Clamp(health, 1, MaxHp);
             if (HasMana)
             {
-                m_CurrentMana.Value = Mathf.Clamp(mana, 0, m_MaxMana);
+                m_CurrentMana.Value = Mathf.Clamp(mana, 0, MaxMana);
             }
 
             if (m_PlayerCombat != null)
@@ -151,9 +151,9 @@ namespace Riftstorm.Game.Combat
                     }
 
                     int reviveMana = 0;
-                    if (HasMana && m_MaxMana > 0)
+                    if (HasMana)
                     {
-                        reviveMana = (int)((long)m_MaxMana * reviveManaPct / 100);
+                        reviveMana = (int)((long)MaxMana * reviveManaPct / 100);
                     }
 
                     if (!ServerRevive(reviveHealth, reviveMana))
@@ -184,7 +184,7 @@ namespace Riftstorm.Game.Combat
         int ICombatUnit.Mana => m_CurrentMana.Value;
 
         /// <inheritdoc/>
-        int ICombatUnit.MaxMana => m_MaxMana;
+        int ICombatUnit.MaxMana => MaxMana;
 
         /// <inheritdoc/>
         Vector3 ICombatUnit.Position => transform.position;

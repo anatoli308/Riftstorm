@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>{{{ PRODUCT_NAME }}}</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d12; }
+      /* The canvas fills the window; Unity matches the render size to it every frame. */
+      #unity-canvas { display: block; width: 100%; height: 100%; background: #0b0d12; outline: none; }
+      #loading { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, 70vw);
+                 font: 14px/1.4 system-ui, sans-serif; color: #c9b26a; text-align: center; }
+      #loading-track { height: 6px; margin-top: 12px; background: #23262f; border-radius: 3px; overflow: hidden; }
+      #loading-fill { width: 0; height: 100%; background: #c9a633; }
+      #banner { position: fixed; left: 0; right: 0; top: 0; font: 13px/1.4 system-ui, sans-serif; }
+      #banner div { padding: 8px 12px; }
+      #banner .error { background: #a12020; color: #fff; }
+      #banner .warning { background: #c9a633; color: #111; }
+    </style>
+  </head>
+  <body>
+    <canvas id="unity-canvas" tabindex="-1"></canvas>
+    <div id="loading">
+      <div>{{{ PRODUCT_NAME }}} {{{ PRODUCT_VERSION }}}</div>
+      <div id="loading-track"><div id="loading-fill"></div></div>
+    </div>
+    <div id="banner"></div>
+    <script src="Build/{{{ LOADER_FILENAME }}}"></script>
+    <script>
+      const canvas = document.querySelector("#unity-canvas");
+      const loading = document.querySelector("#loading");
+      const loadingFill = document.querySelector("#loading-fill");
+      const banner = document.querySelector("#banner");
+
+      // Errors stay; warnings and notices disappear after a few seconds.
+      function showBanner(message, type) {
+        const entry = document.createElement("div");
+        entry.textContent = message;
+        entry.className = type === "error" ? "error" : "warning";
+        banner.appendChild(entry);
+        if (type !== "error") {
+          setTimeout(() => entry.remove(), 5000);
+        }
+      }
+
+      createUnityInstance(canvas, {
+        arguments: [],
+        dataUrl: "Build/{{{ DATA_FILENAME }}}",
+        frameworkUrl: "Build/{{{ FRAMEWORK_FILENAME }}}",
+#if USE_THREADS
+        workerUrl: "Build/{{{ WORKER_FILENAME }}}",
+#endif
+#if USE_WASM
+        codeUrl: "Build/{{{ CODE_FILENAME }}}",
+#endif
+#if SYMBOLS_FILENAME
+        symbolsUrl: "Build/{{{ SYMBOLS_FILENAME }}}",
+#endif
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+        productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+        productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+        showBanner: showBanner,
+      }, (progress) => {
+        loadingFill.style.width = (100 * progress) + "%";
+      }).then(() => {
+        loading.remove();
+        canvas.focus();
+      }).catch((message) => {
+        loading.remove();
+        showBanner(String(message), "error");
+      });
+    </script>
+  </body>
+</html>

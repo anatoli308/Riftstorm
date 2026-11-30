@@ -441,6 +441,23 @@ namespace Riftstorm.Game.Spells
             totalHeal += triggeredHeal;
         }
 
+        /// <summary>
+        /// Uebersetzt die kampfrelevanten Spell-Attribute in die Einschraenkungen,
+        /// die <see cref="CombatFormulas"/> beim Trefferwurf und bei der Minderung beachtet.
+        /// </summary>
+        static AttackFlags ToAttackFlags(SpellAttributes attributes)
+        {
+            AttackFlags flags = AttackFlags.None;
+            if ((attributes & SpellAttributes.CantCrit) != 0) { flags |= AttackFlags.CantCrit; }
+            if ((attributes & SpellAttributes.ImpossibleMiss) != 0) { flags |= AttackFlags.CantMiss; }
+            if ((attributes & SpellAttributes.ImpossibleDodge) != 0) { flags |= AttackFlags.CantDodge; }
+            if ((attributes & SpellAttributes.ImpossibleParry) != 0) { flags |= AttackFlags.CantParry; }
+            if ((attributes & SpellAttributes.ImpossibleBlock) != 0) { flags |= AttackFlags.CantBlock; }
+            if ((attributes & SpellAttributes.IgnoreArmor) != 0) { flags |= AttackFlags.IgnoreArmor; }
+            if ((attributes & SpellAttributes.IgnoreResistances) != 0) { flags |= AttackFlags.IgnoreResistances; }
+            return flags;
+        }
+
         static void ApplyEffect(
             ICombatUnit caster,
             SpellTemplate spell,
@@ -499,7 +516,7 @@ namespace Riftstorm.Game.Spells
 
                     DamageInfo info = CombatFormulas.CalculateSpellDamage(
                         attackerStats, victimStats, effValue, isMagical, resistValue, weaponPercent, useRangedWeapon,
-                        damageSchoolIndex: (int)damageSchool);
+                        damageSchoolIndex: (int)damageSchool, flags: ToAttackFlags(spell.Attributes));
                     info.School = (int)damageSchool;
                     // ApplyDamageInfo: erhaelt Crit/Resist-Klassifikation und
                     // fanoutet auch geschluckte/voll-resistete Treffer (0 Schaden)
@@ -719,26 +736,26 @@ namespace Riftstorm.Game.Spells
                     }
 
                     int meleeValue = SpellUtils.CalculateEffectValue(eff, caster);
+                    bool isRangedAttack = eff.Effect == SpellEffect.RangedAtk;
+                    AttackFlags attackFlags = ToAttackFlags(spell.Attributes);
                     DamageInfo meleeInfo;
                     if (meleeValue > 0)
                     {
                         // a) NPC-Pfad: flacher, explizit gerollter Schaden.
-                        //    Auto-Attacks sind ausweichbar (Dodge/Parry/Block)
+                        //    Als physischer Angriff ausweichbar (Dodge/Parry/Block)
                         //    wie der direkte Waffenschlag im Source.
                         meleeInfo = CombatFormulas.CalculateSpellDamage(
                             meleeAttackerStats, meleeVictimStats, meleeValue, isMagical: false, resistValue: 0,
-                            useMeleeAvoidance: true);
+                            useRangedWeapon: isRangedAttack, flags: attackFlags);
                     }
                     else
                     {
                         // b) Spieler-Auto-Attack: 100% Waffenschaden, Ranged- vs.
                         //    Melee-Skalierung anhand des Effekt-Typs; ebenfalls
                         //    ausweichbar (Spieler-/NPC-Paritaet).
-                        bool useRangedWeapon = eff.Effect == SpellEffect.RangedAtk;
                         meleeInfo = CombatFormulas.CalculateSpellDamage(
                             meleeAttackerStats, meleeVictimStats, 100, isMagical: false, resistValue: 0,
-                            weaponPercent: true, useRangedWeapon: useRangedWeapon,
-                            useMeleeAvoidance: true);
+                            weaponPercent: true, useRangedWeapon: isRangedAttack, flags: attackFlags);
                     }
                     // ApplyDamageInfo statt TakeDamage: erhaelt die HitResult-
                     // Klassifikation (Crit/Block) und fanoutet AUCH ausgewichene

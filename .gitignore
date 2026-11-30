@@ -128,3 +128,6 @@ mugen_common
 log/
 
 .playwright-mcp
+
+# Local credentials (Tools/Distribution/.env)
+.env

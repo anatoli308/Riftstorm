@@ -150,43 +150,15 @@ namespace Riftstorm.Game.Combat
         /// <summary>
         /// Basis-Wert aus <see cref="UnitStats"/> (Inspector-konfiguriert, ggf.
         /// per <c>UnitStats.ApplyBaseStats</c> ueberschrieben). Liest gezielt
-        /// die <c>Raw*</c>-Accessoren, damit kein Zyklus entsteht: die
-        /// oeffentlichen <c>UnitStats</c>-Getter routen ihrerseits durch
-        /// <see cref="GetTotal"/>, das wiederum <c>GetBase</c> aufruft.
-        /// Stats ohne Mapping in UnitStats geben 0 zurueck — Aggregator faellt
-        /// damit implizit auf den Equipment-Bonus zurueck.
+        /// den rohen Feldwert (<see cref="UnitStats.GetRawStat"/>), damit kein
+        /// Zyklus entsteht: die oeffentlichen <c>UnitStats</c>-Getter routen
+        /// ihrerseits durch <see cref="GetTotal"/>, das wiederum <c>GetBase</c>
+        /// aufruft. Stats ohne Feld in UnitStats geben 0 zurueck — der Aggregator
+        /// faellt damit implizit auf den Equipment-Bonus zurueck.
         /// </summary>
         public int GetBase(StatId stat)
         {
-            if (m_BaseStats == null)
-            {
-                return 0;
-            }
-            switch (stat)
-            {
-                case StatId.Health: return m_BaseStats.RawMaxHp;
-                case StatId.ArmorValue: return m_BaseStats.RawArmor;
-                case StatId.Strength: return m_BaseStats.RawStrength;
-                case StatId.Agility: return m_BaseStats.RawAgility;
-                case StatId.Willpower: return m_BaseStats.RawWillpower;
-                case StatId.Intelligence: return m_BaseStats.RawIntelligence;
-                case StatId.WeaponValue: return m_BaseStats.RawWeaponDamage;
-                case StatId.RangedWeaponValue: return m_BaseStats.RawRangedWeaponDamage;
-                case StatId.MeleeCritical: return m_BaseStats.RawMeleeCritChance;
-                case StatId.RangedCritical: return m_BaseStats.RawRangedCritChance;
-                case StatId.SpellCritical: return m_BaseStats.RawSpellCritChance;
-                case StatId.DodgeRating: return m_BaseStats.RawDodgeChance;
-                case StatId.BlockRating: return m_BaseStats.RawBlockChance;
-                case StatId.ParryRating: return m_BaseStats.RawParryChance;
-                case StatId.ParryChanceBonus: return m_BaseStats.RawParryChanceBonus;
-                case StatId.BlockChanceBonus: return m_BaseStats.RawBlockChanceBonus;
-                case StatId.ShieldSkill: return m_BaseStats.RawShieldSkill;
-                case StatId.ResistFire: return m_BaseStats.RawResistFire;
-                case StatId.ResistFrost: return m_BaseStats.RawResistFrost;
-                case StatId.ResistShadow: return m_BaseStats.RawResistShadow;
-                case StatId.ResistHoly: return m_BaseStats.RawResistHoly;
-                default: return 0;
-            }
+            return m_BaseStats != null ? m_BaseStats.GetRawStat(stat) : 0;
         }
 
         /// <summary>Gesamtwert = Base + Equipment + Buffs (Buffs=0 in v1).</summary>

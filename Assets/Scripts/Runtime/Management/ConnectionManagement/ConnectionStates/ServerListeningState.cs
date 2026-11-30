@@ -1,4 +1,3 @@
-using System.Text;
 using UnityEngine;
 
 namespace Tolik.Riftstorm.Runtime.ConnectionManagement
@@ -17,31 +16,37 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
 
         public override void ApprovalCheck(Unity.Netcode.NetworkManager.ConnectionApprovalRequest request, Unity.Netcode.NetworkManager.ConnectionApprovalResponse response)
         {
-            int currentPlayerCount = Manager.NetworkManager.ConnectedClientsIds.Count;
-            if (currentPlayerCount >= Manager.MaxPlayers)
+            if (!ConnectionPayload.TryDecode(request.Payload, out string clientVersion, out string playerName))
             {
-                response.Approved = false;
-                response.Reason = "ServerFull";
+                Reject(response, ConnectionRejection.InvalidRequest);
                 return;
             }
 
-            // Vom Client &#252;bertragenen Anzeigenamen aus dem Approval-Payload lesen.
-            string playerName = "Player";
-            if (request.Payload != null && request.Payload.Length > 0)
+            // Client und Server stammen aus demselben Projekt; nur gleiche Builds sprechen dasselbe Protokoll.
+            if (clientVersion != Application.version)
             {
-                try
-                {
-                    playerName = Encoding.UTF8.GetString(request.Payload);
-                }
-                catch
-                {
-                    playerName = "Player";
-                }
+                Debug.Log($"[ServerListeningState] Client {request.ClientNetworkId} rejected: its version differs from server version {Application.version}.");
+                Reject(response, ConnectionRejection.VersionMismatch(Application.version));
+                return;
             }
+
+            int currentPlayerCount = Manager.NetworkManager.ConnectedClientsIds.Count;
+            if (currentPlayerCount >= Manager.MaxPlayers)
+            {
+                Reject(response, ConnectionRejection.ServerFull);
+                return;
+            }
+
             Manager.SetApprovedName(request.ClientNetworkId, playerName);
 
             response.Approved = true;
             response.CreatePlayerObject = true;
+        }
+
+        private static void Reject(Unity.Netcode.NetworkManager.ConnectionApprovalResponse response, string reason)
+        {
+            response.Approved = false;
+            response.Reason = reason;
         }
 
         public override void OnClientConnected(ulong clientId)

@@ -7,9 +7,9 @@ namespace Riftstorm.Game.Input
 {
     /// <summary>
     /// Liest diskrete Combat- und LoL-Style-MOBA-Inputs ueber das Unity
-    /// InputSystem-Asset (Action Map "Player"). Reine Event-Quelle — keine
-    /// kontinuierlichen Move-Vektoren mehr (WASD wurde durch RMB-Klick ersetzt,
-    /// siehe <see cref="MobaCommandController"/>).
+    /// InputSystem-Asset (Action Map "Player") sowie den W/A/S/D-Bewegungsvektor
+    /// (<see cref="MoveInput"/>). Welche Bewegungsquelle gilt, entscheidet der
+    /// <see cref="MobaCommandController"/> anhand der Steuerungs-Einstellung.
     /// </summary>
     public sealed class PlayerInputController : MonoBehaviour
     {
@@ -54,6 +54,7 @@ namespace Riftstorm.Game.Input
         private InputAction m_ClearTarget;
         private InputAction m_AttackRangeIndicator;
         private InputAction m_MoveCommand;
+        private InputAction m_Move;
         private InputAction m_ToggleWeaponMode;
         private InputAction[] m_SpellSlots;
 
@@ -101,6 +102,12 @@ namespace Riftstorm.Game.Input
         /// der RMB kontinuierlich Move-Commands nachzuschieben.
         /// </summary>
         public bool IsMoveCommandHeld => !IsSuppressedByChat() && m_MoveCommand != null && m_MoveCommand.IsPressed();
+
+        /// <summary>
+        /// Aktuelle W/A/S/D-Richtung (x = rechts, y = oben), bei Diagonalen normalisiert.
+        /// Null, solange keine Taste gehalten wird oder der Spieler im Chat tippt.
+        /// </summary>
+        public Vector2 MoveInput => IsSuppressedByChat() || m_Move == null ? Vector2.zero : m_Move.ReadValue<Vector2>();
 
         /// <summary>
         /// Wird einmal pro Tastendruck eines Spell-Hotkey-Slots (Tasten 1..9, 0)
@@ -189,6 +196,15 @@ namespace Riftstorm.Game.Input
             m_ToggleWeaponMode = new(name: "ToggleWeaponMode", binding: "<Keyboard>/t");
             m_ToggleWeaponMode.performed += OnToggleWeaponModePerformed;
             m_ToggleWeaponMode.Enable();
+
+            // W/A/S/D nach Tastenposition, ebenfalls code-erzeugt und pro Instanz.
+            m_Move = new(name: "Move", type: InputActionType.Value);
+            m_Move.AddCompositeBinding("2DVector")
+                .With("Up", "<Keyboard>/w")
+                .With("Down", "<Keyboard>/s")
+                .With("Left", "<Keyboard>/a")
+                .With("Right", "<Keyboard>/d");
+            m_Move.Enable();
         }
 
         private void OnDisable()
@@ -222,6 +238,12 @@ namespace Riftstorm.Game.Input
             {
                 m_MoveCommand.performed -= OnMoveCommandPerformed;
                 m_MoveCommand = null;
+            }
+            if (m_Move != null)
+            {
+                m_Move.Disable();
+                m_Move.Dispose();
+                m_Move = null;
             }
             if (m_ToggleWeaponMode != null)
             {

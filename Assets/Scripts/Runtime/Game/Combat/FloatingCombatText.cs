@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Riftstorm.Management.FontManagement;
+using Riftstorm.Game.UI;
 using Riftstorm.Gameplay.Combat;
 using UnityEngine;
 
@@ -232,8 +233,12 @@ namespace Riftstorm.Game.Combat
                 }
             }
 
-            const float width = 120f;
-            const float height = 24f;
+            // IMGUI skaliert nicht mit dem Fenster; Masse folgen dem HUD-Massstab.
+            float scale = HudScale.Factor;
+            m_Style.fontSize = Mathf.Max(1, Mathf.RoundToInt(m_FontSize * scale));
+            float width = 120f * scale;
+            float height = 24f * scale;
+            float shadowOffset = Mathf.Max(1f, Mathf.Round(scale));
 
             for (int i = 0; i < m_Active.Count; i++)
             {
@@ -259,13 +264,13 @@ namespace Riftstorm.Game.Combat
                 string label = FormatLabel(e.Amount, e.Result, e.IsHeal);
 
                 float guiY = Screen.height - screen.y - height;
-                Rect rect = new(screen.x - width * 0.5f + e.JitterX, guiY, width, height);
+                Rect rect = new(screen.x - width * 0.5f + e.JitterX * scale, guiY, width, height);
 
                 // Schwarzer Schatten für Lesbarkeit.
                 Color shadow = Color.black;
                 shadow.a = alpha * 0.85f;
                 m_Style.normal.textColor = shadow;
-                GUI.Label(new(rect.x + 1f, rect.y + 1f, rect.width, rect.height), label, m_Style);
+                GUI.Label(new(rect.x + shadowOffset, rect.y + shadowOffset, rect.width, rect.height), label, m_Style);
 
                 m_Style.normal.textColor = color;
                 GUI.Label(rect, label, m_Style);
@@ -311,7 +316,7 @@ namespace Riftstorm.Game.Combat
                 HitResult.Dodge => "Dodge",
                 HitResult.Parry => "Parry",
                 HitResult.Block => amount > 0 ? $"Block {amount}" : "Block",
-                HitResult.Resist => "Resist",
+                HitResult.Resist => amount > 0 ? $"Resist {amount}" : "Resist",
                 HitResult.Immune => "Immune",
                 HitResult.Absorb => amount > 0 ? $"Absorb {amount}" : "Absorb",
                 HitResult.Crit => $"{amount}!",

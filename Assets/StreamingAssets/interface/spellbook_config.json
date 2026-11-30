@@ -1,0 +1,15 @@
+{
+    "toggleBinding": "<Keyboard>/p",
+    "anchorLeft": 16,
+    "anchorTop": 140,
+    "panelHeight": 380,
+    "padding": 12,
+    "columns": 7,
+    "slotSize": 40,
+    "slotSpacing": 6,
+    "titleFontSize": 18,
+    "sectionFontSize": 12,
+    "slotIdleTexture": "interface/icons/gameicon40_idle",
+    "slotHoverTexture": "interface/icons/gameicon40_hover",
+    "slotPressTexture": "interface/icons/gameicon40_press"
+}

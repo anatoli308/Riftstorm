@@ -319,11 +319,6 @@ namespace Riftstorm.Game.Npc
         private int m_WeaponValue = 10;
         private float m_MeleeCooldownSec = 2.0f;
 
-        // Skill-Werte aus dem Template (melee_skill/ranged_skill). Fliessen als
-        // Trefferchance-Bonus in die Hit-Formel (CombatFormulas.SkillPerHitPercent).
-        private int m_MeleeSkill;
-        private int m_RangedSkill;
-
         // Ranged-Auto-Attack-Daten (ranged_weapon_value/ranged_speed). Aktiv nur
         // wenn HasRangedWeapon. Cadence-Fallback 2 s analog Melee.
         private int m_RangedWeaponValue;
@@ -483,9 +478,6 @@ namespace Riftstorm.Game.Npc
             // attackTimer = npc->getMeleeSpeed() / 1000.0f. Sentinel/0 => 2 s.
             float meleeMs = tpl.MeleeSpeed > 0f ? tpl.MeleeSpeed : 2000f;
             m_MeleeCooldownSec = Mathf.Max(0.1f, meleeMs / 1000f);
-            // Skill-Werte (melee_skill/ranged_skill) als Hit-Bonus-Quelle puffern.
-            m_MeleeSkill = Mathf.Max(0, tpl.MeleeSkill);
-            m_RangedSkill = Mathf.Max(0, tpl.RangedSkill);
             // Ranged-Auto-Attack: nur scharf, wenn ranged_weapon_value>0
             // (HasRangedWeapon). ranged_speed liegt analog melee_speed in ms vor;
             // Sentinel/0 ⇒ 2 s Cadence.
