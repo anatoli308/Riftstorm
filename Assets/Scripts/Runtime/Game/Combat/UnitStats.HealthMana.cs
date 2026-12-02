@@ -216,7 +216,8 @@ namespace Riftstorm.Game.Combat
         bool ICombatUnit.IsRooted => m_Auras.IsRooted;
 
         /// <summary>
-        /// Replizierte Sicht von <see cref="AuraManager.IsImmobilized"/> (Stun ODER Root).
+        /// Replizierte Sicht von <see cref="AuraManager.IsImmobilized"/> (Stun, Sleep,
+        /// Incapacitated, Polymorph ODER Root).
         /// Auf jedem Peer lesbar &#8212; auf dem Server identisch mit dem Live-Aura-State,
         /// auf den Clients gespiegelt ueber <see cref="m_CcFlags"/>. Wird vom
         /// <see cref="PlayerMovement"/> sowohl in der Owner-
@@ -227,7 +228,8 @@ namespace Riftstorm.Game.Combat
             IsServer ? m_Auras.IsImmobilized : (m_CcFlags.Value & k_CcFlagImmobilized) != 0;
 
         /// <summary>
-        /// Server-autoritative Sicht auf den Stun-Zustand. Wird ausschliesslich
+        /// Server-autoritative Sicht auf den Stun-Zustand (Stun, Sleep, Incapacitated
+        /// oder Polymorph). Wird ausschliesslich
         /// fuer server-seitige Action-Gates (Auto-Attack-Gate in
         /// <see cref="PlayerCombat"/>, NPC-AI in
         /// <see cref="NpcController"/>) genutzt. Auf Clients

@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using Riftstorm.Game.Combat;
+using Riftstorm.Game.Progression;
 using Riftstorm.Game.Spells;
 using Riftstorm.Game.UI.Console;
+using Riftstorm.Gameplay.Progression;
 using Riftstorm.Management.FontManagement;
 using Unity.Netcode;
 using UnityEngine;
@@ -11,15 +13,20 @@ using UnityEngine.UIElements;
 namespace Riftstorm.Game.UI.Spellbook
 {
     /// <summary>
-    /// Spellbook-Overlay: listet alle Spieler-Spells aus <c>spells/_templates.json</c>
-    /// (<see cref="SpellTemplate.IsPlayerAbility"/>), gruppiert nach
-    /// <see cref="SpellTemplate.AbilitiesTab"/>. Ein Spell wird mit gedrueckter linker
-    /// Maustaste auf einen Slot der <see cref="ActionBarHUD"/> gezogen. Toggle per
-    /// Taste aus <see cref="SpellbookConfig.toggleBinding"/> (Default: P).
+    /// Spellbook-Overlay: listet die Spieler-Spells aus <c>spells/_templates.json</c>
+    /// (<see cref="SpellTemplate.IsPlayerAbility"/>), die der Server ausfuehren kann
+    /// (<see cref="SpellEffectSupport.HasSupportedEffect"/>), gruppiert nach
+    /// <see cref="SpellTemplate.AbilitiesTab"/>. Jeder Eintrag (<see cref="SpellbookEntryView"/>) zeigt den
+    /// Lernstand des lokalen Spielers aus <see cref="PlayerProgression"/>: gelernt mit Rang oder nicht
+    /// gelernt (ausgegraut) mit "Learn"-Button, dazu "+" zum Erhoehen des Rangs. Ein gelernter Spell
+    /// wird mit gedrueckter linker Maustaste auf einen Slot der <see cref="ActionBarHUD"/> gezogen.
+    /// Toggle per Taste aus <see cref="SpellbookConfig.toggleBinding"/> (Default: P).
     /// </summary>
     /// <remarks>
-    /// Es gibt kein Lern-System: jeder Spieler sieht alle Spieler-Spells. Ob ein
-    /// Cast zulaessig ist, entscheidet weiterhin der Server.
+    /// Lernen und Rang-Erhoehen sind Anfragen an den Server
+    /// (<see cref="PlayerProgression.RequestLearnSpell"/>, <see cref="PlayerProgression.RequestRaiseSpellRank"/>);
+    /// die Anzeige folgt erst dessen Antwort ueber <see cref="PlayerProgression.KnownSpellsChanged"/> und
+    /// <see cref="PlayerProgression.ProgressChanged"/>.
     /// </remarks>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(UIDocument))]
@@ -37,11 +44,15 @@ namespace Riftstorm.Game.UI.Spellbook
         private VisualElement m_Panel;
         private TooltipPanel m_Tooltip;
         private SpellIconDrag m_Drag;
+        private Label m_SkillPointsLabel;
+        private readonly List<SpellbookEntryView> m_Entries = new();
+        private SpellbookEntryView m_HoveredEntry;
 
         private InputAction m_ToggleAction;
         private bool m_Visible;
 
         private UnitStats m_BoundStats;
+        private PlayerProgression m_BoundProgression;
 
         private void Awake()
         {
@@ -69,12 +80,74 @@ namespace Riftstorm.Game.UI.Spellbook
                 m_ToggleAction = null;
             }
 
+            UnbindLocalPlayer();
             m_Root?.RemoveFromHierarchy();
             m_Root = null;
             m_Panel = null;
             m_Tooltip = null;
             m_Drag = null;
+            m_SkillPointsLabel = null;
+            m_Entries.Clear();
+            m_HoveredEntry = null;
+        }
+
+        private void Update()
+        {
+            if (m_BoundProgression == null)
+            {
+                TryBindLocalPlayer();
+            }
+        }
+
+        /// <summary>Bindet Stats und Progression des lokalen Spielers, sobald NGO ihn gespawnt hat.</summary>
+        private void TryBindLocalPlayer()
+        {
+            NetworkManager nm = NetworkManager.Singleton;
+            NetworkObject playerObj = nm != null && nm.IsClient ? nm.LocalClient?.PlayerObject : null;
+            if (playerObj == null || !playerObj.TryGetComponent(out PlayerProgression progression))
+            {
+                return;
+            }
+            m_BoundStats = playerObj.GetComponent<UnitStats>();
+            m_BoundProgression = progression;
+            m_BoundProgression.ProgressChanged += RefreshEntries;
+            m_BoundProgression.KnownSpellsChanged += RefreshEntries;
+            m_BoundProgression.LevelChanged += OnLevelChanged;
+            RefreshEntries();
+        }
+
+        private void UnbindLocalPlayer()
+        {
+            if (m_BoundProgression != null)
+            {
+                m_BoundProgression.ProgressChanged -= RefreshEntries;
+                m_BoundProgression.KnownSpellsChanged -= RefreshEntries;
+                m_BoundProgression.LevelChanged -= OnLevelChanged;
+                m_BoundProgression = null;
+            }
             m_BoundStats = null;
+        }
+
+        private void OnLevelChanged(int level) => RefreshEntries();
+
+        /// <summary>Lernstand, Raenge, Button-Zustaende und Skill-Punkte aus der Progression des lokalen Spielers.</summary>
+        private void RefreshEntries()
+        {
+            bool hasData = m_BoundProgression != null && m_BoundProgression.HasOwnerData;
+            if (m_SkillPointsLabel != null)
+            {
+                m_SkillPointsLabel.text = hasData
+                    ? ProgressionHudText.SkillPoints(m_BoundProgression.UnspentSkillPoints)
+                    : string.Empty;
+            }
+            for (int i = 0; i < m_Entries.Count; i++)
+            {
+                m_Entries[i].Refresh(m_BoundProgression);
+            }
+            if (m_HoveredEntry != null)
+            {
+                ShowTooltip(m_HoveredEntry);
+            }
         }
 
         private void BuildVisualTree()
@@ -117,7 +190,13 @@ namespace Riftstorm.Game.UI.Spellbook
             UIFonts.Apply(title, UIFonts.Heading);
             m_Panel.Add(title);
 
-            Label hint = new("Drag a spell onto the action bar.") { name = "spellbook-hint" };
+            m_SkillPointsLabel = new Label { name = "spellbook-skill-points" };
+            m_SkillPointsLabel.style.fontSize = m_Config.sectionFontSize;
+            m_SkillPointsLabel.style.color = new StyleColor(HudStyle.AccentGold);
+            UIFonts.Apply(m_SkillPointsLabel, UIFonts.Small);
+            m_Panel.Add(m_SkillPointsLabel);
+
+            Label hint = new("Drag a learned spell onto the action bar.") { name = "spellbook-hint" };
             hint.style.fontSize = m_Config.sectionFontSize;
             hint.style.color = new StyleColor(new Color(0.7f, 0.7f, 0.72f, 1f));
             hint.style.marginBottom = m_Config.slotSpacing;
@@ -157,9 +236,10 @@ namespace Riftstorm.Game.UI.Spellbook
                 for (int i = 0; i < section.Value.Count; i++)
                 {
                     bool lastColumn = i % m_Config.columns == m_Config.columns - 1;
-                    grid.Add(BuildSpellSlot(section.Value[i], lastColumn, idleFrame, hoverFrame, pressFrame));
+                    grid.Add(BuildEntry(section.Value[i], lastColumn, idleFrame, hoverFrame, pressFrame));
                 }
             }
+            RefreshEntries();
         }
 
         /// <summary>Spieler-Spells je Tab, Faehigkeiten vor Allgemein, innerhalb eines Tabs nach Name.</summary>
@@ -169,7 +249,7 @@ namespace Riftstorm.Game.UI.Spellbook
                 new(Comparer<int>.Create((a, b) => b.CompareTo(a)));
             foreach (SpellTemplate spell in SpellCatalogLoader.AllTemplates.Values)
             {
-                if (spell == null || !spell.IsPlayerAbility)
+                if (spell == null || !spell.IsPlayerAbility || !SpellEffectSupport.HasSupportedEffect(spell))
                 {
                     continue;
                 }
@@ -192,36 +272,36 @@ namespace Riftstorm.Game.UI.Spellbook
             return byTab;
         }
 
-        private VisualElement BuildSpellSlot(SpellTemplate spell, bool lastColumn,
+        /// <summary>Baut den Eintrag eines Spells und haengt Tooltip, Zieh-Geste und Lern-Aktionen an.</summary>
+        private VisualElement BuildEntry(SpellTemplate spell, bool lastColumn,
             Texture2D idleFrame, Texture2D hoverFrame, Texture2D pressFrame)
         {
-            VisualElement slot = HudStyle.BuildTexturedActionSlot(m_Config.slotSize, keyBind: null, idleFrame, hoverFrame, pressFrame);
-            slot.style.marginRight = lastColumn ? 0f : m_Config.slotSpacing;
-            slot.style.marginBottom = m_Config.slotSpacing;
+            SpellbookEntryView entry = new(spell, m_Config, idleFrame, hoverFrame, pressFrame, OnLearnClicked, OnRaiseRankClicked);
+            entry.Root.style.marginRight = lastColumn ? 0f : m_Config.slotSpacing;
+            entry.Root.RegisterCallback<PointerEnterEvent>(_ => OnEntryHovered(entry));
+            entry.Root.RegisterCallback<PointerLeaveEvent>(_ => OnEntryLeft(entry));
+            // Nur gelernte Spells lassen sich auf die Action-Bar ziehen.
+            m_Drag.Register(entry.Slot, () => entry.IsKnown ? spell.Entry : 0, OnSpellDropped);
+            m_Entries.Add(entry);
+            return entry.Root;
+        }
 
-            VisualElement icon = new() { name = "spellbook-slot-icon" };
-            icon.style.position = Position.Absolute;
-            icon.style.left = 0;
-            icon.style.right = 0;
-            icon.style.top = 0;
-            icon.style.bottom = 0;
-            icon.pickingMode = PickingMode.Ignore;
-            Texture2D iconTexture = SpellIcons.LoadOrNull(spell);
-            if (iconTexture != null)
+        /// <summary>"Learn": bittet den Server, den Spell fuer einen Skill-Punkt zu lernen.</summary>
+        private void OnLearnClicked(SpellTemplate spell)
+        {
+            if (m_BoundProgression != null && m_BoundProgression.CheckLearnSpell(spell.Entry) == ProgressionResult.Ok)
             {
-                icon.style.backgroundImage = new StyleBackground(iconTexture);
+                m_BoundProgression.RequestLearnSpell(spell.Entry);
             }
-            else
-            {
-                icon.style.backgroundColor = new StyleColor(HudStyle.SlotBackground);
-            }
-            slot.Insert(0, icon);
+        }
 
-            int spellEntry = spell.Entry;
-            slot.RegisterCallback<PointerEnterEvent>(_ => ShowTooltip(spell, slot));
-            slot.RegisterCallback<PointerLeaveEvent>(_ => m_Tooltip?.Hide());
-            m_Drag.Register(slot, () => spellEntry, OnSpellDropped);
-            return slot;
+        /// <summary>"+": bittet den Server, den Rang des Spells fuer einen Skill-Punkt zu erhoehen.</summary>
+        private void OnRaiseRankClicked(SpellTemplate spell)
+        {
+            if (m_BoundProgression != null && m_BoundProgression.CheckRaiseSpellRank(spell.Entry) == ProgressionResult.Ok)
+            {
+                m_BoundProgression.RequestRaiseSpellRank(spell.Entry);
+            }
         }
 
         private void OnSpellDropped(int spellEntry, Vector2 panelPosition)
@@ -232,35 +312,37 @@ namespace Riftstorm.Game.UI.Spellbook
             }
         }
 
-        private void ShowTooltip(SpellTemplate spell, VisualElement slot)
+        private void OnEntryHovered(SpellbookEntryView entry)
+        {
+            m_HoveredEntry = entry;
+            ShowTooltip(entry);
+        }
+
+        private void OnEntryLeft(SpellbookEntryView entry)
+        {
+            if (m_HoveredEntry == entry)
+            {
+                m_HoveredEntry = null;
+            }
+            m_Tooltip?.Hide();
+        }
+
+        private void ShowTooltip(SpellbookEntryView entry)
         {
             if (m_Tooltip == null)
             {
                 return;
             }
-            ICombatUnit caster = ResolveLocalCaster();
+            SpellTemplate spell = entry.Spell;
+            // Unity-Null-Pruefung: nach einem Disconnect ist die Komponente zerstoert.
+            ICombatUnit caster = m_BoundStats != null ? m_BoundStats : null;
             string name = string.IsNullOrWhiteSpace(spell.Name) ? $"#{spell.Entry}" : spell.Name;
             m_Tooltip.Show(
                 name,
-                TooltipPanel.BuildSpellMeta(spell, caster),
-                TooltipPanel.GetSpellDescription(spell, caster),
-                slot.worldBound,
+                SpellbookTooltipText.Meta(spell, caster, m_BoundProgression),
+                SpellbookTooltipText.Description(spell, caster, m_BoundProgression),
+                entry.Root.worldBound,
                 TooltipPlacement.Below);
-        }
-
-        /// <summary>Lokaler Spieler fuer Tooltip-Werte; <c>null</c>, solange er nicht gespawnt ist.</summary>
-        private ICombatUnit ResolveLocalCaster()
-        {
-            if (m_BoundStats == null)
-            {
-                NetworkManager nm = NetworkManager.Singleton;
-                NetworkObject playerObj = nm != null && nm.IsClient ? nm.LocalClient?.PlayerObject : null;
-                if (playerObj != null)
-                {
-                    m_BoundStats = playerObj.GetComponent<UnitStats>();
-                }
-            }
-            return m_BoundStats;
         }
 
         private void OnToggleSpellbook(InputAction.CallbackContext _)
@@ -281,6 +363,7 @@ namespace Riftstorm.Game.UI.Spellbook
             }
             if (!visible)
             {
+                m_HoveredEntry = null;
                 m_Tooltip?.Hide();
             }
         }

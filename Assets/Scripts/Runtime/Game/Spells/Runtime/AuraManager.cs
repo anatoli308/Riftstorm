@@ -13,16 +13,16 @@ namespace Riftstorm.Game.Spells
     /// </summary>
     /// <remarks>
     /// Auren werden direkt aus <see cref="SpellTemplate"/>-Effekt-Slots
-    /// instanziiert (kein separater Aura-Katalog mehr). Effekt-Slot-Konvention
-    /// fuer <see cref="SpellEffect.ApplyAura"/>: <c>Data1 = AuraType</c>,
-    /// <c>Data2 = base value</c> (Per-Tick-Damage bei Periodic, Stat-/School-/
-    /// Mechanic-Index bzw. Prozentwert bei Modifier-Auren), <c>Data3 = misc</c>
-    /// (selten benutzt; bei <see cref="AuraType.ModifyStatPct"/> bspw. die
-    /// Stat-Maske, wenn Data2 den Wert haelt). Duration, Stacks, Tick-Interval
+    /// instanziiert (<see cref="AuraFactory"/>, kein separater Aura-Katalog).
+    /// Effekt-Slot-Konvention fuer <see cref="SpellEffect.ApplyAura"/>:
+    /// <c>Data1 = AuraType</c>; welches der Felder <c>Data2</c>/<c>Data3</c> den
+    /// Betrag und welches den Misc-Wert (Stat-/School-/Mechanic-Maske) traegt,
+    /// kapselt <see cref="SpellUtils"/>. Duration, Stacks, Tick-Interval
     /// kommen vom Spell-Template selbst. Der finale Per-Tick-/Modifier-Wert
     /// wird beim Apply einmal ueber <see cref="SpellUtils.CalculateEffectValue"/>
     /// (inkl. <c>scale_formula</c>) berechnet und in
-    /// <see cref="AuraEffect.BaseValue"/> persistiert.
+    /// <see cref="AuraEffect.BaseValue"/> persistiert. Alle Aura-Slots eines
+    /// Spells bilden am Traeger eine einzige <see cref="Aura"/>.
     /// </remarks>
     public sealed class AuraManager
     {
@@ -34,6 +34,9 @@ namespace Riftstorm.Game.Spells
         readonly List<Aura> m_Auras = new();
         ICombatUnit m_Owner;
         bool m_Dirty;
+        // In MarkDirty neu gebildet, damit CC-Abfragen und Interrupts nicht alle Auren ablaufen.
+        int m_MechanicMask;
+        AuraInterruptFlag m_InterruptMask;
 
         /// <summary>Setzt den Owner (genau einmal nach Konstruktion).</summary>
         public void SetOwner(ICombatUnit owner) => m_Owner = owner;
@@ -50,6 +53,8 @@ namespace Riftstorm.Game.Spells
         /// <summary>Markiert die Aura-Liste als dirty.</summary>
         public void MarkDirty()
         {
+            m_MechanicMask = MechanicMasks.OfAuras(m_Auras);
+            m_InterruptMask = AuraInterruptRules.CombinedFlags(m_Auras);
             m_Dirty = true;
             try
             {
@@ -79,7 +84,8 @@ namespace Riftstorm.Game.Spells
         /// <summary>
         /// Wendet eine Aura aus einem Spell-Effect-Slot an. Slot muss
         /// <see cref="SpellEffect.ApplyAura"/> oder <see cref="SpellEffect.ApplyAreaAura"/>
-        /// sein.
+        /// sein. Jeder Aura-Slot eines Casts wird einzeln angewandt; die Slots desselben
+        /// Spells landen in einer gemeinsamen Aura.
         /// </summary>
         public bool ApplyAuraFromSpell(ICombatUnit caster, SpellTemplate spell, int oneBasedEffectIndex)
         {
@@ -87,72 +93,20 @@ namespace Riftstorm.Game.Spells
             {
                 return false;
             }
-            SpellTemplateEffect eff = spell.GetEffect(oneBasedEffectIndex);
-            if (!eff.IsActive || !IsApplyAuraEffect(eff.Effect))
-            {
-                return false;
-            }
-
-            AuraType auraType = (AuraType)eff.Data1;
-            Aura aura = new()
-            {
-                SourceSpellEntry = spell.Entry,
-                CasterGuid = caster != null ? caster.Guid : 0UL,
-                CachedCaster = caster as UnitStats,
-                School = spell.MagicRollSchool,
-                EffectIndex = oneBasedEffectIndex,
-                MaxDurationMs = SpellUtils.CalculateDuration(spell, caster),
-                MaxStacks = spell.StackAmount > 0 ? spell.StackAmount : 1,
-                DispelType = spell.Dispel,
-                InterruptFlags = (AuraInterruptFlag)spell.AuraInterruptFlags,
-            };
-            if (eff.Positive)
-            {
-                aura.Flags |= AuraFlags.Positive;
-            }
-            if ((spell.Attributes & SpellAttributes.Passive) != 0)
-            {
-                aura.Flags |= AuraFlags.Passive;
-            }
-            if ((spell.Attributes & SpellAttributes.PersistsThroughDeath) != 0)
-            {
-                aura.Flags |= AuraFlags.Persistent;
-            }
-            // Aura-Werte sind DB-typabhaengig: periodische Payload-Auren
-            // tragen ihren Betrag in data2, klassische Modifier/Mechanics in
-            // data3. SpellUtils kapselt diese Zuordnung, damit Tooltip und
-            // Runtime dieselbe Semantik verwenden.
-            int baseValue = SpellUtils.CalculateEffectValue(eff, caster);
-            aura.Effects.Add(new AuraEffect
-            {
-                Effect = eff.Effect,
-                AuraType = auraType,
-                BaseValue = baseValue,
-                MiscValue = SpellUtils.GetAuraMiscValue(eff),
-                // Jeder Stack addiert den vollen Effekt-Wert: die Aggregation
-                // rechnet BaseValue + PerStackValue * (Stacks - 1), also ergibt
-                // PerStackValue == baseValue eine lineare Skalierung
-                // (z. B. Divine Strike: +1% Schaden erlitten pro Stack, +10% bei
-                // 10 Stacks). Nicht-stackbare Auren (MaxStacks == 1) bleiben
-                // unveraendert, da Stacks stets 1 ist und der Term entfaellt.
-                PerStackValue = baseValue,
-                PeriodicIntervalMs = spell.Interval,
-            });
-
-            return ApplyAura(aura);
+            Aura aura = AuraFactory.Create(caster, spell, oneBasedEffectIndex);
+            return aura != null && ApplyAura(aura);
         }
 
         /// <summary>
-        /// Wendet eine fertig gebaute Aura an. Refresht / stackt bestehende
-        /// Auren gleicher Quelle.
+        /// Wendet eine fertig gebaute Aura an. Traegt der Besitzer bereits eine Aura
+        /// desselben Spells, kommen neue Effekt-Slots zu ihr hinzu; ein Slot, den sie
+        /// schon haelt, erneuert die Dauer, und der niedrigste Slot erhoeht dabei die
+        /// Stacks (einmal pro Cast).
         /// </summary>
+        /// <returns>True, wenn mindestens ein Effekt angewandt oder erneuert wurde.</returns>
         public bool ApplyAura(Aura newAura)
         {
             if (m_Owner == null || newAura == null || newAura.SourceSpellEntry <= 0)
-            {
-                return false;
-            }
-            if (!CanApplyAura(newAura))
             {
                 return false;
             }
@@ -160,18 +114,83 @@ namespace Riftstorm.Game.Spells
             Aura existing = FindStackableAura(newAura.SourceSpellEntry, newAura.CasterGuid);
             if (existing != null)
             {
-                existing.ElapsedMs = 0;
-                if (existing.Stacks < existing.MaxStacks)
-                {
-                    existing.Stacks++;
-                }
-                MarkDirty();
-                return true;
+                return MergeInto(existing, newAura);
+            }
+            if (!CanApplyAura(newAura))
+            {
+                return false;
             }
 
             m_Auras.Add(newAura);
+            for (int i = 0; i < newAura.Effects.Count; i++)
+            {
+                RemoveMechanicsCleansedBy(newAura.Effects[i], newAura);
+            }
             MarkDirty();
             return true;
+        }
+
+        bool MergeInto(Aura existing, Aura incoming)
+        {
+            bool applied = false;
+            bool changed = false;
+            for (int i = 0; i < incoming.Effects.Count; i++)
+            {
+                AuraEffect effect = incoming.Effects[i];
+                if (existing.FindEffect(effect.Slot) != null)
+                {
+                    changed |= Refresh(existing, effect.Slot);
+                    applied = true;
+                    continue;
+                }
+                if (!existing.IsPositive && IsImmuneToMechanicOf(effect))
+                {
+                    continue;
+                }
+                existing.Effects.Add(effect);
+                existing.InterruptFlags |= incoming.InterruptFlags;
+                RemoveMechanicsCleansedBy(effect, existing);
+                applied = true;
+                changed = true;
+            }
+            // Ein erneut angewandter Schild steht wieder mit voller Kapazitaet.
+            if (applied) { AuraAbsorbPool.Refill(existing); }
+            if (changed) { MarkDirty(); }
+            return applied;
+        }
+
+        /// <summary>Erneuert die Dauer; der niedrigste Slot der Aura stackt, damit ein Cast genau einen Stack ergibt.</summary>
+        static bool Refresh(Aura aura, int reappliedSlot)
+        {
+            bool changed = aura.ElapsedMs != 0;
+            aura.ElapsedMs = 0;
+            if (reappliedSlot == aura.LowestSlot && aura.Stacks < aura.MaxStacks)
+            {
+                aura.Stacks++;
+                changed = true;
+            }
+            return changed;
+        }
+
+        /// <summary>
+        /// Entfernt die negativen Auren, deren Mechanik ein frisch angewandter
+        /// Immunitaets-Effekt laut <see cref="MechanicMasks.CleansedBy"/> aufhebt.
+        /// </summary>
+        void RemoveMechanicsCleansedBy(AuraEffect effect, Aura source)
+        {
+            int cleansedMask = MechanicMasks.CleansedBy(effect);
+            if (cleansedMask == 0)
+            {
+                return;
+            }
+            for (int i = m_Auras.Count - 1; i >= 0; i--)
+            {
+                Aura aura = m_Auras[i];
+                if (aura != source && !aura.IsPositive && (MechanicMasks.OfAura(aura) & cleansedMask) != 0)
+                {
+                    m_Auras.RemoveAt(i);
+                }
+            }
         }
 
         /// <summary>Entfernt Auren nach Quell-Spell-Entry.</summary>
@@ -191,19 +210,26 @@ namespace Riftstorm.Game.Spells
         }
 
         /// <summary>
-        /// Entfernt alle Auren, deren <see cref="Aura.InterruptFlags"/> auf
-        /// erlittenen Schaden reagieren. Wird vom Damage-Pipeline-Hook
-        /// (<see cref="UnitStats.ApplyDamage(UnitStats, in DamageInfo)"/>)
-        /// aufgerufen, nachdem HP reduziert wurde. Implementiert das
-        /// "until struck by damage"-Verhalten von Bind Spirit, Deep Freeze,
-        /// Blindside &amp; Co. (DB-Flag <c>aura_interrupt_flags=32</c>).
+        /// Entfernt alle Auren, die <paramref name="cause"/> laut
+        /// <see cref="AuraInterruptRules"/> bricht (z. B. "until struck by damage" bei
+        /// Bind Spirit, Stealth beim naechsten Cast).
         /// </summary>
-        public void NotifyDamageTaken()
+        /// <param name="cause">Ereignis am Traeger.</param>
+        /// <param name="exceptSpellEntry">
+        /// Auren dieses Spells bleiben erhalten; bei <see cref="AuraInterruptCause.CastStart"/>
+        /// der Spell, der gerade gecastet wird.
+        /// </param>
+        public void RemoveInterruptedBy(AuraInterruptCause cause, int exceptSpellEntry = 0)
         {
+            if (!AuraInterruptRules.Breaks(m_InterruptMask, cause))
+            {
+                return;
+            }
             bool anyRemoved = false;
             for (int i = m_Auras.Count - 1; i >= 0; i--)
             {
-                if ((m_Auras[i].InterruptFlags & AuraInterruptFlag.OnDamageTaken) != 0)
+                Aura aura = m_Auras[i];
+                if (aura.SourceSpellEntry != exceptSpellEntry && AuraInterruptRules.Breaks(aura.InterruptFlags, cause))
                 {
                     m_Auras.RemoveAt(i);
                     anyRemoved = true;
@@ -245,7 +271,11 @@ namespace Riftstorm.Game.Spells
             return removed;
         }
 
-        /// <summary>Leert alle Auren (z. B. bei Tod).</summary>
+        /// <summary>
+        /// Leert die Auren. Ohne <paramref name="includePersistent"/> (Tod) bleiben
+        /// die Auren aus <see cref="AuraDeathRules.SurvivesDeath"/> erhalten; mit
+        /// (NPC-Evade) wird alles entfernt.
+        /// </summary>
         public void ClearAll(bool includePersistent = false)
         {
             int before = m_Auras.Count;
@@ -255,7 +285,7 @@ namespace Riftstorm.Game.Spells
             }
             else
             {
-                m_Auras.RemoveAll(a => (a.Flags & AuraFlags.Persistent) == 0);
+                m_Auras.RemoveAll(a => !AuraDeathRules.SurvivesDeath(a));
             }
             if (m_Auras.Count != before) { MarkDirty(); }
         }
@@ -328,51 +358,30 @@ namespace Riftstorm.Game.Spells
         public int DebuffCount => m_Auras.Count - BuffCount;
 
         /// <summary>
-        /// True, wenn eine Stun-Aura aktiv ist. Beruecksichtigt direkte
-        /// <see cref="AuraType.Stun"/>-Auren UND <see cref="AuraType.InflictMechanic"/>
-        /// mit <see cref="Mechanic.Stun"/> (Source-DB-Form).
+        /// Aktive Mechaniken als Bitmaske (<see cref="MechanicMasks"/>): alle
+        /// <see cref="AuraType.InflictMechanic"/>-Auren plus die dedizierten Typen
+        /// Stun/Root/Silence.
         /// </summary>
-        public bool IsStunned => HasAuraType(AuraType.Stun)
-            || HasMechanic(Mechanic.Stun)
-            || HasMechanic(Mechanic.Incapacitated)
-            || HasMechanic(Mechanic.Polymorph);
-        /// <summary>
-        /// True, wenn eine Silence-Aura aktiv ist. Beruecksichtigt direkte
-        /// <see cref="AuraType.Silence"/>-Auren UND <see cref="AuraType.InflictMechanic"/>
-        /// mit <see cref="Mechanic.Silence"/>.
-        /// </summary>
-        public bool IsSilenced => HasAuraType(AuraType.Silence)
-            || HasMechanic(Mechanic.Silence)
-            || HasMechanic(Mechanic.Incapacitated)
-            || HasMechanic(Mechanic.Polymorph);
-        /// <summary>
-        /// True, wenn eine Root-Aura aktiv ist. Beruecksichtigt direkte
-        /// <see cref="AuraType.Root"/>-Auren UND <see cref="AuraType.InflictMechanic"/>
-        /// mit <see cref="Mechanic.Root"/>.
-        /// </summary>
-        public bool IsRooted => HasAuraType(AuraType.Root)
-            || HasMechanic(Mechanic.Root)
-            || HasMechanic(Mechanic.Incapacitated)
-            || HasMechanic(Mechanic.Polymorph);
+        public int MechanicMask => m_MechanicMask;
 
         /// <summary>
-        /// True, wenn mindestens eine <see cref="AuraType.InflictMechanic"/>-Aura
-        /// mit dem angegebenen <paramref name="mechanic"/>-Wert in
-        /// <see cref="AuraEffect.MiscValue"/> aktiv ist.
+        /// True, wenn die Unit weder handeln noch sich bewegen kann: Stun, Sleep,
+        /// Incapacitated oder Polymorph.
         /// </summary>
+        public bool IsStunned => (m_MechanicMask & MechanicMasks.Incapacitating) != 0;
+        /// <summary>True bei Silence, Incapacitated oder Polymorph.</summary>
+        public bool IsSilenced => (m_MechanicMask & MechanicMasks.Silencing) != 0;
+        /// <summary>True bei Root, Incapacitated oder Polymorph.</summary>
+        public bool IsRooted => (m_MechanicMask & MechanicMasks.Rooting) != 0;
+        /// <summary>True bei Pacify: keine Auto-Attacks und keine Spells, die Pacify unterliegen.</summary>
+        public bool IsPacified => (m_MechanicMask & MechanicMasks.Pacify) != 0;
+        /// <summary>True bei Stealth: NPCs nehmen die Unit nicht ueber Naehe ins Ziel.</summary>
+        public bool IsStealthed => (m_MechanicMask & MechanicMasks.Stealth) != 0;
+
+        /// <summary>True, wenn eine Aura mit <paramref name="mechanic"/> aktiv ist.</summary>
         public bool HasMechanic(Mechanic mechanic)
         {
-            foreach (Aura a in m_Auras)
-            {
-                foreach (AuraEffect e in a.Effects)
-                {
-                    if (e.AuraType == AuraType.InflictMechanic && e.MiscValue == (long)mechanic)
-                    {
-                        return true;
-                    }
-                }
-            }
-            return false;
+            return (m_MechanicMask & MechanicMasks.Of(mechanic)) != 0;
         }
 
         /// <summary>
@@ -384,17 +393,11 @@ namespace Riftstorm.Game.Spells
         /// </summary>
         public bool HasSchoolImmunity(SpellSchool school)
         {
-            long schoolMask = 1L << (int)school;
             foreach (Aura a in m_Auras)
             {
                 foreach (AuraEffect e in a.Effects)
                 {
-                    if (e.AuraType != AuraType.SchoolImmunity)
-                    {
-                        continue;
-                    }
-
-                    if (e.MiscValue == (long)school || (e.MiscValue & schoolMask) != 0)
+                    if (e.AuraType == AuraType.SchoolImmunity && (e.MiscValue & SpellSchools.MaskOf(school)) != 0)
                     {
                         return true;
                     }
@@ -442,26 +445,23 @@ namespace Riftstorm.Game.Spells
 
         /// <summary>
         /// True, wenn mindestens eine <see cref="AuraType.MechanicImmunity"/>-Aura
-        /// aktiv ist, deren <see cref="AuraEffect.MiscValue"/> die angefragte
-        /// <paramref name="mechanic"/> abdeckt. Wird vor dem Anwenden einer
-        /// <see cref="AuraType.InflictMechanic"/>-Aura geprueft, damit z. B. ein
-        /// Mechanic-Immunity-Buff den Stun komplett verschluckt.
+        /// aktiv ist, deren Maske in <see cref="AuraEffect.MiscValue"/>
+        /// (<see cref="MechanicMasks"/>) die angefragte <paramref name="mechanic"/> abdeckt.
+        /// Wird vor dem Anwenden einer <see cref="AuraType.InflictMechanic"/>-Aura geprueft,
+        /// damit z. B. ein Mechanic-Immunity-Buff den Stun komplett verschluckt.
         /// </summary>
         public bool HasMechanicImmunity(Mechanic mechanic)
         {
-            long mechanicMask = mechanic != Mechanic.None
-                ? 1L << ((int)mechanic - 1)
-                : 0L;
+            long mechanicMask = MechanicMasks.Of(mechanic);
+            if (mechanicMask == 0L)
+            {
+                return false;
+            }
             foreach (Aura a in m_Auras)
             {
                 foreach (AuraEffect e in a.Effects)
                 {
-                    if (e.AuraType != AuraType.MechanicImmunity)
-                    {
-                        continue;
-                    }
-
-                    if (e.MiscValue == (long)mechanic || (mechanicMask != 0L && (e.MiscValue & mechanicMask) != 0))
+                    if (e.AuraType == AuraType.MechanicImmunity && (e.MiscValue & mechanicMask) != 0)
                     {
                         return true;
                     }
@@ -469,7 +469,7 @@ namespace Riftstorm.Game.Spells
             }
             return false;
         }
-        /// <summary>True, wenn Stun ODER Root aktiv ist (Bewegung verboten).</summary>
+        /// <summary>True, wenn Stun/Sleep/Incapacitated/Polymorph ODER Root aktiv ist (Bewegung verboten).</summary>
         public bool IsImmobilized => IsStunned || IsRooted;
 
         /// <summary>
@@ -479,7 +479,7 @@ namespace Riftstorm.Game.Spells
         /// ("Fleeing in terror"). Ein zusaetzlicher Stun/Root hat Vorrang und
         /// friert die Flucht ein (Bewegungs-Gate greift dort separat).
         /// </summary>
-        public bool IsFeared => HasMechanic(Mechanic.Fear);
+        public bool IsFeared => (m_MechanicMask & MechanicMasks.Fear) != 0;
 
         /// <summary>
         /// Liefert die Weltposition des Verursachers der aktuell aktiven
@@ -552,71 +552,27 @@ namespace Riftstorm.Game.Spells
         // =====================================================================
 
         /// <summary>
-        /// Summiert die effektiven Werte aller aktiven Auren-Effekte vom
-        /// angefragten <paramref name="auraType"/> (additiver Stack inkl.
-        /// <c>PerStackValue * (Stacks-1)</c>). Wird vom Damage-/Heal-Pfad
-        /// genutzt, um <see cref="AuraType.ModifyDamageDealtPct"/>,
-        /// <see cref="AuraType.ModifyDamageReceivedPct"/>,
-        /// <see cref="AuraType.ModifyHealingDealtPct"/>,
-        /// <see cref="AuraType.ModifyHealingRecvPct"/>,
-        /// <see cref="AuraType.ModifyMeleeSpeedPct"/> und
-        /// <see cref="AuraType.AbsorbDamage"/> zu lesen.
+        /// Summe aller aktiven Effekte vom Typ <paramref name="auraType"/> ohne Schul- oder
+        /// Stat-Filter (<see cref="AuraModifierSums"/>), z. B. fuer
+        /// <see cref="AuraType.ModifyHealingDealtPct"/>, <see cref="AuraType.ModifyHealingRecvPct"/>
+        /// und <see cref="AuraType.ModifyMeleeSpeedPct"/>.
         /// </summary>
-        /// <remarks>
-        /// Source-Aequivalent: <c>AuraSystem::getAuraModifier</c>
-        /// (<c>source_server/Server/src/Combat/AuraSystem.cpp</c>).
-        /// </remarks>
-        public int GetAuraModifierTotal(AuraType auraType)
-        {
-            long sum = 0;
-            foreach (Aura a in m_Auras)
-            {
-                foreach (AuraEffect e in a.Effects)
-                {
-                    if (e.AuraType == auraType)
-                    {
-                        sum += e.BaseValue + e.PerStackValue * (a.Stacks - 1);
-                    }
-                }
-            }
-            if (sum > int.MaxValue) { return int.MaxValue; }
-            if (sum < int.MinValue) { return int.MinValue; }
-            return (int)sum;
-        }
+        public int GetAuraModifierTotal(AuraType auraType) => AuraModifierSums.OfType(m_Auras, auraType);
 
         /// <summary>
-        /// Summiert alle <see cref="AuraType.ModifyDamageReceivedPct"/>-Auren,
-        /// deren Schul-Maske (<see cref="AuraEffect.MiscValue"/>) die
-        /// eingehende <paramref name="school"/> abdeckt. Maske <c>0</c> = gilt
-        /// fuer alle Schulen (klassischer "Damage Taken"-Buff); sonst greift der
-        /// Modifier nur bei passendem Masken-Bit (z. B. Fortification Aura mit
-        /// Maske <c>1</c> = ausschliesslich Physical). Wird vom Damage-Pfad
-        /// (<see cref="Gameplay.Combat.CombatFormulas.ApplyDamageAuraModifiers"/>)
-        /// schul-gefiltert konsumiert.
+        /// Summe der <see cref="AuraType.ModifyDamageReceivedPct"/>-Auren, deren Schul-Maske
+        /// <paramref name="school"/> abdeckt (Maske 0 = alle Schulen; Fortification Aura mit Maske 1
+        /// mindert nur physischen Schaden).
         /// </summary>
         public int GetDamageReceivedPctMod(SpellSchool school)
-        {
-            long schoolMask = 1L << (int)school;
-            long sum = 0;
-            foreach (Aura a in m_Auras)
-            {
-                foreach (AuraEffect e in a.Effects)
-                {
-                    if (e.AuraType != AuraType.ModifyDamageReceivedPct)
-                    {
-                        continue;
-                    }
-                    if (e.MiscValue != 0 && (e.MiscValue & schoolMask) == 0)
-                    {
-                        continue;
-                    }
-                    sum += e.BaseValue + e.PerStackValue * (a.Stacks - 1);
-                }
-            }
-            if (sum > int.MaxValue) { return int.MaxValue; }
-            if (sum < int.MinValue) { return int.MinValue; }
-            return (int)sum;
-        }
+            => AuraModifierSums.OfTypeForSchool(m_Auras, AuraType.ModifyDamageReceivedPct, school);
+
+        /// <summary>
+        /// Summe der <see cref="AuraType.ModifyDamageDealtPct"/>-Auren, deren Schul-Maske
+        /// <paramref name="school"/> abdeckt (Warmth mit Maske 4 erhoeht nur Feuerschaden).
+        /// </summary>
+        public int GetDamageDealtPctMod(SpellSchool school)
+            => AuraModifierSums.OfTypeForSchool(m_Auras, AuraType.ModifyDamageDealtPct, school);
 
         /// <summary>
         /// Summiert <see cref="AuraType.ModifyStat"/>-/
@@ -633,7 +589,7 @@ namespace Riftstorm.Game.Spells
         /// </remarks>
         public int GetStatModifierTotal(long statMask)
         {
-            return SumStatModifier(statMask, includeFlat: true, includePct: true);
+            return AuraModifierSums.OfStat(m_Auras, statMask, includeFlat: true, includePct: true);
         }
 
         /// <summary>
@@ -647,7 +603,7 @@ namespace Riftstorm.Game.Spells
         /// </summary>
         public int GetStatFlatModifierTotal(long statMask)
         {
-            return SumStatModifier(statMask, includeFlat: true, includePct: false);
+            return AuraModifierSums.OfStat(m_Auras, statMask, includeFlat: true, includePct: false);
         }
 
         /// <summary>
@@ -659,94 +615,22 @@ namespace Riftstorm.Game.Spells
         /// </summary>
         public int GetStatPctModifierTotal(long statMask)
         {
-            return SumStatModifier(statMask, includeFlat: false, includePct: true);
+            return AuraModifierSums.OfStat(m_Auras, statMask, includeFlat: false, includePct: true);
         }
 
         /// <summary>
-        /// Gemeinsamer Summierungs-Kern fuer flache und/oder prozentuale
-        /// Stat-Modifier-Auren. Beruecksichtigt nur Effekte, deren
-        /// <see cref="AuraEffect.MiscValue"/> mindestens ein Bit der
-        /// <paramref name="statMask"/> traegt, und addiert deren
-        /// stack-skalierten Wert.
+        /// Verbraucht aus den Absorb-Schilden (<see cref="AuraAbsorbPool"/>), die
+        /// <paramref name="school"/> abdecken, bis zu <paramref name="incomingDamage"/> Punkte und
+        /// gibt die absorbierte Menge zurueck. Ein leerer Schild entfernt seine Aura.
+        /// Wird von <see cref="UnitStats.ApplyDamage"/> vor der HP-Reduktion aufgerufen.
         /// </summary>
-        /// <param name="statMask">Stat-Bitmaske nach Source-Konvention
-        /// (<c>1L &lt;&lt; (StatId - 1)</c>). <c>long</c>, damit hohe StatIds
-        /// (z. B. <see cref="PlayerStats.StatId.ParryChanceBonus"/> = 37 &#8594;
-        /// Bit 2^36) nicht durch einen 32-Bit-Shift-Overflow verloren gehen.</param>
-        /// <param name="includeFlat">True, um <see cref="AuraType.ModifyStat"/>
-        /// (additive Punkte) einzurechnen.</param>
-        /// <param name="includePct">True, um <see cref="AuraType.ModifyStatPct"/>
-        /// (Prozentwerte) einzurechnen.</param>
-        private int SumStatModifier(long statMask, bool includeFlat, bool includePct)
-        {
-            if (statMask == 0L) { return 0; }
-            long sum = 0;
-            foreach (Aura a in m_Auras)
-            {
-                foreach (AuraEffect e in a.Effects)
-                {
-                    bool isStatMod = (includeFlat && e.AuraType == AuraType.ModifyStat)
-                        || (includePct && e.AuraType == AuraType.ModifyStatPct);
-                    if (isStatMod && (e.MiscValue & statMask) != 0)
-                    {
-                        sum += e.BaseValue + e.PerStackValue * (a.Stacks - 1);
-                    }
-                }
-            }
-            if (sum > int.MaxValue) { return int.MaxValue; }
-            if (sum < int.MinValue) { return int.MinValue; }
-            return (int)sum;
-        }
-
-        /// <summary>
-        /// Verbraucht aus aktiven <see cref="AuraType.AbsorbDamage"/>-Auren
-        /// (Schilden) bis zu <paramref name="incomingDamage"/> Punkte und gibt
-        /// die absorbierte Menge zurueck. Aura-Effekte werden nach Verbrauch
-        /// dekrementiert; vollstaendig aufgezehrte Schilde werden entfernt.
-        /// Wird vom Damage-Pipeline-Hook in <see cref="UnitStats.ApplyDamage"/>
-        /// vor der HP-Reduktion aufgerufen.
-        /// </summary>
-        public int ConsumeAbsorbShield(int incomingDamage)
+        public int ConsumeAbsorbShield(int incomingDamage, SpellSchool school = SpellSchool.Physical)
         {
             if (incomingDamage <= 0 || m_Auras.Count == 0) { return 0; }
-            int remaining = incomingDamage;
-            int absorbed = 0;
-            bool anyDepleted = false;
-            for (int ai = 0; ai < m_Auras.Count; ai++)
-            {
-                Aura a = m_Auras[ai];
-                for (int ei = 0; ei < a.Effects.Count; ei++)
-                {
-                    AuraEffect e = a.Effects[ei];
-                    if (e.AuraType != AuraType.AbsorbDamage || e.BaseValue <= 0) { continue; }
-                    long poolL = e.BaseValue + e.PerStackValue * (a.Stacks - 1);
-                    if (poolL <= 0) { continue; }
-                    int pool = poolL > int.MaxValue ? int.MaxValue : (int)poolL;
-                    int take = Mathf.Min(remaining, pool);
-                    e.BaseValue -= take;
-                    absorbed += take;
-                    remaining -= take;
-                    if (e.BaseValue <= 0)
-                    {
-                        anyDepleted = true;
-                    }
-                    if (remaining <= 0) { break; }
-                }
-                if (remaining <= 0) { break; }
-            }
+            int absorbed = AuraAbsorbPool.Consume(m_Auras, incomingDamage, school, out bool anyDepleted);
             if (anyDepleted)
             {
-                m_Auras.RemoveAll(a =>
-                {
-                    foreach (AuraEffect e in a.Effects)
-                    {
-                        if (e.AuraType == AuraType.AbsorbDamage && e.BaseValue <= 0)
-                        {
-                            return true;
-                        }
-                    }
-                    return false;
-                });
+                m_Auras.RemoveAll(AuraAbsorbPool.IsDepleted);
                 MarkDirty();
             }
             return absorbed;
@@ -800,9 +684,12 @@ namespace Riftstorm.Game.Spells
 
         bool CanApplyAura(Aura aura)
         {
-            if (IsImmuneToAuraMechanic(aura))
+            if (!aura.IsPositive)
             {
-                return false;
+                for (int i = 0; i < aura.Effects.Count; i++)
+                {
+                    if (IsImmuneToMechanicOf(aura.Effects[i])) { return false; }
+                }
             }
             int buffs = BuffCount;
             int debuffs = m_Auras.Count - buffs;
@@ -810,63 +697,14 @@ namespace Riftstorm.Game.Spells
         }
 
         /// <summary>
-        /// True, wenn der Besitzer per <see cref="UnitStats.MechanicImmuneMask"/> gegen
-        /// eine in <paramref name="aura"/> getragene Crowd-Control-Mechanik immun ist.
-        /// Mappt sowohl <see cref="AuraType.InflictMechanic"/> (Mechanik in
-        /// <see cref="AuraEffect.MiscValue"/>) als auch die direkten CC-Aura-Typen
-        /// (<see cref="AuraType.Stun"/>/<see cref="AuraType.Root"/>/<see cref="AuraType.Silence"/>)
-        /// auf das passende <see cref="Mechanic"/>-Bit. Source-Pendant: das in
-        /// GameData geladene, aber nie geprueffte <c>mechanicImmuneMask</c> — hier
-        /// erstmals scharfgeschaltet.
+        /// True, wenn der Besitzer per <see cref="ICombatUnit.MechanicImmuneMask"/> gegen die
+        /// Mechanik von <paramref name="effect"/> immun ist (<see cref="MechanicMasks.MechanicOf"/>).
+        /// Der Aufrufer prueft das nur fuer negative Auren.
         /// </summary>
-        bool IsImmuneToAuraMechanic(Aura aura)
+        bool IsImmuneToMechanicOf(AuraEffect effect)
         {
-            if (aura == null || aura.IsPositive)
-            {
-                return false;
-            }
-            int immuneMask = (m_Owner as UnitStats)?.MechanicImmuneMask ?? 0;
-            if (immuneMask == 0)
-            {
-                return false;
-            }
-            for (int i = 0; i < aura.Effects.Count; i++)
-            {
-                Mechanic mechanic = ResolveEffectMechanic(aura.Effects[i]);
-                if (mechanic == Mechanic.None)
-                {
-                    continue;
-                }
-                int bit = 1 << ((int)mechanic - 1);
-                if ((immuneMask & bit) != 0)
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        /// <summary>
-        /// Bestimmt die Crowd-Control-Mechanik eines Aura-Effekts fuer den
-        /// Immunitaets-Check. <see cref="AuraType.InflictMechanic"/> traegt den
-        /// <see cref="Mechanic"/>-Index in <see cref="AuraEffect.MiscValue"/>; die
-        /// dedizierten CC-Typen mappen direkt.
-        /// </summary>
-        static Mechanic ResolveEffectMechanic(AuraEffect effect)
-        {
-            switch (effect.AuraType)
-            {
-                case AuraType.InflictMechanic:
-                    return (Mechanic)effect.MiscValue;
-                case AuraType.Stun:
-                    return Mechanic.Stun;
-                case AuraType.Root:
-                    return Mechanic.Root;
-                case AuraType.Silence:
-                    return Mechanic.Silence;
-                default:
-                    return Mechanic.None;
-            }
+            int immuneMask = m_Owner.MechanicImmuneMask;
+            return immuneMask != 0 && (immuneMask & MechanicMasks.Of(MechanicMasks.MechanicOf(effect))) != 0;
         }
 
         Aura FindStackableAura(int sourceSpellEntry, ulong casterGuid)
@@ -882,9 +720,6 @@ namespace Riftstorm.Game.Spells
             return null;
         }
 
-        static bool IsApplyAuraEffect(SpellEffect effect)
-            => effect == SpellEffect.ApplyAura || effect == SpellEffect.ApplyAreaAura;
-
         void ProcessPeriodicEffects(Aura aura, int deltaTimeMs)
         {
             if (m_Owner == null) { return; }
@@ -898,6 +733,8 @@ namespace Riftstorm.Game.Spells
                 {
                     e.PeriodicTimer -= e.PeriodicIntervalMs;
                     ApplyPeriodicTick(aura, i);
+                    // Ein toedlicher Tick hat die Auren des Traegers bereits geleert.
+                    if (m_Owner.IsDead) { return; }
                 }
             }
         }
@@ -915,10 +752,10 @@ namespace Riftstorm.Game.Spells
                     ApplyPeriodicDamage(aura, e, (int)value);
                     break;
                 case AuraType.PeriodicHeal:
-                    ApplyPeriodicHeal(aura, (int)value);
+                    ApplyPeriodicHeal(aura, (int)value, percentOfMaxHealth: false);
                     break;
                 case AuraType.PeriodicHealPct:
-                    ApplyPeriodicHeal(aura, (int)(m_Owner.MaxHealth * value / 100));
+                    ApplyPeriodicHeal(aura, (int)value, percentOfMaxHealth: true);
                     break;
                 case AuraType.PeriodicRestoreMana:
                     m_Owner.SetMana(Mathf.Min(m_Owner.MaxMana, m_Owner.Mana + (int)value));
@@ -950,19 +787,30 @@ namespace Riftstorm.Game.Spells
                 FinalDamage = baseValue,
                 HitResult = HitResult.Hit,
                 School = (int)aura.School,
+                IsPeriodic = true,
             };
             m_Owner.ApplyDamageInfo(in info, caster);
         }
 
-        void ApplyPeriodicHeal(Aura aura, int baseValue)
+        /// <summary>
+        /// Heil-Tick mit denselben Heil-Auren wie eine direkte Heilung: ein flacher Tick mit denen
+        /// des Heilers und des Ziels, ein Prozent-Tick (Anteil am maximalen Leben) nur mit denen des Ziels.
+        /// </summary>
+        void ApplyPeriodicHeal(Aura aura, int value, bool percentOfMaxHealth)
         {
-            if (m_Owner == null || baseValue <= 0)
+            if (m_Owner == null || value <= 0)
             {
                 return;
             }
 
             ICombatUnit caster = ResolveAuraCaster(aura);
-            m_Owner.Heal(baseValue, caster);
+            int amount = percentOfMaxHealth
+                ? SpellRestoreEffects.PercentHealAmount(m_Owner.MaxHealth, value, m_Owner.Stats)
+                : CombatFormulas.ApplyHealingAuraModifiers(value, caster?.Stats, m_Owner.Stats);
+            if (amount > 0)
+            {
+                m_Owner.Heal(amount, caster);
+            }
         }
 
         static ICombatUnit ResolveAuraCaster(Aura aura)

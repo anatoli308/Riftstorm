@@ -1,3 +1,4 @@
+using Riftstorm.Core.Characters;
 using Tolik.Riftstorm.Runtime.Core;
 using Unity.Netcode;
 
@@ -19,7 +20,7 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
         public virtual void OnTransportFailure() { }
         public virtual void ApprovalCheck(NetworkManager.ConnectionApprovalRequest request, NetworkManager.ConnectionApprovalResponse response) { }
 
-        public virtual void StartClient(string ipAddress, ushort port, string playerName) { }
+        public virtual void StartClient(string ipAddress, ushort port, CharacterChoice character) { }
         public virtual void StartServer(string listenAddress, ushort port) { }
         public virtual void OnUserRequestedShutdown() { }
         public virtual void OnCancelClientConnectionAttempt() { }

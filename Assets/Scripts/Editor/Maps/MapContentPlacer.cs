@@ -82,6 +82,19 @@ namespace Riftstorm.EditorTools
                 spawner.FindProperty("m_InitialFlareDirection").intValue = direction;
             }
             spawner.ApplyModifiedPropertiesWithoutUndo();
+            WriteSpawnSettings(instance.GetComponent<NpcController>(), spawn);
+        }
+
+        /// <summary>Writes respawn time, wander distance and call for help of the spawn row onto the placed NPC.</summary>
+        private static void WriteSpawnSettings(NpcController controller, MapSources.NpcSpawn spawn)
+        {
+            SerializedObject serialized = new(controller);
+            SerializedProperty settings = serialized.FindProperty("m_Spawn");
+            bool wanders = spawn.MovementType == (int)NpcDefaultMovement.Random;
+            settings.FindPropertyRelative("m_RespawnSeconds").floatValue = spawn.RespawnTime;
+            settings.FindPropertyRelative("m_WanderCells").floatValue = wanders ? Mathf.Max(0f, spawn.WanderDistance) : 0f;
+            settings.FindPropertyRelative("m_CallForHelp").boolValue = spawn.CallForHelp != 0;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
         }
 
         /// <summary>Map images of the passages on a map, so their sprites can be prepared first.</summary>

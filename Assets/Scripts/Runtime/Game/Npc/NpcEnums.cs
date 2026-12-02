@@ -40,6 +40,39 @@ namespace Riftstorm.Game.Npc
     }
 
     /// <summary>
+    /// Kampfstil eines NPCs (<c>npc_template.ai_type</c>). Ein fehlendes Feld bedeutet
+    /// <see cref="Melee"/>.
+    /// </summary>
+    public enum NpcAiType
+    {
+        /// <summary>Verfolgt das Ziel und greift im Nahkampf an.</summary>
+        Melee = 0,
+        /// <summary>Kaempft aus der Distanz mit dem Zauber aus <c>spell_primary</c>.</summary>
+        Caster = 1,
+        /// <summary>Kaempft aus der Distanz mit dem Schuss oder Wurf aus <c>spell_primary</c>.</summary>
+        Ranged = 2,
+    }
+
+    /// <summary>
+    /// Zielwahl eines NPC-Spell-Slots (<c>npc_template.spell_N_targetType</c>). Werte aus
+    /// <c>source_server/Shared/SpellDefines.h</c>; <see cref="Default"/> steht fuer ein
+    /// fehlendes Feld.
+    /// </summary>
+    public enum NpcSpellTargetType
+    {
+        /// <summary>Kein Wert im Template: reiner Friendly-Spell auf sich selbst, sonst Aggro-Ziel.</summary>
+        Default = -1,
+        /// <summary>Aktuelles Aggro-Ziel.</summary>
+        Victim = 0,
+        /// <summary>Zufaellige lebende Einheit der Threat-Tabelle in Spell-Reichweite.</summary>
+        RandomHated = 1,
+        /// <summary>Zufaelliger lebender NPC derselben Fraktion in Spell-Reichweite, der Caster eingeschlossen.</summary>
+        RandomFriendly = 2,
+        /// <summary>NPC derselben Fraktion in Spell-Reichweite, dem der groesste Anteil Leben fehlt.</summary>
+        MissingMostHpFriendly = 3,
+    }
+
+    /// <summary>
     /// Bitmaske der NPC-Flags aus <c>npc_template.npc_flags</c>. 1:1 aus
     /// <c>source_server/Shared/NpcDefines.h</c> (enum <c>NpcFlags</c>).
     /// Bestimmt, welche Interaktionen ein NPC anbietet (Gossip, Vendor, ...).

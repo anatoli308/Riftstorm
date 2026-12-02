@@ -58,6 +58,9 @@ namespace Riftstorm.Game.Input
         private InputAction m_ToggleWeaponMode;
         private InputAction[] m_SpellSlots;
 
+        /// <summary>True from a move-command press on the HUD until the button is released.</summary>
+        private bool m_MoveCommandStartedOnHud;
+
         /// <summary>
         /// Wird einmal pro Tastendruck der <c>Attack</c>-Action gefeuert
         /// (InputSystem-<c>performed</c>-Phase). LoL-Style: LMB-Klick dient primaer
@@ -101,7 +104,8 @@ namespace Riftstorm.Game.Input
         /// Wird vom <see cref="MobaCommandController"/> genutzt, um beim Halten
         /// der RMB kontinuierlich Move-Commands nachzuschieben.
         /// </summary>
-        public bool IsMoveCommandHeld => !IsSuppressedByChat() && m_MoveCommand != null && m_MoveCommand.IsPressed();
+        public bool IsMoveCommandHeld =>
+            !IsSuppressedByChat() && !m_MoveCommandStartedOnHud && m_MoveCommand != null && m_MoveCommand.IsPressed();
 
         /// <summary>
         /// Aktuelle W/A/S/D-Richtung (x = rechts, y = oben), bei Diagonalen normalisiert.
@@ -169,6 +173,7 @@ namespace Riftstorm.Game.Input
             if (m_MoveCommand != null)
             {
                 m_MoveCommand.performed += OnMoveCommandPerformed;
+                m_MoveCommand.canceled += OnMoveCommandCanceled;
             }
             else
             {
@@ -237,7 +242,9 @@ namespace Riftstorm.Game.Input
             if (m_MoveCommand != null)
             {
                 m_MoveCommand.performed -= OnMoveCommandPerformed;
+                m_MoveCommand.canceled -= OnMoveCommandCanceled;
                 m_MoveCommand = null;
+                m_MoveCommandStartedOnHud = false;
             }
             if (m_Move != null)
             {
@@ -285,7 +292,7 @@ namespace Riftstorm.Game.Input
 
         private void OnAttackPerformed(InputAction.CallbackContext _)
         {
-            if (IsSuppressedByChat()) { return; }
+            if (IsSuppressedByChat() || WorldPointerClaim.IsClaimed) { return; }
             AttackPressed?.Invoke();
         }
 
@@ -309,8 +316,15 @@ namespace Riftstorm.Game.Input
 
         private void OnMoveCommandPerformed(InputAction.CallbackContext _)
         {
-            if (IsSuppressedByChat()) { return; }
+            // Ein Druck auf dem HUD gehoert dem HUD, auch wenn die Maus danach in die Welt gezogen wird.
+            m_MoveCommandStartedOnHud = WorldPointerClaim.IsOverHud;
+            if (IsSuppressedByChat() || m_MoveCommandStartedOnHud) { return; }
             MoveCommandPressed?.Invoke();
+        }
+
+        private void OnMoveCommandCanceled(InputAction.CallbackContext _)
+        {
+            m_MoveCommandStartedOnHud = false;
         }
 
         private void OnSpellSlotPerformed(int slotIndex)

@@ -43,6 +43,41 @@ namespace Riftstorm.Game.Movement
         }
 
         /// <summary>
+        /// True when a foot circle reaches <paramref name="to"/> from <paramref name="from"/> in a
+        /// straight line without meeting a solid wall. A wall the circle already touches only counts
+        /// when the path leads into it.
+        /// </summary>
+        public static bool IsPathClear(Vector3 from, Vector3 to, float radius)
+        {
+            Vector2 origin = from;
+            Vector2 delta = (Vector2)to - origin;
+            float distance = delta.magnitude;
+            if (distance <= Epsilon) { return true; }
+            Vector2 direction = delta / distance;
+            ContactFilter2D filter = new();
+            filter.SetLayerMask(1 << ObstacleLayer);
+            filter.useTriggers = false;
+            // A touched collider reports only its contact; step clear of it and look again, as Move does.
+            for (int attempt = 0; ; attempt++)
+            {
+                int count = Physics2D.CircleCast(origin, radius, direction, filter, s_Hits, distance + Skin);
+                Vector2 clear = Vector2.zero;
+                for (int index = 0; index < count; index++)
+                {
+                    RaycastHit2D hit = s_Hits[index];
+                    if (hit.distance > Skin || attempt >= MaxClearSteps) { return false; }
+                    Vector2 outward = origin - hit.collider.ClosestPoint(origin);
+                    if (outward.sqrMagnitude <= Epsilon) { return false; }
+                    outward.Normalize();
+                    if (Vector2.Dot(direction, outward) < -Epsilon) { return false; }
+                    clear += outward * ClearStep;
+                }
+                if (clear == Vector2.zero) { return true; }
+                origin += clear;
+            }
+        }
+
+        /// <summary>
         /// Finds the nearest wall on the path. A cast reports one hit per collider, so a wall the
         /// circle already touches while moving along or away from it would hide every wall behind it.
         /// The circle then steps clear of that wall and casts again instead of moving unchecked.

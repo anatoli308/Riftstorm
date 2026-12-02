@@ -351,16 +351,15 @@ namespace Riftstorm.Game.Movement
             //     duerfen den Move-Input NICHT lokal wegfiltern, sonst erreicht
             //     das serverseitige Move-cancels-Cast-Gate nie ein non-zero Input
             //     und der Spieler fuehlt einen kuenstlichen Nachhaenger.
-            //  2) PlayerCombat.IsOwnerPredictingAttack — gesetzt SOFORT beim lokalen
-            //     Attack-Input, bevor das ClientRpc zurückkommt. Schließt das ~1 RTT
-            //     große Fenster, in dem der Owner sonst weiterpredictet, während der
-            //     Server bereits clampt → Reconciliation-Ruckler.
+            //  2) PlayerCombat.IsOwnerHeldByCast — ein Cast, den Bewegung nicht abbricht,
+            //     haelt den Spieler fest. Gilt ab der lokalen Anfrage, damit der Owner
+            //     nicht weiterpredictet, während der Server die Eingabe schon verwirft.
             // Server clampt zusätzlich autoritativ (siehe SubmitCommandServerRpc).
             bool visualLocksMovement = m_CombatVisuals != null
                 && m_CombatVisuals.IsBusy
                 && m_CombatVisuals.CurrentAnim != CombatAnim.Cast;
             bool busy = visualLocksMovement
-                        || (m_Combat != null && m_Combat.IsOwnerPredictingAttack);
+                        || (m_Combat != null && m_Combat.IsOwnerHeldByCast);
             if (busy)
             {
                 input = Vector2.zero;
@@ -493,28 +492,24 @@ namespace Riftstorm.Game.Movement
             cmd.MoveInput = ClampInput(cmd.MoveInput);
             cmd.DeltaTime = Mathf.Clamp(cmd.DeltaTime, 0f, 0.1f);
 
-            // Move-cancels-Cast (LoL/WoW-Style): wenn der Owner waehrend eines
-            // Casts ein non-zero MoveInput schickt, bricht der Server den Cast
-            // sofort ab. Muss VOR dem Movement-Lock-Check passieren, damit der
-            // gleiche Tick noch durchs Movement geht (sonst eine Tick-Verzoegerung).
-            // Idempotent: ausserhalb von CastingState ist ServerInterruptCast ein No-Op.
-            // Ausnahme: Spells mit SpellAttributes.CanMoveWhileCasting (z.B.
-            // WoW-Scorch-while-moving) bleiben aktiv.
+            // Move-cancels-Cast, datengetrieben: traegt der laufende Spell das
+            // Movement-Bit, bricht ein non-zero MoveInput ihn ab. Muss VOR dem
+            // Movement-Lock-Check passieren, damit der gleiche Tick noch durchs
+            // Movement geht. Ohne das Bit bleibt der Cast bestehen und der Lock
+            // darunter verwirft die Eingabe (der Cast haelt den Spieler fest).
             if (m_Combat != null
                 && m_Combat.IsServerCasting
                 && cmd.MoveInput.sqrMagnitude > 0f)
             {
                 Spells.SpellTemplate castSpell = m_Combat.CurrentCastSpell;
-                bool canMoveWhileCasting = castSpell != null
-                    && (castSpell.Attributes & Riftstorm.Game.Spells.SpellAttributes.CanMoveWhileCasting) != 0;
-                if (!canMoveWhileCasting)
+                if (castSpell != null && Spells.CastInterruptRules.InterruptedByMovement(castSpell))
                 {
                     m_Combat.ServerInterruptCast();
                 }
             }
 
-            // Server-autoritativer Movement-Lock: während Attacking/Dead darf sich
-            // der Spieler nicht bewegen (anti-cheat gegen Move-while-Attacking).
+            // Server-autoritativer Movement-Lock: während Casting/Dead darf sich
+            // der Spieler nicht bewegen.
             if (m_Combat != null && m_Combat.IsServerMovementLocked)
             {
                 cmd.MoveInput = Vector2.zero;
@@ -535,6 +530,11 @@ namespace Riftstorm.Game.Movement
             if (IsImpulseActive)
             {
                 cmd.MoveInput = Vector2.zero;
+            }
+
+            if (m_Stats != null && cmd.MoveInput.sqrMagnitude > 0f)
+            {
+                m_Stats.ServerNotifyMoved();
             }
 
             // Authoritative Simulation mit identischer Formel.

@@ -77,13 +77,7 @@ namespace Riftstorm.Game.Npc
         [Tooltip("Divisor zur Umrechnung von npc_models.height (FLARE-Pixel/Tile-Einheiten) in Meter. Source hat keine 1:1-Beziehung, aber Height=50 (werewolf) ⇒ ~0.4 m, Height=90 (cursed_grave) ⇒ ~0.7 m bei 128.")]
         [SerializeField] private float m_FlareHeightToMeters = 128f;
 
-        [Header("Combat-Defaults (Meter / m/s)")]
-        [Tooltip("Source NpcAI: NPC_MOVE_SPEED=100 px/s. Bei FLARE PPU=64 = 1.56 m/s. Wird in UnitStats.WalkSpeed geschrieben.")]
-        [SerializeField, Min(0f)] private float m_WalkSpeed = 1.5f;
-
-        [Tooltip("Source EVADE_SPEED_MULTIPLIER=2.0. Wird hier als RunSpeed propagiert (Evade nutzt Walk * EvadeMul).")]
-        [SerializeField, Min(0f)] private float m_RunSpeed = 3.0f;
-
+        [Header("Combat-Defaults")]
         [Tooltip("Source DEFAULT_MELEE_RANGE=3. Wird als UnitStats.AttackRange propagiert.")]
         [SerializeField, Min(0f)] private float m_AttackRange = 3f;
 
@@ -216,12 +210,13 @@ namespace Riftstorm.Game.Npc
             // safe defaults coercen, sonst verwirft UnitStats die Felder still.
             // Health = -1 ist Source-Sentinel "berechne aus Level/Rank" — siehe
             // Server/src/World/Npc.cpp::initFromTemplate (Zeile 82-89) +
-            // calculateHealth (Zeile 130-147): baseHealth = 50 + level*10,
-            // x3 fuer Elite, x10 fuer Boss.
+            // calculateHealth (Zeile 130-147). Die Zahlen stehen in NpcTuning
+            // (npc/_scaling.json): Standard 50 + level*10, x3 fuer Elite, x10 fuer Boss.
+            NpcTuning tuning = NpcTuning.Current;
             int level = ResolveLevel(tpl);
-            int health = tpl.Health > 0 ? tpl.Health : CalculateSourceHealth(level, tpl.IsElite, tpl.IsBoss);
+            int health = tpl.Health > 0 ? tpl.Health : tuning.DerivedHealth(level, tpl.IsElite, tpl.IsBoss);
             // Mana=-1 wird wie health behandelt: wenn Sentinel UND intellect>0, berechne;
-            // sonst belasse 0 (Source: Npc.cpp Zeile 91-105, calculateMana = 50 + level*5).
+            // sonst belasse 0 (Source: Npc.cpp Zeile 91-105, Standard 50 + level*5).
             int mana;
             if (tpl.Mana > 0)
             {
@@ -229,7 +224,7 @@ namespace Riftstorm.Game.Npc
             }
             else if (tpl.Mana < 0 && tpl.Intellect > 0)
             {
-                mana = 50 + level * 5;
+                mana = tuning.DerivedMana(level);
             }
             else
             {
@@ -241,10 +236,10 @@ namespace Riftstorm.Game.Npc
 
             // UnitStats uebernimmt Speed-/Range-Parameter nur, wenn > 0. Source haelt
             // NPC_MOVE_SPEED=100 px/s als global const; Riftstorm-Erweiterung erlaubt
-            // per-Template-Override via tpl.MoveSpeed. Sentinel <=0 ⇒ Inspector-Default
-            // (m_WalkSpeed). Range-Felder (m_AttackRange) sind weiter Inspector-getrieben,
+            // per-Template-Override via tpl.MoveSpeed. Sentinel <=0 ⇒ Standard aus
+            // NpcTuning. m_AttackRange bleibt Inspector-getrieben,
             // weil DEFAULT_MELEE_RANGE im NpcController per Template ueberschrieben wird.
-            float walkSpeed = tpl.MoveSpeed > 0f ? tpl.MoveSpeed : m_WalkSpeed;
+            float walkSpeed = tpl.MoveSpeed > 0f ? tpl.MoveSpeed : tuning.WalkSpeed;
             // npc_template.faction (FLARE: 3 = FACTION_HOSTILE, 0 = NEUTRAL, 1 = ALLY)
             // muss in UnitStats landen, sonst sieht SpellCaster jeden Cast vom Spieler
             // (FactionId aus Inspector) als same-faction → TargetFriendly. Sentinel <0 wird
@@ -260,7 +255,7 @@ namespace Riftstorm.Game.Npc
                 hitRadius: hitRadius,
                 selectionRadius: 0f,
                 walkSpeed: walkSpeed,
-                runSpeed: m_RunSpeed,
+                runSpeed: tuning.RunSpeed,
                 attackRange: m_AttackRange,
                 projectileRange: 0f,
                 displayName: tpl.Name,
@@ -277,11 +272,11 @@ namespace Riftstorm.Game.Npc
             // Attacks laufen ueber die WeaponDamage-Spell-Pipeline (Spell 81/82),
             // die WeaponDamage/RangedWeaponDamage liest. Ohne dieses Setzen
             // bleiben beide 0 und NPCs wuerden mit Auto-Attacks keinen Schaden
-            // machen. weapon_value faellt wie im NpcController auf 10 zurueck,
-            // wenn das Template keinen Wert liefert.
-            unitStats.SetWeaponDamage(
-                tpl.WeaponValue > 0 ? tpl.WeaponValue : 10,
-                Mathf.Max(0, tpl.RangedWeaponValue));
+            // machen. weapon_value faellt wie im NpcController auf den Standard aus
+            // NpcTuning zurueck, wenn das Template keinen Wert liefert; den Schaden des
+            // Fernangriffs legt NpcAttackStanceRules.RangedWeaponValue fest.
+            int meleeWeapon = tpl.WeaponValue > 0 ? tpl.WeaponValue : tuning.DefaultWeaponValue;
+            unitStats.SetWeaponDamage(meleeWeapon, NpcAttackStanceRules.RangedWeaponValue(tpl, meleeWeapon));
 
             // Caster-Attribute und Waffen-Skills: ohne sie skalieren NPC-Spells
             // nicht mit intellect/willpower, courage zaehlt nicht fuer Parry und
@@ -385,18 +380,6 @@ namespace Riftstorm.Game.Npc
                 ^ (uint)(Mathf.RoundToInt(position.y * 16f) * 19349663)
                 ^ (uint)(tpl.Entry * 83492791));
             return min + (int)(hash % (uint)(max - min + 1));
-        }
-
-        /// <summary>
-        /// Port von <c>Server/src/World/Npc.cpp::calculateHealth</c> (Zeile 130-147):
-        /// <c>baseHealth = 50 + level*10</c>, ×3 fuer Elite, ×10 fuer Boss.
-        /// </summary>
-        private static int CalculateSourceHealth(int level, bool isElite, bool isBoss)
-        {
-            int baseHealth = 50 + level * 10;
-            if (isElite) baseHealth *= 3;
-            if (isBoss) baseHealth *= 10;
-            return baseHealth;
         }
     }
 }

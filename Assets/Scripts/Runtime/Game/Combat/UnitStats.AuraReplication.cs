@@ -39,37 +39,7 @@ namespace Riftstorm.Game.Combat
             {
                 return;
             }
-            IReadOnlyList<Aura> all = m_Auras.All;
-            int count = 0;
-            for (int i = 0; i < all.Count; i++)
-            {
-                Aura a = all[i];
-                if ((a.Flags & (AuraFlags.Hidden | AuraFlags.Passive)) != 0) { continue; }
-                count++;
-            }
-
-            int[] entries = new int[count];
-            byte[] stacks = new byte[count];
-            byte[] positive = new byte[count];
-            int[] remainingMs = new int[count];
-            int[] maxDurationMs = new int[count];
-            ulong[] casterIds = new ulong[count];
-
-            int w = 0;
-            for (int i = 0; i < all.Count; i++)
-            {
-                Aura a = all[i];
-                if ((a.Flags & (AuraFlags.Hidden | AuraFlags.Passive)) != 0) { continue; }
-                entries[w] = a.SourceSpellEntry;
-                stacks[w] = (byte)Mathf.Clamp(a.Stacks, 0, 255);
-                positive[w] = (byte)(a.IsPositive ? 1 : 0);
-                remainingMs[w] = a.RemainingMs;
-                maxDurationMs[w] = a.MaxDurationMs;
-                casterIds[w] = a.CasterGuid;
-                w++;
-            }
-
-            BroadcastAurasClientRpc(entries, stacks, positive, remainingMs, maxDurationMs, casterIds);
+            ServerSendAuraSnapshot(default);
 
             // CC-Flags + Move-Speed-Multiplier ebenfalls aus dem AuraManager spiegeln.
             // Wird ueber NetworkVariables (Everyone-Read) automatisch zu allen Peers
@@ -78,7 +48,9 @@ namespace Riftstorm.Game.Combat
             byte ccFlags = 0;
             if (m_Auras.IsImmobilized) { ccFlags |= k_CcFlagImmobilized; }
             if (m_Auras.IsSilenced)    { ccFlags |= k_CcFlagSilenced; }
+            if (m_Auras.IsStealthed)   { ccFlags |= k_CcFlagStealthed; }
             m_CcFlags.Value = ccFlags;
+            ServerApplyMechanicChanges();
             float mult = m_Auras.MoveSpeedMultiplier;
             int milli = Mathf.Clamp(Mathf.RoundToInt(mult * 1000f), 0, 5000);
             m_MoveSpeedMultiplierMilli.Value = (short)milli;
@@ -90,6 +62,122 @@ namespace Riftstorm.Game.Combat
             // klammern falls das Cap geschrumpft ist und HpChanged mit dem neuen
             // Cap refeuern, damit Player-/Target-Frame den Buff sofort rendern.
             ServerOnStatsChanged();
+        }
+
+        /// <summary>Server: Anzahl der Auren, die Clients sehen (ohne Hidden/Passive).</summary>
+        private int ServerCountVisibleAuras()
+        {
+            IReadOnlyList<Aura> all = m_Auras.All;
+            int count = 0;
+            for (int i = 0; i < all.Count; i++)
+            {
+                if ((all[i].Flags & (AuraFlags.Hidden | AuraFlags.Passive)) == 0) { count++; }
+            }
+            return count;
+        }
+
+        /// <summary>
+        /// Server: baut den Snapshot der sichtbaren Auren und sendet ihn an die
+        /// Empfaenger aus <paramref name="target"/> (<c>default</c> = alle Observer).
+        /// </summary>
+        private void ServerSendAuraSnapshot(ClientRpcParams target)
+        {
+            IReadOnlyList<Aura> all = m_Auras.All;
+            int count = ServerCountVisibleAuras();
+
+            int[] entries = new int[count];
+            byte[] stacks = new byte[count];
+            byte[] positive = new byte[count];
+            int[] remainingMs = new int[count];
+            int[] maxDurationMs = new int[count];
+            ulong[] casterIds = new ulong[count];
+            byte[] effectSlotMasks = new byte[count];
+            // Betraege der aktiven Slots aller Auren hintereinander, je Aura in aufsteigender Slot-Reihenfolge.
+            int[] effectValues = new int[ServerCountVisibleAuraEffects()];
+
+            int w = 0;
+            int valueIndex = 0;
+            for (int i = 0; i < all.Count; i++)
+            {
+                Aura a = all[i];
+                if ((a.Flags & (AuraFlags.Hidden | AuraFlags.Passive)) != 0) { continue; }
+                entries[w] = a.SourceSpellEntry;
+                stacks[w] = (byte)Mathf.Clamp(a.Stacks, 0, 255);
+                positive[w] = (byte)(a.IsPositive ? 1 : 0);
+                remainingMs[w] = a.RemainingMs;
+                maxDurationMs[w] = a.MaxDurationMs;
+                casterIds[w] = a.CasterGuid;
+                effectSlotMasks[w] = (byte)a.EffectSlotMask;
+                for (int slot = 1; slot <= Aura.MaxMaskedSlot; slot++)
+                {
+                    AuraEffect effect = a.FindEffect(slot);
+                    if (effect != null)
+                    {
+                        effectValues[valueIndex++] = (int)Math.Clamp(effect.BaseValue, int.MinValue, int.MaxValue);
+                    }
+                }
+                w++;
+            }
+
+            BroadcastAurasClientRpc(
+                entries, stacks, positive, remainingMs, maxDurationMs, casterIds, effectSlotMasks, effectValues, target);
+        }
+
+        /// <summary>Server: Anzahl der Effekt-Slots (1..<see cref="Aura.MaxMaskedSlot"/>) aller Auren, die Clients sehen.</summary>
+        private int ServerCountVisibleAuraEffects()
+        {
+            IReadOnlyList<Aura> all = m_Auras.All;
+            int count = 0;
+            for (int i = 0; i < all.Count; i++)
+            {
+                Aura a = all[i];
+                if ((a.Flags & (AuraFlags.Hidden | AuraFlags.Passive)) != 0) { continue; }
+                for (int e = 0; e < a.Effects.Count; e++)
+                {
+                    if (Aura.SlotBit(a.Effects[e].Slot) != 0) { count++; }
+                }
+            }
+            return count;
+        }
+
+        /// <summary>
+        /// Client &#8594; Server: fordert den aktuellen Aura-Snapshot an. Snapshots gehen
+        /// sonst nur bei Aenderungen raus; ein Client, dem die Einheit erst spaeter
+        /// gespawnt wird (Late-Join, NPC kommt in Sichtweite), saehe bestehende Auren nie.
+        /// </summary>
+        [ServerRpc(RequireOwnership = false)]
+        private void RequestAuraSnapshotServerRpc(ServerRpcParams rpcParams = default)
+        {
+            if (ServerCountVisibleAuras() == 0)
+            {
+                return;
+            }
+            ClientRpcParams senderOnly = new()
+            {
+                Send = new ClientRpcSendParams
+                {
+                    TargetClientIds = new ulong[] { rpcParams.Receive.SenderClientId },
+                },
+            };
+            ServerSendAuraSnapshot(senderOnly);
+        }
+
+        /// <summary>Client: verwirft den Snapshot einer lokal despawnten Einheit, damit er beim naechsten Spawn nicht veraltet gilt.</summary>
+        private void ClientClearAuras()
+        {
+            if (m_ClientAuras.Length == 0)
+            {
+                return;
+            }
+            m_ClientAuras = Array.Empty<AuraSnapshot>();
+            try
+            {
+                ClientAurasChanged?.Invoke();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex, this);
+            }
         }
 
         /// <summary>
@@ -105,11 +193,14 @@ namespace Riftstorm.Game.Combat
             int[] remainingMs,
             int[] maxDurationMs,
             ulong[] casterIds,
+            byte[] effectSlotMasks,
+            int[] effectValues,
             ClientRpcParams _ = default)
         {
             int n = entries != null ? entries.Length : 0;
             AuraSnapshot[] next = n > 0 ? new AuraSnapshot[n] : Array.Empty<AuraSnapshot>();
             float now = Time.unscaledTime;
+            int valueStart = 0;
             for (int i = 0; i < n; i++)
             {
                 next[i] = new AuraSnapshot(
@@ -119,7 +210,11 @@ namespace Riftstorm.Game.Combat
                     remainingMs: remainingMs[i],
                     maxDurationMs: maxDurationMs[i],
                     receivedAt: now,
-                    casterGuid: casterIds != null && i < casterIds.Length ? casterIds[i] : 0UL);
+                    casterGuid: casterIds != null && i < casterIds.Length ? casterIds[i] : 0UL,
+                    effectSlotMask: effectSlotMasks != null && i < effectSlotMasks.Length ? effectSlotMasks[i] : 0,
+                    effectValues: effectValues,
+                    effectValueStart: valueStart);
+                valueStart += next[i].EffectCount;
             }
             m_ClientAuras = next;
             try

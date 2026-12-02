@@ -1,8 +1,8 @@
 namespace Riftstorm.Gameplay.Combat
 {
     /// <summary>
-    /// Waffenkategorie. Bestimmt, welche Attack-Animation gespielt wird
-    /// (siehe <see cref="WeaponDefinition.PickAttackAnim"/>).
+    /// Waffenkategorie. Bestimmt, welche Pose ein Waffen-Angriff spielt
+    /// (siehe <see cref="WeaponDefinition.IsRanged"/>).
     /// </summary>
     /// <remarks>
     /// Reihenfolge und Werte spiegeln <c>ItemDefines::WeaponType</c> aus dem Original

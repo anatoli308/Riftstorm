@@ -89,8 +89,8 @@ namespace Riftstorm.Game.Npc
         [JsonProperty("weapon_value")] public int WeaponValue { get; set; }
 
         /// <summary>
-        /// Basis-Ranged-Waffenschaden (vor Skill-Bonus). DB-Sentinel <c>&lt;=0</c> ⇒
-        /// NPC besitzt keinen Ranged-Auto-Attack und nutzt ausschliesslich Melee.
+        /// Basis-Ranged-Waffenschaden (vor Skill-Bonus). DB-Sentinel <c>&lt;=0</c> ⇒ kein Schuss mit
+        /// Spell 82; ein Fernkaempfer mit <see cref="SpellPrimary"/> schiesst dann mit <see cref="WeaponValue"/>.
         /// </summary>
         [JsonProperty("ranged_weapon_value")] public int RangedWeaponValue { get; set; }
 
@@ -108,7 +108,7 @@ namespace Riftstorm.Game.Npc
         /// <summary>Millisekunden zwischen Melee-Swings (JSON-Rohwert, z. B. 2000).</summary>
         [JsonProperty("melee_speed")] public float MeleeSpeed { get; set; }
 
-        /// <summary>Millisekunden zwischen Ranged-Shots (JSON-Rohwert).</summary>
+        /// <summary>Millisekunden zwischen den Starts zweier Fernangriffe (JSON-Rohwert); 0 = Standardtakt.</summary>
         [JsonProperty("ranged_speed")] public float RangedSpeed { get; set; }
 
         /// <summary>
@@ -125,21 +125,21 @@ namespace Riftstorm.Game.Npc
         [JsonIgnore] public bool HasRangedWeapon => RangedWeaponValue > 0;
 
         /// <summary>
-        /// Per-Template-Aggro-Reichweite in Meter. Sentinel <c>&lt;=0</c> ⇒ Source-Default
+        /// Per-Template-Aggro-Reichweite in Kartenzellen. Sentinel <c>&lt;=0</c> ⇒ Source-Default
         /// (<c>DEFAULT_AGGRO_RANGE=5</c>, siehe <c>Npc.h</c>). Riftstorm-Erweiterung:
         /// Source haelt diesen Wert global als constexpr; hier per Template tunebar.
         /// </summary>
         [JsonProperty("aggro_range")] public float AggroRange { get; set; }
 
         /// <summary>
-        /// Per-Template-Melee-Reichweite (Auto-Attack-Reach) in Meter. Sentinel <c>&lt;=0</c>
+        /// Per-Template-Melee-Reichweite (Auto-Attack-Reach) in Kartenzellen. Sentinel <c>&lt;=0</c>
         /// ⇒ Source-Default (<c>DEFAULT_MELEE_RANGE=3</c>). Riftstorm-Erweiterung gegenueber
         /// Source, das diesen Wert ebenfalls global haelt.
         /// </summary>
         [JsonProperty("melee_range")] public float MeleeRange { get; set; }
 
         /// <summary>
-        /// Per-Template-Leash-Override in Meter. Sentinel <c>&lt;=0</c> ⇒ Source-Default
+        /// Per-Template-Leash-Override in Kartenzellen. Sentinel <c>&lt;=0</c> ⇒ Source-Default
         /// (<c>DEFAULT_LEASH_RANGE=50</c>, siehe <c>Npc.cpp</c> <c>initFromTemplate</c>).
         /// </summary>
         [JsonProperty("leash_range")] public float LeashRange { get; set; }
@@ -170,22 +170,18 @@ namespace Riftstorm.Game.Npc
         // ---- Spell-Slots (dynamisch, beliebig viele) -------------------
 
         /// <summary>
-        /// Notfall-/Fallback-Spell (SQL <c>spell_primary</c>). Port von
-        /// <c>Npc::m_primarySpellId</c> bzw. <c>NpcAI::selectSpellToCast</c>.
-        /// Wird in zwei Faellen gezuendet:
-        /// <list type="number">
-        /// <item><b>Notfall:</b> NPC-HP <c>&lt;= 30 %</c> ⇒ hoechste Prioritaet
-        /// vor allen regulaeren Slots.</item>
-        /// <item><b>Fallback:</b> kein regulaerer Slot hat in diesem Tick
-        /// durchgewuerfelt.</item>
-        /// </list>
-        /// <c>0</c> = kein Primary-Spell.
+        /// Grundangriff eines Fernkaempfers (SQL <c>spell_primary</c>, z. B. Shadow Bolt oder
+        /// Shoot Bow). Nur Templates mit <see cref="AiType"/> Caster oder Ranged nutzen ihn;
+        /// der Takt kommt aus <see cref="RangedSpeed"/>. <c>0</c> = kein Grundangriff aus der Distanz.
         /// </summary>
         [JsonProperty("spell_primary")] public int SpellPrimary { get; set; }
 
+        /// <summary>Kampfstil (SQL <c>ai_type</c>); ein fehlendes Feld ist <see cref="NpcAiType.Melee"/>.</summary>
+        [JsonProperty("ai_type", NullValueHandling = NullValueHandling.Ignore)] public NpcAiType AiType { get; set; }
+
         /// <summary>
         /// Auffangbecken fuer alle nicht explizit gemappten JSON-Felder. Traegt
-        /// u. a. die flachen <c>spell_{n}_id / _chance / _interval / _cooldown</c>
+        /// u. a. die flachen <c>spell_{n}_id / _chance / _interval / _cooldown / _targetType</c>
         /// Keys, aus denen <see cref="SpellSlots"/> die dynamische Slot-Liste
         /// aufbaut. Ermoeglicht <b>beliebig viele</b> Slots ohne DTO-Aenderung.
         /// </summary>
@@ -274,9 +270,24 @@ namespace Riftstorm.Game.Npc
                 float chance = ReadExtraFloat($"spell_{idx}_chance");
                 float interval = ReadExtraFloat($"spell_{idx}_interval");
                 float cooldown = ReadExtraFloat($"spell_{idx}_cooldown");
-                slots.Add(new NpcSpellSlotData(id, chance, interval, cooldown));
+                slots.Add(new NpcSpellSlotData(id, chance, interval, cooldown, ReadTargetType($"spell_{idx}_targetType")));
             }
             return slots;
+        }
+
+        /// <summary>
+        /// Liest die Zielwahl eines Slots; ein fehlendes, leeres oder unbekanntes Feld ergibt
+        /// <see cref="NpcSpellTargetType.Default"/>.
+        /// </summary>
+        private NpcSpellTargetType ReadTargetType(string key)
+        {
+            if (m_ExtraData == null || !m_ExtraData.TryGetValue(key, out JToken token)
+                || token == null || token.Type != JTokenType.Integer)
+            {
+                return NpcSpellTargetType.Default;
+            }
+            int value = token.Value<int>();
+            return Enum.IsDefined(typeof(NpcSpellTargetType), value) ? (NpcSpellTargetType)value : NpcSpellTargetType.Default;
         }
 
         /// <summary>
@@ -322,7 +333,7 @@ namespace Riftstorm.Game.Npc
     /// Unveraenderliche Slot-Daten eines NPC-Spells (aus den flachen
     /// <c>spell_{n}_*</c> JSON-Feldern). Interval/Cooldown sind in
     /// <b>Millisekunden</b> (wie in der JSON); die Umrechnung in Sekunden
-    /// passiert im <see cref="NpcController"/>.
+    /// passiert im <see cref="NpcSpellSchedule"/>.
     /// </summary>
     public readonly struct NpcSpellSlotData
     {
@@ -338,13 +349,18 @@ namespace Riftstorm.Game.Npc
         /// <summary>Slot-Cooldown in Millisekunden. <c>0</c> = Spell-Default verwenden.</summary>
         public float CooldownMs { get; }
 
+        /// <summary>Zielwahl des Slots (<c>spell_{n}_targetType</c>).</summary>
+        public NpcSpellTargetType TargetType { get; }
+
         /// <summary>Erzeugt einen unveraenderlichen Slot-Datensatz.</summary>
-        public NpcSpellSlotData(int id, float chancePct, float intervalMs, float cooldownMs)
+        public NpcSpellSlotData(int id, float chancePct, float intervalMs, float cooldownMs,
+            NpcSpellTargetType targetType = NpcSpellTargetType.Default)
         {
             Id = id;
             ChancePct = chancePct;
             IntervalMs = intervalMs;
             CooldownMs = cooldownMs;
+            TargetType = targetType;
         }
     }
 }

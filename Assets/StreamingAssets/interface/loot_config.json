@@ -1,0 +1,18 @@
+{
+  "viewDistance": 30.0,
+  "viewCheckInterval": 0.25,
+  "restingSortingOrder": -600,
+  "flyingSortingOrder": 0,
+  "spriteScale": 0.3333,
+  "spritePickPadding": 0.12,
+  "pickupRangeMarginCells": 0.4,
+  "labelFontSize": 13,
+  "labelMargin": 30.0,
+  "labelPaddingX": 6.0,
+  "labelPaddingY": 2.0,
+  "labelSpacing": 2.0,
+  "labelBackground": "#000000B4",
+  "labelHoverBackground": "#3A3320E6",
+  "reservedLabelAlpha": 0.45,
+  "qualityColors": [ "#9D9D9D", "#FFFFFF", "#1EFF00", "#3B8CFF", "#FFD100", "#B048F8" ]
+}

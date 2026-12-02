@@ -3,6 +3,7 @@ using System.Text;
 using Riftstorm.Game.Combat;
 using Riftstorm.Gameplay.Combat;
 using Riftstorm.Game.Items;
+using Riftstorm.Game.Progression;
 using Riftstorm.Game.UI;
 using Riftstorm.Game.UI.Console;
 using Unity.Netcode;
@@ -14,15 +15,16 @@ namespace Riftstorm.Game.UI.Character
 {
     /// <summary>
     /// UIToolkit-HUD fuer das Charakter-Panel: equipment-Slots (12) plus
-    /// Stats-Spalte (Phase 17C). Visualisiert <see cref="PlayerEquipment"/>
-    /// und <see cref="UnitStats"/> des lokalen Spielers; Toggle via C-Taste.
+    /// Stats-Spalte (Phase 17C) und Progressions-Block (<see cref="CharacterStatsColumn"/>).
+    /// Visualisiert <see cref="PlayerEquipment"/>, <see cref="UnitStats"/> und
+    /// <see cref="PlayerProgression"/> des lokalen Spielers; Toggle via C-Taste.
     /// </summary>
     /// <remarks>
     /// Bindings spiegeln <see cref="Inventory.InventoryHUD"/>:
     /// das HUD lebt auf einem MonoBehaviour mit <c>UIDocument</c>; lokaler
     /// Spieler wird in <see cref="Update"/> nach-gebunden, sobald NGO ein
-    /// <c>PlayerObject</c> geliefert hat. Linksklick auf belegten Slot
-    /// triggert <see cref="PlayerEquipment.RequestUnequipServerRpc"/>.
+    /// <c>PlayerObject</c> geliefert hat. Die Slots (Klick, Ziehen, Tooltip)
+    /// baut <see cref="CharacterEquipmentSlots"/>.
     /// </remarks>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(UIDocument))]
@@ -34,9 +36,6 @@ namespace Riftstorm.Game.UI.Character
 
         private const string k_RootName = "character-hud-root";
         private const string k_PanelName = "character-panel";
-        private const string k_SlotClass = "character-slot";
-        private const string k_SlotIconClass = "character-slot__icon";
-        private const string k_StatsName = "character-stats";
 
         // ---------------------------------------------------------------------
         // Felder
@@ -48,10 +47,9 @@ namespace Riftstorm.Game.UI.Character
         private VisualElement m_Root;
         private VisualElement m_Panel;
 
-        /// <summary>Lookup: EquipSlot -> Icon-VisualElement im Panel.</summary>
-        private readonly Dictionary<EquipSlot, VisualElement> m_SlotIcons = new();
+        private CharacterEquipmentSlots m_Slots;
 
-        private Label m_StatsLabel;
+        private CharacterStatsColumn m_StatsColumn;
 
         private InputAction m_ToggleAction;
         private bool m_Visible;
@@ -73,9 +71,6 @@ namespace Riftstorm.Game.UI.Character
 
         /// <summary>Geteiltes Tooltip-Overlay; eine Instanz fuer alle 12 Equip-Slots.</summary>
         private TooltipPanel m_Tooltip;
-
-        /// <summary>Aktuell gehoverter Slot oder <see cref="EquipSlot.None"/>.</summary>
-        private EquipSlot m_HoveredSlot = EquipSlot.None;
 
         // ---------------------------------------------------------------------
         // Character Preview (Paper-Doll via RenderTexture)
@@ -131,10 +126,16 @@ namespace Riftstorm.Game.UI.Character
 
             m_Root = null;
             m_Panel = null;
-            m_SlotIcons.Clear();
-            m_StatsLabel = null;
+            m_Slots = null;
+            m_StatsColumn = null;
             m_Tooltip = null;
-            m_HoveredSlot = EquipSlot.None;
+        }
+
+        /// <summary>Liefert den Equip-Slot unter einer Panel-Position, z. B. dem Ende einer Zieh-Geste; nur bei offenem Fenster.</summary>
+        public bool TryGetSlotAt(Vector2 panelPosition, out EquipSlot slot)
+        {
+            slot = EquipSlot.None;
+            return m_Visible && m_Slots != null && m_Slots.TryGetSlotAt(panelPosition, out slot);
         }
 
         private void TeardownPreview()
@@ -225,13 +226,13 @@ namespace Riftstorm.Game.UI.Character
             }
             m_Root.Add(m_Panel);
 
-            BuildSlots();
             BuildPreview();
-            BuildStatsLabel();
+            m_StatsColumn = new(m_Panel, m_Config, RefreshStats);
 
             // Tooltip-Overlay als letztes Kind, damit es per Z-Order ueber
             // Slots + Stats-Label liegt (gleiche Konvention wie ActionBarHUD).
             m_Tooltip = new(m_Root);
+            m_Slots = new(m_Panel, m_Root, m_Config, m_Tooltip);
         }
 
         private void BuildPreview()
@@ -260,86 +261,6 @@ namespace Riftstorm.Game.UI.Character
             };
             m_PreviewRT.Create();
             m_PreviewElement.style.backgroundImage = Background.FromRenderTexture(m_PreviewRT);
-        }
-
-        private void BuildSlots()
-        {
-            if (m_Config.slots == null)
-            {
-                return;
-            }
-
-            Texture2D idleFrame = CharacterConfigLoader.LoadTextureOrNull(m_Config.slotIdleTexture);
-            Texture2D hoverFrame = CharacterConfigLoader.LoadTextureOrNull(m_Config.slotHoverTexture);
-            Texture2D pressFrame = CharacterConfigLoader.LoadTextureOrNull(m_Config.slotPressTexture);
-
-            foreach (CharacterSlotLayout layout in m_Config.slots)
-            {
-                if (layout == null)
-                {
-                    continue;
-                }
-                EquipSlot slotKey = layout.slot;
-                if (m_SlotIcons.ContainsKey(slotKey))
-                {
-                    Debug.LogWarning($"[CharacterHUD] Duplicate slot layout fuer {slotKey} - ignoriert.");
-                    continue;
-                }
-
-                // Gleiche Optik + Hover/Press-Logik wie ActionBars: idle/hover/press
-                // Frame-Swap kommt aus HudStyle, kein eigener Pointer-Handler noetig.
-                VisualElement slotElem = HudStyle.BuildTexturedActionSlot(
-                    m_Config.slotSize, keyBind: null, idleFrame, hoverFrame, pressFrame);
-                slotElem.name = $"character-slot-{slotKey}";
-                slotElem.AddToClassList(k_SlotClass);
-                slotElem.style.position = Position.Absolute;
-                slotElem.style.left = layout.x;
-                slotElem.style.top = layout.y;
-
-                VisualElement icon = new();
-                icon.AddToClassList(k_SlotIconClass);
-                icon.style.position = Position.Absolute;
-                icon.style.left = 0;
-                icon.style.right = 0;
-                icon.style.top = 0;
-                icon.style.bottom = 0;
-                icon.pickingMode = PickingMode.Ignore;
-                slotElem.Add(icon);
-
-                EquipSlot captured = slotKey; // Local-Capture fuer Closure.
-                slotElem.RegisterCallback<ClickEvent>(evt => OnSlotClicked(captured, evt));
-
-                // Tooltip-Hover: Item-Details on Enter, Hide on Leave. HudStyle
-                // registriert intern bereits PointerEnter/Leave fuer den
-                // Frame-Swap; zusaetzliche Handler stoeren das nicht.
-                slotElem.RegisterCallback<PointerEnterEvent>(_ => ShowSlotTooltip(captured));
-                slotElem.RegisterCallback<PointerLeaveEvent>(_ => HideSlotTooltip(captured));
-
-                m_Panel.Add(slotElem);
-                m_SlotIcons[slotKey] = icon;
-            }
-        }
-
-        private void BuildStatsLabel()
-        {
-            m_StatsLabel = new() { name = k_StatsName };
-            m_StatsLabel.style.position = Position.Absolute;
-            m_StatsLabel.style.left = m_Config.statsLeft;
-            m_StatsLabel.style.top = m_Config.statsTop;
-            m_StatsLabel.style.width = m_Config.statsWidth;
-            m_StatsLabel.style.fontSize = m_Config.statsFontSize;
-            m_StatsLabel.style.color = Color.white;
-            m_StatsLabel.style.whiteSpace = WhiteSpace.Normal;
-            // Rich-Text fuer die WoW-artige Stat-Faerbung (rot/gruen via
-            // <color=#RRGGBB>) — Default ist true, hier explizit zur Absicherung.
-            m_StatsLabel.enableRichText = true;
-            m_StatsLabel.style.unityTextAlign = TextAnchor.UpperLeft;
-            // Picking aktiviert, damit der UIToolkit-Tooltip mit der
-            // DMG-Aufschluesselung (siehe AppendMeleeDamageLine) auf Hover
-            // erscheint.
-            m_StatsLabel.pickingMode = PickingMode.Position;
-            m_StatsLabel.text = string.Empty;
-            m_Panel.Add(m_StatsLabel);
         }
 
         // ---------------------------------------------------------------------
@@ -415,10 +336,8 @@ namespace Riftstorm.Game.UI.Character
             BindPreviewTarget(playerObj.transform);
 
             // Initiale Belegung: alle 12 Slots durchrendern + Stats-Snapshot.
-            foreach (KeyValuePair<EquipSlot, VisualElement> pair in m_SlotIcons)
-            {
-                RenderSlot(pair.Key, m_BoundEquipment.GetEquipped(pair.Key));
-            }
+            m_Slots?.Bind(playerObj, m_BoundEquipment);
+            m_StatsColumn?.Bind(playerObj.GetComponent<PlayerProgression>());
             RefreshStats();
         }
 
@@ -466,6 +385,8 @@ namespace Riftstorm.Game.UI.Character
 
         private void UnbindLocalPlayer()
         {
+            m_StatsColumn?.Unbind();
+            m_Slots?.Bind(null, null);
             if (m_BoundEquipment != null)
             {
                 m_BoundEquipment.EquipChanged -= OnEquipChanged;
@@ -525,35 +446,9 @@ namespace Riftstorm.Game.UI.Character
 
         private void OnEquipChanged(EquipSlot slot, int templateId)
         {
-            RenderSlot(slot, templateId);
+            m_Slots?.Render(slot, templateId);
             // Gear-Recompute kann Stats anpassen (Armor, WeaponDamage, ...).
             RefreshStats();
-        }
-
-        private void RenderSlot(EquipSlot slot, int templateId)
-        {
-            if (!m_SlotIcons.TryGetValue(slot, out VisualElement icon) || icon == null)
-            {
-                return;
-            }
-
-            if (templateId <= 0)
-            {
-                icon.style.backgroundImage = new StyleBackground((Texture2D)null);
-                return;
-            }
-
-            if (!ItemCatalogLoader.TryGetTemplate(templateId, out ItemTemplate tpl))
-            {
-                Debug.LogWarning($"[CharacterHUD] Kein Template fuer Entry {templateId} (Slot {slot}).");
-                icon.style.backgroundImage = new StyleBackground((Texture2D)null);
-                return;
-            }
-
-            Texture2D iconTex = CharacterConfigLoader.LoadItemIconOrNull(tpl.Icon, m_Config.itemIconKeyPrefix);
-            icon.style.backgroundImage = iconTex != null
-                ? new StyleBackground(iconTex)
-                : new StyleBackground((Texture2D)null);
         }
 
         // ---------------------------------------------------------------------
@@ -570,17 +465,17 @@ namespace Riftstorm.Game.UI.Character
 
         /// <summary>Refresh-Trigger fuer den DMG-Block bei Waffen-/Offhand-Wechsel.
         /// Payload (oldId/newId) wird hier nicht gebraucht — die Zeile liest die
-        /// aktuelle <see cref="PlayerCombat.CurrentWeapon"/>-Definition direkt
-        /// und addiert <c>WeaponDamage</c> + <c>STR/2</c> aus den gebundenen Stats.</summary>
+        /// aktuelle <see cref="PlayerCombat.CurrentWeapon"/>-Definition direkt.</summary>
         private void OnWeaponOrOffhandChanged(string previous, string current) => RefreshStats();
 
         /// <summary>
-        /// Rendert die DMG-Zeile als effektiven Melee-Grundschaden
-        /// (<c>weapon.BaseDamage + WeaponDamage-Stat + STR/2</c>), so dass der
-        /// Spieler sieht, was die ausger\u00fcstete Waffe tats\u00e4chlich pro Swing
-        /// austeilt. Ohne gebundenen <see cref=\"PlayerCombat\"/> bzw. ohne
-        /// geladenen <see cref=\"WeaponCatalog\"/> faellt die Zeile auf den reinen
-        /// <c>WeaponDamage</c>-Stat zurueck (entspricht der alten Anzeige).
+        /// Rendert die DMG-Zeile als Grundschaden eines Melee-Auto-Attacks
+        /// (<c>weapon.BaseDamage + WeaponDamage-Stat + STR/10</c>, wie
+        /// <see cref="CombatFormulas.CalculateSpellDamage"/> ihn fuer 100 % Waffenschaden
+        /// bildet) und dahinter das effektive Angriffsintervall. Ohne gebundenen
+        /// <see cref="PlayerCombat"/> bzw. ohne geladenen <see cref="WeaponCatalog"/>
+        /// faellt die Zeile auf den reinen
+        /// <c>WeaponDamage</c>-Stat zurueck.
         /// </summary>
         private void AppendMeleeDamageLine(StringBuilder sb)
         {
@@ -592,17 +487,24 @@ namespace Riftstorm.Game.UI.Character
                 return;
             }
             int weaponBase = weapon.BaseDamage;
-            int strBonus = m_BoundStats.Strength / 2;
+            int strBonus = m_BoundStats.Strength / 10;
             int effective = weaponBase + weaponValueStat + strBonus;
             // Kompakte Zeile fuer das Stats-Panel — die Aufschluesselung
-            // (Wpn / Stat / STR/2) wandert in den Tooltip des Stats-Labels,
+            // (Wpn / Stat / STR/10) wandert in den Tooltip des Stats-Textes,
             // damit das Panel ruhig bleibt.
-            sb.Append("DMG  ").Append(effective).Append('\n');
-            if (m_StatsLabel != null)
+            sb.Append("DMG  ").Append(effective);
+            AppendAttackInterval(sb, m_BoundStats.MeleeAttackIntervalMs);
+            if (m_StatsColumn != null)
             {
-                m_StatsLabel.tooltip =
-                    $"DMG {effective} = Wpn {weaponBase} + Stat {weaponValueStat} + STR/2 {strBonus}";
+                m_StatsColumn.Tail.tooltip =
+                    $"DMG {effective} = Wpn {weaponBase} + Stat {weaponValueStat} + STR/10 {strBonus}";
             }
+        }
+
+        /// <summary>Haengt das effektive Auto-Attack-Intervall an eine Schadenszeile an, z. B. <c> (0.55s)</c>.</summary>
+        private static void AppendAttackInterval(StringBuilder sb, int intervalMs)
+        {
+            sb.Append(" (").Append((intervalMs / 1000f).ToString("0.00")).Append("s)\n");
         }
 
         /// <summary>
@@ -625,7 +527,8 @@ namespace Riftstorm.Game.UI.Character
             int rangedBase = ranged.BaseDamage;
             int rangedStat = m_BoundStats.RangedWeaponDamage;
             int effective = rangedBase + rangedStat;
-            sb.Append("Rng  ").Append(effective).Append('\n');
+            sb.Append("Rng  ").Append(effective);
+            AppendAttackInterval(sb, m_BoundStats.RangedAttackIntervalMs);
         }
 
         /// <summary>
@@ -651,7 +554,7 @@ namespace Riftstorm.Game.UI.Character
 
         private void RefreshStats()
         {
-            if (m_StatsLabel == null)
+            if (m_StatsColumn == null)
             {
                 return;
             }
@@ -661,36 +564,26 @@ namespace Riftstorm.Game.UI.Character
                 // sichtbar kaputt; Platzhalter signalisieren "verbunden, aber
                 // keine Stats-Quelle" und decken sich mit der Diagnose im
                 // Bind-Pfad (siehe TryBindLocalPlayer).
-                m_StatsLabel.text =
+                m_StatsColumn.ShowPlaceholder(
                     "Level -\nHP   -\n\n"
                     + "STR  -\nAGI  -\nINT  -\nWIL  -\nFRT  -\nCRG  -\n\n"
                     + "ARM  -\nDMG  -\nRng  -\nSpell -\nHeal  -\n\n"
                     + "Melee Crit  -\nRanged Crit -\nSpell Crit  -\nHeal Crit   -\n"
                     + "Dodge -\nParry -\nBlock -\n\n"
                     + "HP Regen -\nMP Regen -\n\n"
-                    + "Fire   -\nFrost  -\nShadow -\nHoly   -";
+                    + "Fire   -\nFrost  -\nShadow -\nHoly   -");
                 return;
             }
 
+            // Kopf (Leben/Mana); Level und Primaerattribute zeigt CharacterStatsColumn.
             StringBuilder sb = new(512);
-            sb.Append("Level ").Append(m_BoundStats.Level).Append('\n');
-            sb.Append("HP   ").Append(m_BoundStats.CurrentHp).Append(" / ").Append(m_BoundStats.MaxHp).Append('\n');
+            sb.Append("HP   ").Append(m_BoundStats.CurrentHp).Append(" / ").Append(m_BoundStats.MaxHp);
             if (m_BoundStats.HasMana)
             {
-                sb.Append("MP   ").Append(m_BoundStats.CurrentMana).Append(" / ").Append(m_BoundStats.MaxMana).Append('\n');
+                sb.Append("\nMP   ").Append(m_BoundStats.CurrentMana).Append(" / ").Append(m_BoundStats.MaxMana);
             }
-            sb.Append('\n');
-
-            // Primary Attributes (Original-Stat-Enum-Reihenfolge: STR=4, AGI=5, WIL=6, INT=7;
-            // FRT/CRG sind die Riftstorm-Erweiterung). AGI skaliert Ranged-Damage,
-            // Ranged-Crit und Dodge — Details siehe UnitStats.Agility / CombatFormulas.
-            sb.Append("STR  "); AppendModifiedStat(sb, StatId.Strength); sb.Append('\n');
-            sb.Append("AGI  "); AppendModifiedStat(sb, StatId.Agility); sb.Append('\n');
-            sb.Append("INT  "); AppendModifiedStat(sb, StatId.Intelligence); sb.Append('\n');
-            sb.Append("WIL  "); AppendModifiedStat(sb, StatId.Willpower); sb.Append('\n');
-            sb.Append("FRT  ").Append(m_BoundStats.Fortitude).Append('\n');
-            sb.Append("CRG  "); AppendModifiedStat(sb, StatId.Courage); sb.Append('\n');
-            sb.Append('\n');
+            string head = sb.ToString();
+            sb.Clear();
 
             // Combat Stats: Armor + Waffenschaden (Melee + Ranged getrennt wie im Original).
             sb.Append("ARM  ").Append(m_BoundStats.Armor).Append('\n');
@@ -728,9 +621,10 @@ namespace Riftstorm.Game.UI.Character
             sb.Append("Block ").Append(m_BoundStats.BlockChance).Append('%').Append('\n');
             sb.Append('\n');
 
-            // Regeneration (Original "Regeneration") + Meditate (Mana-Regen).
-            sb.Append("HP Regen ").Append(m_BoundStats.HpRegen).Append('\n');
-            sb.Append("MP Regen ").Append(m_BoundStats.ManaRegen).Append('\n');
+            // Regeneration (Original "Regeneration") + Meditate (Mana-Regen): effektive Werte,
+            // mit denen der Server tickt (Basis + Ausruestung + Auren).
+            sb.Append("HP Regen "); CharacterStatRow.AppendModified(sb, m_BoundStats, StatId.Regeneration); sb.Append('\n');
+            sb.Append("MP Regen "); CharacterStatRow.AppendModified(sb, m_BoundStats, StatId.Meditate); sb.Append('\n');
             sb.Append('\n');
 
             // Resistenzen — original-treu nur Fire/Frost/Shadow/Holy (kein Arcane/Nature im
@@ -755,36 +649,7 @@ namespace Riftstorm.Game.UI.Character
                 if (healRecv != 0)  sb.Append("HealRc ").Append(healRecv).Append('%');
             }
 
-            m_StatsLabel.text = sb.ToString();
-        }
-
-        /// <summary>
-        /// Haengt einen Primaerattribut-Wert WoW-artig eingefaerbt an den
-        /// StringBuilder: rot (<c>#FF5050</c>) wenn ein Debuff den Wert senkt
-        /// (z. B. Infected Wound minus 2 %), gruen (<c>#50FF50</c>) wenn ein
-        /// Selbst-Buff ihn anhebt, sonst neutral-weiss. Bei Abweichung wird das
-        /// vorzeichenbehaftete Delta in Klammern angezeigt (z. B.
-        /// <c>98 (-2)</c>), damit die Skalierung detailliert ablesbar ist. Nutzt
-        /// das Rich-Text-Markup des Labels (<see cref="Label.enableRichText"/>).
-        /// </summary>
-        /// <param name="sb">Ziel-StringBuilder der Stats-Zeile.</param>
-        /// <param name="stat">Anzuzeigendes Primaerattribut.</param>
-        private void AppendModifiedStat(StringBuilder sb, StatId stat)
-        {
-            m_BoundStats.GetDisplayStat(stat, out int baseValue, out int effective);
-            if (effective == baseValue)
-            {
-                sb.Append(effective);
-                return;
-            }
-            int delta = effective - baseValue;
-            string hex = delta < 0 ? "#FF5050" : "#50FF50";
-            sb.Append("<color=").Append(hex).Append('>').Append(effective).Append(" (");
-            if (delta > 0)
-            {
-                sb.Append('+');
-            }
-            sb.Append(delta).Append(')').Append("</color>");
+            m_StatsColumn.Show(m_BoundStats, head, sb.ToString());
         }
 
         // ---------------------------------------------------------------------
@@ -818,72 +683,10 @@ namespace Riftstorm.Game.UI.Character
             {
                 RefreshStats();
             }
-        }
-
-        private void OnSlotClicked(EquipSlot slot, ClickEvent evt)
-        {
-            // Linksklick (button == 0) auf belegten Slot triggert Unequip —
-            // symmetrisch zum LMB-Equip im InventoryHUD.
-            if (evt.button != 0)
+            else
             {
-                return;
+                m_Slots?.HideTooltip();
             }
-            if (m_BoundEquipment == null)
-            {
-                return;
-            }
-            if (m_BoundEquipment.GetEquipped(slot) <= 0)
-            {
-                return;
-            }
-            m_BoundEquipment.RequestUnequipServerRpc(slot);
-        }
-
-        // ---------------------------------------------------------------------
-        // Tooltip-Bruecke (Visual-Tree liegt in TooltipPanel, hier nur das
-        // Slot-spezifische Befuellen aus PlayerEquipment + ItemCatalog).
-        // ---------------------------------------------------------------------
-
-        private void ShowSlotTooltip(EquipSlot slot)
-        {
-            m_HoveredSlot = slot;
-            if (m_Tooltip == null || m_BoundEquipment == null)
-            {
-                return;
-            }
-            if (!m_SlotIcons.TryGetValue(slot, out VisualElement icon) || icon == null)
-            {
-                return;
-            }
-            int templateId = m_BoundEquipment.GetEquipped(slot);
-            if (templateId <= 0)
-            {
-                m_Tooltip.Hide();
-                return;
-            }
-            if (!ItemCatalogLoader.TryGetTemplate(templateId, out ItemTemplate tpl) || tpl == null)
-            {
-                m_Tooltip.Hide();
-                return;
-            }
-            // Anker = SlotRoot (parent des Icons), damit der Tooltip nicht im
-            // 0-Rect der Icon-Child sondern auf der vollen Slot-Flaeche hockt.
-            VisualElement slotRoot = icon.parent ?? icon;
-            m_Tooltip.Show(
-                TooltipPanel.GetItemDisplayName(tpl),
-                TooltipPanel.BuildItemMeta(tpl),
-                TooltipPanel.GetItemDescription(tpl),
-                slotRoot.worldBound,
-                TooltipPlacement.Above);
-        }
-
-        private void HideSlotTooltip(EquipSlot slot)
-        {
-            if (m_HoveredSlot == slot)
-            {
-                m_HoveredSlot = EquipSlot.None;
-            }
-            m_Tooltip?.Hide();
         }
     }
 }

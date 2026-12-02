@@ -1,4 +1,3 @@
-using Riftstorm.Core.Content;
 using UnityEngine;
 
 namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
@@ -36,7 +35,7 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
         /// <summary>
         /// Native Tile-Größe des Source-Atlas in Pixeln. Wird ausschließlich für
         /// die Tile-Koordinaten-Mathematik genutzt (<c>def.TileX / AtlasTilePixels = col</c>);
-        /// die tatsächliche Textur-Auflösung pro Tile steuert <see cref="ProceduralTileTexPixels"/>.
+        /// die tatsächliche Textur-Auflösung pro Tile steuert <see cref="ParticleAtlasTexture"/>.
         /// </summary>
         public const int AtlasTilePixels = 32;
 
@@ -49,13 +48,6 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
         /// diese Konstante dient nur dem prozeduralen Fallback-Atlas.
         /// </summary>
         public const int AtlasRows = 4;
-
-        /// <summary>
-        /// Render-Auflösung pro Tile für den prozeduralen Fallback-Atlas.
-        /// Höher als <see cref="AtlasTilePixels"/>, damit die Soft-Blobs beim
-        /// Hochskalieren auf Welt-Größe nicht blockig wirken.
-        /// </summary>
-        public const int ProceduralTileTexPixels = 128;
 
         /// <summary>Sicherheits-Cap für endlose Systeme (Source-<c>lifetime &lt;= 0</c>).</summary>
         public const float MaxOpenEndedSeconds = 8f;
@@ -75,19 +67,21 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
 
         private static Material s_AdditiveMaterial;
         private static Material s_AlphaMaterial;
-        // Cache fuer den real geladenen Atlas (StreamingAssets/particles/particles.png)
-        // ODER den prozeduralen Soft-Blob-Fallback, je nachdem was zuerst verfuegbar ist.
-        private static Texture2D s_AtlasTexture;
 
         /// <summary>
-        /// Spawnt das Partikelsystem an <paramref name="caster"/> (oder als Child,
-        /// wenn <see cref="ParticleSystemDefinition.IsRelative"/>). Liefert das
+        /// Spawnt das Partikelsystem an <paramref name="caster"/>. Liefert das
         /// erzeugte GameObject (zum optionalen späteren Stop).
         /// </summary>
         /// <param name="def">Die geladene Definition.</param>
         /// <param name="caster">Caster-Transform; Pflichtparameter.</param>
-        /// <param name="worldYOffset">Vertikaler Welt-Offset (z. B. Caster-Höhe für <c>"-height"</c>-Tag).</param>
-        public static GameObject Spawn(ParticleSystemDefinition def, Transform caster, float worldYOffset)
+        /// <param name="offset">Versatz zum Caster in Welt-Einheiten (Kit-Felder <c>psystem_x</c>/<c>psystem_y</c>).</param>
+        /// <param name="attached">
+        /// <c>true</c>: der Emitter haengt am Caster und folgt ihm, und ein endloses System lebt,
+        /// bis der Aufrufer es beendet. <c>false</c>: nur
+        /// <see cref="ParticleSystemDefinition.IsRelative"/>-Systeme haengen am Caster, endlose
+        /// Systeme enden nach <see cref="MaxOpenEndedSeconds"/>.
+        /// </param>
+        public static GameObject Spawn(ParticleSystemDefinition def, Transform caster, Vector2 offset, bool attached = false)
         {
             if (def == null || caster == null) { return null; }
 
@@ -98,15 +92,15 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
             // danach — sonst warnt Unity: „Setting the duration while system
             // is still playing is not supported.“
             go.SetActive(false);
-            Vector3 worldPos = caster.position + new Vector3(0f, worldYOffset, 0f);
-            if (def.IsRelative)
+            Vector3 localOffset = new(offset.x, offset.y, 0f);
+            if (def.IsRelative || attached)
             {
                 go.transform.SetParent(caster, worldPositionStays: false);
-                go.transform.localPosition = new Vector3(0f, worldYOffset, 0f);
+                go.transform.localPosition = localOffset;
             }
             else
             {
-                go.transform.position = worldPos;
+                go.transform.position = caster.position + localOffset;
             }
 
             ParticleSystem ps = go.AddComponent<ParticleSystem>();
@@ -124,6 +118,10 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
 
             // Auto-Destroy. Bei endlichen Systemen wartet StopAction.Destroy auf
             // das Aussterben aller Partikel; bei endlosen kappen wir hart.
+            if (attached && !def.HasFiniteLifetime)
+            {
+                return go;
+            }
             float dieAfter = def.HasFiniteLifetime
                 ? def.Lifetime + Mathf.Max(def.ParticleLifeMin, def.ParticleLifeMax) + 0.5f
                 : MaxOpenEndedSeconds;
@@ -325,7 +323,7 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
             if (s_AdditiveMaterial.HasProperty("_DstBlend")) { s_AdditiveMaterial.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One); }
             if (s_AdditiveMaterial.HasProperty("_ZWrite")) { s_AdditiveMaterial.SetFloat("_ZWrite", 0f); }
             s_AdditiveMaterial.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 100;
-            s_AdditiveMaterial.mainTexture = GetAtlasTexture();
+            s_AdditiveMaterial.mainTexture = ParticleAtlasTexture.Get();
             return s_AdditiveMaterial;
         }
 
@@ -340,111 +338,8 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
             if (s_AlphaMaterial.HasProperty("_DstBlend")) { s_AlphaMaterial.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha); }
             if (s_AlphaMaterial.HasProperty("_ZWrite")) { s_AlphaMaterial.SetFloat("_ZWrite", 0f); }
             s_AlphaMaterial.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
-            s_AlphaMaterial.mainTexture = GetAtlasTexture();
+            s_AlphaMaterial.mainTexture = ParticleAtlasTexture.Get();
             return s_AlphaMaterial;
-        }
-
-        /// <summary>
-        /// Liefert die Source-Partikel-Atlas-Textur. Sucht zuerst
-        /// <c>StreamingAssets/particles/particles.png</c> (128×128, 4×4 32px-Tiles);
-        /// fällt sonst auf einen prozedural erzeugten Soft-Blob-Atlas in gleicher
-        /// Rasterung zurück, sodass die Pipeline auch ohne das Original-Asset
-        /// visuell etwas anzeigt.
-        /// </summary>
-        private static Texture2D GetAtlasTexture()
-        {
-            if (s_AtlasTexture != null) { return s_AtlasTexture; }
-
-            string atlasPath = System.IO.Path.Combine(
-                Application.streamingAssetsPath,
-                ParticleSystemCatalogLoader.DefaultSubFolder,
-                "particles.png");
-
-            if (RuntimeContent.FileExists(atlasPath))
-            {
-                try
-                {
-                    byte[] bytes = RuntimeContent.ReadAllBytes(atlasPath);
-                    Texture2D real = new(2, 2, TextureFormat.RGBA32, mipChain: false);
-                    if (real.LoadImage(bytes))
-                    {
-                        real.name = "Riftstorm_ParticleAtlas";
-                        // Point-Filtering, weil die Source-Tiles bereits weiche Kanten
-                        // mit klar abgegrenzten Alpha-Falloffs liefern; Bilinear wuerde
-                        // benachbarte Tiles an den Tile-Grenzen ineinander bluten.
-                        real.filterMode = FilterMode.Point;
-                        real.wrapMode = TextureWrapMode.Clamp;
-                        s_AtlasTexture = real;
-                        Debug.Log($"[CasterParticleSpawner] Real-Atlas geladen: {atlasPath} ({real.width}×{real.height}, {bytes.Length} bytes) — Tiles: {real.width / AtlasTilePixels}×{real.height / AtlasTilePixels}");
-                        return s_AtlasTexture;
-                    }
-                    // LoadImage hat fehlgeschlagen — Textur wegwerfen, Fallback nehmen.
-                    Object.Destroy(real);
-                    Debug.LogWarning($"[CasterParticleSpawner] particles.png konnte nicht dekodiert werden, verwende prozeduralen Fallback.");
-                }
-                catch (System.Exception ex)
-                {
-                    Debug.LogWarning($"[CasterParticleSpawner] Atlas-Laden fehlgeschlagen: {ex.Message}");
-                }
-            }
-            else
-            {
-                Debug.Log($"[CasterParticleSpawner] particles.png nicht gefunden unter {atlasPath} — prozeduraler Fallback aktiv.");
-            }
-
-            s_AtlasTexture = BuildProceduralAtlas();
-            return s_AtlasTexture;
-        }
-
-        private static Texture2D BuildProceduralAtlas()
-        {
-            // Atlas wird intern in ProceduralTileTexPixels-Auflösung gerendert
-            // (z. B. 128px/Tile), damit die Soft-Blobs beim Hochskalieren auf
-            // Welt-Größe weiche Kanten behalten. Die Tile-Koordinaten-Mathematik
-            // im Renderer (def.TileX / AtlasTilePixels) bleibt davon unberührt,
-            // weil sie das Atlas-RASTER (4×8) zählt, nicht die Pixel-Auflösung.
-            int tile = ProceduralTileTexPixels;
-            int w = tile * AtlasColumns;
-            int h = tile * AtlasRows;
-            Texture2D tex = new(w, h, TextureFormat.RGBA32, mipChain: true)
-            {
-                name = "Riftstorm_ParticleAtlas_Fallback",
-                filterMode = FilterMode.Trilinear,
-                wrapMode = TextureWrapMode.Clamp,
-                anisoLevel = 1,
-            };
-            Color32[] pixels = new Color32[w * h];
-            // Effektiver Radius bewusst kleiner als Tile/2, damit die Tile-Ecken
-            // garantiert alpha=0 sind → kein quadratisches „Glow-Boxing“ beim
-            // additiven Überlagern, runde Disc statt eckiger Halo.
-            float radius = tile * 0.42f;
-            for (int ty = 0; ty < AtlasRows; ++ty)
-            {
-                for (int tx = 0; tx < AtlasColumns; ++tx)
-                {
-                    int ox = tx * tile;
-                    int oy = ty * tile;
-                    for (int py = 0; py < tile; ++py)
-                    {
-                        for (int px = 0; px < tile; ++px)
-                        {
-                            float dx = px - tile * 0.5f + 0.5f;
-                            float dy = py - tile * 0.5f + 0.5f;
-                            float d = Mathf.Sqrt(dx * dx + dy * dy);
-                            // Smoothstep-Falloff (3t²−2t³) liefert eine
-                            // C¹-stetige weiche Disc ohne harte Kern-Hotspots
-                            // und ohne sichtbare Tile-Ecken.
-                            float t = Mathf.Clamp01(1f - d / radius);
-                            float a = t * t * (3f - 2f * t);
-                            byte alpha = (byte)(a * 255f);
-                            pixels[(oy + py) * w + (ox + px)] = new Color32(255, 255, 255, alpha);
-                        }
-                    }
-                }
-            }
-            tex.SetPixels32(pixels);
-            tex.Apply(updateMipmaps: true, makeNoLongerReadable: true);
-            return tex;
         }
 
         /// <summary>Verwirft gecachte Materialien/Texturen (z. B. beim Service-Teardown).</summary>
@@ -452,7 +347,7 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
         {
             if (s_AdditiveMaterial != null) { Object.Destroy(s_AdditiveMaterial); s_AdditiveMaterial = null; }
             if (s_AlphaMaterial != null) { Object.Destroy(s_AlphaMaterial); s_AlphaMaterial = null; }
-            if (s_AtlasTexture != null) { Object.Destroy(s_AtlasTexture); s_AtlasTexture = null; }
+            ParticleAtlasTexture.Clear();
         }
     }
 }

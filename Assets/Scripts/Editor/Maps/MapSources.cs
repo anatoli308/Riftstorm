@@ -77,6 +77,18 @@ namespace Riftstorm.EditorTools
             [JsonProperty("position_x")] public float X { get; set; }
             [JsonProperty("position_y")] public float Y { get; set; }
             [JsonProperty("orientation")] public float? Orientation { get; set; }
+
+            /// <summary>Seconds until the dead NPC reappears; zero or less never.</summary>
+            [JsonProperty("respawn_time")] public float RespawnTime { get; set; }
+
+            /// <summary>Idle movement: 0 stands still, 1 wanders within <see cref="WanderDistance"/>.</summary>
+            [JsonProperty("movement_type")] public int MovementType { get; set; }
+
+            /// <summary>Wander distance around the spawn position in map cells.</summary>
+            [JsonProperty("wander_distance")] public float WanderDistance { get; set; }
+
+            /// <summary>Non-zero: the NPC calls idle allies when it enters combat and answers their calls.</summary>
+            [JsonProperty("call_for_help")] public int CallForHelp { get; set; }
         }
 
         /// <summary>Row of <c>object_templates.json</c>. For a map changer the data fields hold the target.</summary>

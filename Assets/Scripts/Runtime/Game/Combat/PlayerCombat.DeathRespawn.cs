@@ -22,7 +22,7 @@ namespace Riftstorm.Game.Combat
         // Server-Death-Pipeline
         // -------------------------------------------------------------------------
 
-        private void OnServerDied()
+        private void OnServerDied(UnitStats killer)
         {
             if (!IsServer)
             {
@@ -43,7 +43,7 @@ namespace Riftstorm.Game.Combat
             PlayDeathClientRpc();
 
             // 2) State-Hook: jeder Combat-State entscheidet selbst, ob er nach DeadState
-            //    wechselt (Idle/Attacking → DeadState; DeadState ignoriert es).
+            //    wechselt (Idle/Casting → DeadState; DeadState ignoriert es).
             m_CurrentState?.OnDeath();
 
             // 3) Respawn nach Verzögerung planen (Awaitable, kein Polling).

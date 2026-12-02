@@ -1343,6 +1343,8 @@
     "mana_formula": "2+((clvl*20)/10)",
     "effect1": 24,
     "effect1_data1": 102,
+    "effect1_data2": 3,
+    "effect1_data3": 150,
     "effect1_targetType": 14,
     "attributes": 3145728,
     "cast_time": 500,

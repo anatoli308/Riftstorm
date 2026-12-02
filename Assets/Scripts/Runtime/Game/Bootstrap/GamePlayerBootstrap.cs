@@ -1,12 +1,18 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Riftstorm.Core.Characters;
 using Riftstorm.Core.Content;
 using Riftstorm.Game.CameraRig;
 using Riftstorm.Game.Combat;
 using Riftstorm.Game.Input;
+using Riftstorm.Game.Items;
 using Riftstorm.Game.Movement;
+using Riftstorm.Game.Parallax;
+using Riftstorm.Game.Player;
+using Riftstorm.Game.Progression;
 using Riftstorm.Game.Sprites;
 using Riftstorm.Gameplay.Combat;
+using Riftstorm.Gameplay.Progression;
 using Tolik.Riftstorm.Runtime.ApplicationLifecycle;
 using Unity.Netcode;
 using UnityEngine;
@@ -17,6 +23,10 @@ namespace Riftstorm.Game.Bootstrap
     /// Baut die FLARE-Visuals als Child-Hierarchie unter dem
     /// <c>PlayerCharacter</c>-NetworkObject auf und verdrahtet sie mit dem
     /// <see cref="PlayerMovement"/>, das selbst direkt am Prefab-Root sitzt.
+    /// Geschlecht und Kopf kommen aus <see cref="PlayerIdentity"/>, die Ordner und
+    /// Kopf-Atlanten aus <see cref="CharacterAppearance"/>. Auf dem Server wird der
+    /// frisch gespawnte Spieler ausserdem zum Level-1-Charakter der gewaehlten Klasse
+    /// (<see cref="FreshCharacterSetup"/>).
     /// Auf einem reinen Dedicated Server werden weder Sprites noch Kamera erzeugt,
     /// auf Remote-Clients zwar Sprites (damit man andere Spieler sieht), aber
     /// keine Kamera. Nur der Owner-Client bekommt die Topdown-Kamera angehängt.
@@ -24,17 +34,22 @@ namespace Riftstorm.Game.Bootstrap
     [DefaultExecutionOrder(-100)]
     public sealed class GamePlayerBootstrap : NetworkBehaviour
     {
+        private const string VisualsRootName = "Visuals";
+
         [Header("FLARE Atlas")]
-        [Tooltip("Unterordner unter Application.streamingAssetsPath mit den JSON-Atlanten.")]
-        [SerializeField] private string m_StreamingSubFolder = "player_male";
-        [Tooltip("Unterordner mit den PNG-Texturen: im Editor unter Assets/, im Build unter StreamingAssets/. Leer = gleicher Ordner wie JSON.")]
-        [SerializeField] private string m_TextureSubFolder = "Art/player_male";
-        [SerializeField] private string[] m_LayerAtlases = { "default_legs", "default_feet", "default_chest", "default_hands", "head_short", "longsword", "buckler" };
+        [Tooltip("Body-Layer unter dem Kopf, von unten nach oben. Kopf und Ordner kommen aus der Charakterwahl.")]
+        [SerializeField] private string[] m_LayerAtlases = { "default_legs", "default_feet", "default_chest", "default_hands" };
         [SerializeField] private string m_InitialAnimation = "stance";
 
         [Header("Welt")]
         [SerializeField] private bool m_AutoCreateCamera = true;
 
+        private PlayerIdentity m_Identity;
+        private GameObject m_VisualsRoot;
+        private int m_BuildVersion;
+        private bool m_ShowsVisuals;
+
+        /// <inheritdoc/>
         public override void OnNetworkSpawn()
         {
             if (IsServer)
@@ -42,6 +57,20 @@ namespace Riftstorm.Game.Bootstrap
                 Riftstorm.Game.World.WorldMaps maps = FindFirstObjectByType<Riftstorm.Game.World.WorldMaps>();
                 if (maps != null && maps.StartMap != null) { transform.position = maps.StartMap.GetSpawnPosition(OwnerClientId); }
             }
+        }
+
+        /// <summary>
+        /// Laeuft, nachdem alle NetworkBehaviours des Spielers gespawnt sind: erst dann stehen
+        /// Name, Geschlecht, Kopf und Klasse auf jedem Peer fest (auch auf einem Host).
+        /// </summary>
+        protected override void OnNetworkPostSpawn()
+        {
+            TryGetComponent(out m_Identity);
+            if (IsServer)
+            {
+                FreshCharacterSetup.ServerApply(gameObject, m_Identity != null ? m_Identity.ServerCharacter : CharacterChoice.Default);
+            }
+
             // Auf einem Dedicated Server haben wir keinen Renderer — Sprites/Kamera
             // wären reine Verschwendung. Pure-Server-Branch früh verlassen.
             if (NetworkManager.Singleton != null
@@ -51,157 +80,127 @@ namespace Riftstorm.Game.Bootstrap
                 return;
             }
 
-            if (IsOwner && TryGetComponent(out PlayerSpellInput spellInput))
+            if (IsOwner)
             {
-                spellInput.LoadSavedLoadout();
+                LoadOwnerActionBar();
             }
 
-            _ = BuildVisualsAsync();
+            m_ShowsVisuals = true;
+            if (m_Identity != null)
+            {
+                m_Identity.AppearanceChanged += RebuildVisuals;
+            }
+            _ = BuildVisualsAsync(m_BuildVersion);
         }
 
-        private async Task BuildVisualsAsync()
+        /// <inheritdoc/>
+        public override void OnNetworkDespawn()
         {
+            if (m_ShowsVisuals && m_Identity != null)
+            {
+                m_Identity.AppearanceChanged -= RebuildVisuals;
+            }
+            m_ShowsVisuals = false;
+            m_BuildVersion++;
+        }
+
+        /// <summary>Belegung des eigenen Charakters: gespeichert je Name, sonst die Start-Leiste seiner Klasse.</summary>
+        private void LoadOwnerActionBar()
+        {
+            if (!TryGetComponent(out PlayerSpellInput spellInput))
+            {
+                return;
+            }
+            ClassArchetype archetype = TryGetComponent(out PlayerProgression progression)
+                ? ProgressionTables.Current.FindClass(progression.ClassId)
+                : null;
+            int[] startingBar = StartingActionBar.Build(archetype, ProgressionRules.Current.AlwaysKnownSpells,
+                ItemCatalogLoader.GetTemplateOrNull, PlayerInputController.SpellSlotCount);
+            string characterName = m_Identity != null ? m_Identity.DisplayName : string.Empty;
+            spellInput.LoadCharacterLoadout(characterName, startingBar);
+        }
+
+        /// <summary>Geschlecht oder Kopf kamen nach dem Aufbau an: Koerper neu aufbauen.</summary>
+        private void RebuildVisuals()
+        {
+            m_BuildVersion++;
+            if (m_VisualsRoot != null)
+            {
+                Destroy(m_VisualsRoot);
+                m_VisualsRoot = null;
+            }
+            _ = BuildVisualsAsync(m_BuildVersion);
+        }
+
+        private async Task BuildVisualsAsync(int version)
+        {
+            GenderOption gender = CharacterAppearance.Current.GenderOrFirst(m_Identity != null ? m_Identity.Gender : 0);
+            string headAtlas = gender.HeadOrFirst(m_Identity != null ? m_Identity.Head : 0).Atlas;
+            FlareAtlasLoader loader = BuildLoader(gender);
+
+            // Equipment-Kataloge sicherstellen (idempotent — cache-first): die Equip-Visuals
+            // loesen ihre Atlanten darueber auf.
+            await EnsureCatalogAsync<WeaponCatalogLoader, WeaponCatalog>(l => l.LoadAsync());
+            await EnsureCatalogAsync<OffhandCatalogLoader, OffhandCatalog>(l => l.LoadAsync());
+
+            // Body-Layer (Beine, Schuhe, Rumpf, Haende) in Inspector-Reihenfolge, der Kopf
+            // zuoberst. Sorting-Order entspricht dem Body-Index.
+            List<string> bodyAtlasIds = new(m_LayerAtlases.Length + 1);
+            for (int i = 0; i < m_LayerAtlases.Length; i++)
+            {
+                if (!string.IsNullOrEmpty(m_LayerAtlases[i]))
+                {
+                    bodyAtlasIds.Add(m_LayerAtlases[i]);
+                }
+            }
+            bodyAtlasIds.Add(headAtlas);
+
+            FlareAtlas[] bodyAtlases = new FlareAtlas[bodyAtlasIds.Count];
+            for (int i = 0; i < bodyAtlases.Length; i++)
+            {
+                bodyAtlases[i] = await loader.LoadAsync(bodyAtlasIds[i]);
+            }
+            if (this == null || !m_ShowsVisuals || version != m_BuildVersion)
+            {
+                return;
+            }
+
             // Visuals direkt unter dem NetworkObject-Root erzeugen, damit die
             // server-authoritative Transform-Bewegung sie automatisch mitnimmt.
-            GameObject visualsRoot = new("Visuals");
+            GameObject visualsRoot = new(VisualsRootName);
+            m_VisualsRoot = visualsRoot;
             visualsRoot.transform.SetParent(transform, false);
             visualsRoot.AddComponent<UnityEngine.Rendering.SortingGroup>();
             FlareCharacter character = visualsRoot.AddComponent<FlareCharacter>();
 
-            FlareAtlasLoader loader = BuildLoader();
-
-            // Equipment-Kataloge sicherstellen (idempotent — cache-first). Wir
-            // filtern damit aus m_LayerAtlases all jene Eintraege heraus, die
-            // tatsaechlich Waffe oder Offhand sind; sie werden NICHT als Body-
-            // Layer aufgebaut, sondern landen unten als initialer Inhalt der
-            // dedizierten MainHand-/OffHand-Schichten. So muss das Prefab nicht
-            // editiert werden, um den alten "longsword"+"buckler"-Default zu
-            // entkoppeln.
-            WeaponCatalog weaponCatalog = await EnsureCatalogAsync<WeaponCatalogLoader, WeaponCatalog>(l => l.LoadAsync());
-            OffhandCatalog offhandCatalog = await EnsureCatalogAsync<OffhandCatalogLoader, OffhandCatalog>(l => l.LoadAsync());
-
-            List<string> bodyAtlasIds = new(m_LayerAtlases.Length);
-            string legacyMainHandFromPrefab = null;
-            string legacyOffHandFromPrefab = null;
-            for (int i = 0; i < m_LayerAtlases.Length; i++)
+            for (int i = 0; i < bodyAtlases.Length; i++)
             {
-                string id = m_LayerAtlases[i];
-                if (string.IsNullOrEmpty(id))
-                {
-                    continue;
-                }
-                if (weaponCatalog != null && weaponCatalog.TryGet(id, out _))
-                {
-                    if (string.IsNullOrEmpty(legacyMainHandFromPrefab)) { legacyMainHandFromPrefab = id; }
-                    continue;
-                }
-                if (offhandCatalog != null && offhandCatalog.TryGet(id, out _))
-                {
-                    if (string.IsNullOrEmpty(legacyOffHandFromPrefab)) { legacyOffHandFromPrefab = id; }
-                    continue;
-                }
-                bodyAtlasIds.Add(id);
-            }
-
-            // Body-Layer (Beine, Schuhe, Rumpf, Haende, Kopf) in Inspector-
-            // Reihenfolge aufbauen. Sorting-Order entspricht dem Body-Index.
-            for (int i = 0; i < bodyAtlasIds.Count; i++)
-            {
-                string atlasName = bodyAtlasIds[i];
-                FlareAtlas atlas = await loader.LoadAsync(atlasName);
-                FlareLayerAnimator layer = CreateLayer(visualsRoot.transform, atlasName, i);
-                layer.SetAtlas(atlas);
+                FlareLayerAnimator layer = CreateLayer(visualsRoot.transform, bodyAtlasIds[i], i);
+                layer.SetAtlas(bodyAtlases[i]);
                 character.RegisterLayer(layer);
             }
 
             // Equipment-Schichten als feste, namensbasierte Slots ueber den Body-
             // Layern. Atlas ist initial leer und wird gleich von
-            // PlayerEquipmentVisuals.Bind aus den PlayerCombat-NetVars befuellt;
-            // legacyMainHand-/legacyOffHand-Werte aus dem Prefab dienen nur als
-            // Fallback, falls der Server keinen Default gesetzt hat.
+            // PlayerEquipmentVisuals.Bind aus den PlayerCombat-NetVars befuellt.
             int mainHandOrder = bodyAtlasIds.Count;
             int offHandOrder = bodyAtlasIds.Count + 1;
             int rangedOrder = bodyAtlasIds.Count + 2;
-            FlareLayerAnimator mainHandLayer = CreateLayer(visualsRoot.transform, PlayerEquipmentVisuals.MainHandLayerName, mainHandOrder);
-            character.RegisterLayer(mainHandLayer);
-            FlareLayerAnimator offHandLayer = CreateLayer(visualsRoot.transform, PlayerEquipmentVisuals.OffHandLayerName, offHandOrder);
-            character.RegisterLayer(offHandLayer);
+            character.RegisterLayer(CreateLayer(visualsRoot.transform, PlayerEquipmentVisuals.MainHandLayerName, mainHandOrder));
+            character.RegisterLayer(CreateLayer(visualsRoot.transform, PlayerEquipmentVisuals.OffHandLayerName, offHandOrder));
             // Ranged-Schicht (Bow/Crossbow/Gun) liegt ueber MainHand+OffHand, ist
             // initial leer und wird von PlayerEquipmentVisuals.ShowRangedForCast
             // waehrend eines Schuss-Casts mit dem Bogen-Atlas befuellt. Muss
             // hier registriert werden, weil FlareCharacter.SetLayerAtlas eine
             // bereits registrierte Schicht mit passendem GameObject-Namen
             // braucht; ohne Registration bleibt der Bogen unsichtbar.
-            FlareLayerAnimator rangedLayer = CreateLayer(visualsRoot.transform, PlayerEquipmentVisuals.RangedLayerName, rangedOrder);
-            character.RegisterLayer(rangedLayer);
+            character.RegisterLayer(CreateLayer(visualsRoot.transform, PlayerEquipmentVisuals.RangedLayerName, rangedOrder));
 
             character.Play(m_InitialAnimation, true);
             // Kanonische Sued-Blickrichtung (Topdown-Default); zentrale Konvertierung nach FLARE.
             character.SetDirection(UnitDirectionUtil.ToFlareIndex(UnitDirection.South));
 
-            // PlayerMovement liegt direkt am Root (NetworkBehaviour-Host). Visuals injizieren.
-            if (TryGetComponent<PlayerMovement>(out var movement))
-            {
-                movement.BindVisuals(character);
-            }
-            else
-            {
-                Debug.LogError("[GamePlayerBootstrap] Kein PlayerMovement am Root gefunden — bitte am PlayerCharacter-Prefab hinzufügen.", this);
-            }
-
-            // Combat-Visuals (lokal pro Client) + autoritativer Combat-State (NetworkBehaviour)
-            // sind beide am Root. Visuals an die FLARE-Layer binden, Manager die Visuals + Input
-            // injizieren. Beide Komponenten MÜSSEN auf dem PlayerCharacter-Prefab liegen, weil
-            // NetworkBehaviours nicht zur Laufzeit nach OnNetworkSpawn hinzugefügt werden können.
-            if (TryGetComponent<PlayerCombatVisuals>(out var combatVisuals))
-            {
-                combatVisuals.BindCharacter(character);
-            }
-            else
-            {
-                Debug.LogWarning("[GamePlayerBootstrap] PlayerCombatVisuals nicht am Root — Combat-Animationen werden nicht abgespielt.", this);
-            }
-
-            if (TryGetComponent<PlayerCombat>(out var combat))
-            {
-                if (combatVisuals != null)
-                {
-                    combat.BindVisuals(combatVisuals);
-                }
-                if (TryGetComponent<PlayerInputController>(out var input))
-                {
-                    combat.BindInput(input);
-                }
-
-                // Equip-Visuals-Bruecke: lauscht auf PlayerCombat.WeaponChanged /
-                // OffhandChanged und tauscht die FLARE-Atlanten der MainHand-/
-                // OffHand-Schichten. Wird hier per AddComponent angehaengt, damit
-                // das Prefab nicht editiert werden muss; Bind versorgt sie sofort
-                // mit dem aktuellen NetVar-Stand (Server-Default).
-                if (!TryGetComponent<PlayerEquipmentVisuals>(out var equipVisuals))
-                {
-                    equipVisuals = gameObject.AddComponent<PlayerEquipmentVisuals>();
-                }
-                equipVisuals.Bind(character, loader, combat);
-            }
-            else
-            {
-                Debug.LogWarning("[GamePlayerBootstrap] PlayerCombat nicht am Root — Attack-Input wird ignoriert.", this);
-
-                // Ohne PlayerCombat keine Equip-NetVars — wir muessen die Legacy-
-                // Werte aus dem Prefab manuell auf die Slot-Layer setzen, sonst
-                // bleiben MainHand/OffHand komplett leer.
-                if (!string.IsNullOrEmpty(legacyMainHandFromPrefab))
-                {
-                    FlareAtlas mainAtlas = await loader.LoadAsync(legacyMainHandFromPrefab);
-                    character.SetLayerAtlas(PlayerEquipmentVisuals.MainHandLayerName, mainAtlas);
-                }
-                if (!string.IsNullOrEmpty(legacyOffHandFromPrefab))
-                {
-                    FlareAtlas offAtlas = await loader.LoadAsync(legacyOffHandFromPrefab);
-                    character.SetLayerAtlas(PlayerEquipmentVisuals.OffHandLayerName, offAtlas);
-                }
-            }
+            BindVisuals(character, loader, bodyAtlasIds);
 
             // Kamera nur für den lokalen Spieler. Remote-Clients sollen den Owner nicht hijacken.
             if (m_AutoCreateCamera && IsOwner)
@@ -212,7 +211,7 @@ namespace Riftstorm.Game.Bootstrap
             // HoverHighlight liegt auf JEDEM Spieler (auch Remotes), weil jeder Client jeden
             // anderen anhovern können muss. Auto-add hier, damit das Prefab nicht händisch
             // gepflegt werden muss. RefreshRenderers() ist Pflicht — der HoverHighlight-Awake
-            // hat oben (vor BuildVisualsAsync) gefeuert, da gab es die SpriteRenderer noch nicht.
+            // hat vor dem Aufbau gefeuert, da gab es die SpriteRenderer noch nicht.
             if (!TryGetComponent<HoverHighlight>(out var hover))
             {
                 hover = gameObject.AddComponent<HoverHighlight>();
@@ -224,6 +223,68 @@ namespace Riftstorm.Game.Bootstrap
             if (IsOwner && GetComponent<AttackRangeIndicator>() == null)
             {
                 gameObject.AddComponent<AttackRangeIndicator>();
+            }
+        }
+
+        /// <summary>
+        /// Verdrahtet Movement, Combat-Visuals sowie Waffen- und Ruestungs-Layer mit dem neuen
+        /// Charakter. Alle Bind-Methoden haengen bei einem erneuten Aufbau sauber um.
+        /// </summary>
+        private void BindVisuals(FlareCharacter character, FlareAtlasLoader loader, List<string> bodyAtlasIds)
+        {
+            // PlayerMovement liegt direkt am Root (NetworkBehaviour-Host). Visuals injizieren.
+            if (TryGetComponent<PlayerMovement>(out var movement))
+            {
+                movement.BindVisuals(character);
+            }
+            else
+            {
+                Debug.LogError("[GamePlayerBootstrap] Kein PlayerMovement am Root gefunden — bitte am PlayerCharacter-Prefab hinzufügen.", this);
+            }
+
+            // Combat-Visuals (lokal pro Client) + autoritativer Combat-State (NetworkBehaviour)
+            // sind beide am Root. Beide Komponenten MÜSSEN auf dem PlayerCharacter-Prefab liegen, weil
+            // NetworkBehaviours nicht zur Laufzeit nach OnNetworkSpawn hinzugefügt werden können.
+            if (TryGetComponent<PlayerCombatVisuals>(out var combatVisuals))
+            {
+                combatVisuals.BindCharacter(character);
+            }
+            else
+            {
+                Debug.LogWarning("[GamePlayerBootstrap] PlayerCombatVisuals nicht am Root — Combat-Animationen werden nicht abgespielt.", this);
+            }
+
+            if (!TryGetComponent<PlayerCombat>(out var combat))
+            {
+                Debug.LogWarning("[GamePlayerBootstrap] PlayerCombat nicht am Root — Attack-Input wird ignoriert.", this);
+                return;
+            }
+            if (combatVisuals != null)
+            {
+                combat.BindVisuals(combatVisuals);
+            }
+            if (TryGetComponent<PlayerInputController>(out var input))
+            {
+                combat.BindInput(input);
+            }
+
+            // Equip-Visuals-Bruecke: lauscht auf PlayerCombat.WeaponChanged /
+            // OffhandChanged und tauscht die FLARE-Atlanten der MainHand-/
+            // OffHand-Schichten; Bind versorgt sie sofort mit dem aktuellen NetVar-Stand.
+            if (!TryGetComponent<PlayerEquipmentVisuals>(out var equipVisuals))
+            {
+                equipVisuals = gameObject.AddComponent<PlayerEquipmentVisuals>();
+            }
+            equipVisuals.Bind(character, loader, combat);
+
+            // Ruestung auf den Body-Layern: gleicher Loader, also der Ordner des Geschlechts.
+            if (TryGetComponent(out PlayerEquipment equipment))
+            {
+                if (!TryGetComponent<PlayerArmorVisuals>(out var armorVisuals))
+                {
+                    armorVisuals = gameObject.AddComponent<PlayerArmorVisuals>();
+                }
+                armorVisuals.Bind(character, loader, equipment, bodyAtlasIds);
             }
         }
 
@@ -244,14 +305,15 @@ namespace Riftstorm.Game.Bootstrap
             return await load(loader);
         }
 
-        private FlareAtlasLoader BuildLoader()
+        /// <summary>Loader fuer den Atlas-Ordner des Geschlechts; ohne Textur-Ordner liegen die PNGs neben den JSONs.</summary>
+        private static FlareAtlasLoader BuildLoader(GenderOption gender)
         {
-            string jsonFolder = System.IO.Path.Combine(Application.streamingAssetsPath, m_StreamingSubFolder);
-            if (string.IsNullOrEmpty(m_TextureSubFolder))
+            string jsonFolder = System.IO.Path.Combine(Application.streamingAssetsPath, gender.AtlasFolder);
+            if (string.IsNullOrEmpty(gender.TextureFolder))
             {
                 return new FlareAtlasLoader(jsonFolder, jsonFolder);
             }
-            string textureFolder = System.IO.Path.Combine(RuntimeContent.ArtParentPath, m_TextureSubFolder);
+            string textureFolder = System.IO.Path.Combine(RuntimeContent.ArtParentPath, gender.TextureFolder);
             return new FlareAtlasLoader(jsonFolder, textureFolder);
         }
 
@@ -285,6 +347,7 @@ namespace Riftstorm.Game.Bootstrap
                 follow = camGo.AddComponent<TopdownCameraFollow>();
             }
             follow.SetTarget(target);
+            MapParallax.Attach(cam);
         }
     }
 }

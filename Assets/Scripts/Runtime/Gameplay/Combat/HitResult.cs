@@ -10,7 +10,7 @@ namespace Riftstorm.Gameplay.Combat
         /// <summary>Regulärer Treffer.</summary>
         Hit = 0,
 
-        /// <summary>Kritischer Treffer (Schaden × <c>CombatFormulas.CritMultiplier</c>).</summary>
+        /// <summary>Kritischer Treffer (Schaden × <c>CombatTuning.CritMultiplier</c>).</summary>
         Crit = 1,
 
         /// <summary>Angreifer hat verfehlt — kein Schaden.</summary>

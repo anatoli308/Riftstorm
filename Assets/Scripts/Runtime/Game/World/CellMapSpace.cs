@@ -18,6 +18,12 @@ namespace Riftstorm.Game.World
         /// </summary>
         public const int TerrainBlockCells = 13;
 
+        /// <summary>World units covered by one map cell along the screen's horizontal.</summary>
+        public const float WorldUnitsPerCellHorizontal = 0.70710678f;
+
+        /// <summary>World units covered by one map cell along the screen's vertical.</summary>
+        public const float WorldUnitsPerCellVertical = 0.35355339f;
+
         /// <summary>Unity grid cell of a map cell.</summary>
         public static Vector3Int ToGridCell(int mapSize, int x, int y)
         {
@@ -54,7 +60,32 @@ namespace Riftstorm.Game.World
         /// <summary>World-unit radius of the circle that encloses every point within a range in cells.</summary>
         public static float EnclosingWorldRadius(float cells)
         {
-            return cells * 0.70710678f;
+            return cells * WorldUnitsPerCellHorizontal;
+        }
+
+        /// <summary>
+        /// World offset that points along <paramref name="worldDirection"/> and is <paramref name="cells"/>
+        /// long in map cells. A zero direction yields a zero offset.
+        /// </summary>
+        public static Vector2 OffsetAlong(Vector2 worldDirection, float cells)
+        {
+            float directionCells = CellDistance(worldDirection);
+            if (directionCells < 1e-6f)
+            {
+                return Vector2.zero;
+            }
+            return worldDirection * (cells / directionCells);
+        }
+
+        /// <summary>
+        /// Point on the on-screen ellipse of a range in cells, relative to its centre.
+        /// Every point is <paramref name="cells"/> away from the centre in map cells.
+        /// </summary>
+        public static Vector2 EllipsePoint(float cells, float angleRadians)
+        {
+            return new Vector2(
+                Mathf.Cos(angleRadians) * cells * WorldUnitsPerCellHorizontal,
+                Mathf.Sin(angleRadians) * cells * WorldUnitsPerCellVertical);
         }
 
         /// <summary>

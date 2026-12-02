@@ -3,20 +3,24 @@ using System;
 namespace Riftstorm.Game.Spells
 {
     /// <summary>
-    /// Spell-Schule (Damage-Type) aus <c>spell_template.cast_school</c> und
-    /// <c>spell_template.magic_roll_school</c>. 1:1 aus
-    /// <c>source_server/Shared/SpellDefines.h</c> (<c>enum class School</c>).
+    /// Spell-Schule (Damage-Type). Die Werte sind die der Daten: <c>magic_roll_school</c>,
+    /// <c>cast_school</c> und <c>data1</c> der Effekte SchoolDamage/WeaponDamage. Schul-Masken
+    /// der Auren nutzen <c>1 &lt;&lt; (Schule - 1)</c>, siehe <see cref="SpellSchools"/>.
     /// Wird per Newtonsoft aus dem int-Wert deserialisiert.
     /// </summary>
+    /// <remarks>
+    /// Belegt durch die Tooltips: Fireball 3 "Fire damage", Ice Blast 2 "Frost damage",
+    /// Shadow Bolt 4, Holy Wrath 5, Melee Swing 1; Netherverse Maske 15 "immune to all but the light".
+    /// </remarks>
     public enum SpellSchool
     {
-        Physical = 0,
-        Fire = 1,
+        /// <summary>Nicht gesetzt; gilt als <see cref="Physical"/>.</summary>
+        None = 0,
+        Physical = 1,
         Frost = 2,
-        Arcane = 3,
-        Nature = 4,
-        Shadow = 5,
-        Holy = 6,
+        Fire = 3,
+        Shadow = 4,
+        Holy = 5,
     }
 
     /// <summary>
@@ -186,12 +190,14 @@ namespace Riftstorm.Game.Spells
     {
         None = 0,
         Confused = 1,
+        /// <summary>Keine Auto-Attacks und keine Spells, deren <c>prevention_type</c> das Pacify-Bit traegt.</summary>
         Pacify = 2,
         Fear = 3,
         /// <summary>Root / immobilisiert. Wirkt wie <see cref="AuraType.Root"/>.</summary>
         Root = 4,
         /// <summary>Silenced. Wirkt wie <see cref="AuraType.Silence"/>.</summary>
         Silence = 5,
+        /// <summary>Schlaf: weder Bewegung noch Angriff noch Cast; endet durch jeden erlittenen Schaden.</summary>
         Sleep = 6,
         /// <summary>Snare / Slow. <c>BaseValue</c> (= <c>data3</c>) ist die Speed-Aenderung in %.</summary>
         Snare = 7,
@@ -212,6 +218,10 @@ namespace Riftstorm.Game.Spells
         /// </summary>
         Polymorph = 11,
         Charging = 12,
+        /// <summary>
+        /// NPCs nehmen die Einheit nicht ueber Naehe ins Ziel und vergessen ihren Threat. Endet
+        /// durch einen eigenen Cast, ausgeteilten Schaden und laut <c>aura_interrupt_flags</c>.
+        /// </summary>
         Stealth = 13,
     }
 
@@ -220,17 +230,28 @@ namespace Riftstorm.Game.Spells
     /// welchen Ereignissen eine aktive Aura vorzeitig entfernt wird.
     /// </summary>
     /// <remarks>
-    /// Aus den DB-Templates abgeleitet — bestaetigt: Wert <c>32</c> = Aura
-    /// bricht, sobald der Traeger Schaden erleidet (Bind Spirit "until struck
-    /// by damage", Blindside / Deep Freeze "any damage will remove the effect").
-    /// Weitere Flags werden ergaenzt, sobald sie in Templates auftauchen.
+    /// Bit = <c>1 &lt;&lt; (InterruptCause - 1)</c> aus <c>SpellDefines.h</c>. In den
+    /// Templates kommen 32 (Bind Spirit, Blindside, Sabotage, Sleep Arrow), 48 (Vanish)
+    /// und 64 (Satanic Madness) vor. Bit 16 (DisruptMechanic) wird nicht ausgewertet.
+    /// Welche Ursache welches Flag bricht, steht in <see cref="AuraInterruptRules"/>.
     /// </remarks>
     [Flags]
     public enum AuraInterruptFlag
     {
         None = 0,
-        /// <summary>Aura wird entfernt, sobald der Traeger Schaden erleidet.</summary>
+        /// <summary>Aura wird entfernt, sobald der Traeger einen Cast beginnt.</summary>
+        OnCastStart = 1 << 2,
+        /// <summary>Aura wird entfernt, sobald der Traeger sich aus eigener Kraft bewegt.</summary>
+        OnMovement = 1 << 3,
+        /// <summary>Aura wird entfernt, sobald der Traeger Schaden erleidet (auch durch DoT-Ticks).</summary>
         OnDamageTaken = 1 << 5,
+        /// <summary>Aura wird nur durch direkten Schaden entfernt, nicht durch DoT-Ticks.</summary>
+        OnDirectDamageTaken = 1 << 6,
+        /// <summary>
+        /// Riftstorm-Erweiterung, nicht in den Daten: Aura wird entfernt, sobald der Traeger
+        /// Schaden austeilt. Wird von <see cref="Mechanic.Stealth"/> impliziert.
+        /// </summary>
+        OnDamageDealt = 1 << 16,
     }
 
     /// <summary>

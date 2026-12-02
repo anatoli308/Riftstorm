@@ -10,7 +10,12 @@
 | Game-MVC | [GameApplication](../Assets/Scripts/Runtime/Game/GameApplication.cs) |
 | Metagame-MVC | [MetagameApplication](../Assets/Scripts/Runtime/Metagame/MetagameApplication.cs) |
 | Authority / Prediction / Replay | [PlayerMovement](../Assets/Scripts/Runtime/Game/Movement/PlayerMovement.cs) |
-| Sprite-Layer / Owner-Kamera | [GamePlayerBootstrap](../Assets/Scripts/Runtime/Game/Bootstrap/GamePlayerBootstrap.cs) |
+| Sprite-Layer / Owner-Kamera / frischer Charakter | [GamePlayerBootstrap](../Assets/Scripts/Runtime/Game/Bootstrap/GamePlayerBootstrap.cs) |
+| Verbindung / Charakter-Handshake | [ConnectionManager](../Assets/Scripts/Runtime/Management/ConnectionManagement/ConnectionManager.cs) |
+| Spell-Prüfung / -Ausführung | [SpellCaster](../Assets/Scripts/Runtime/Game/Spells/Runtime/SpellCaster.cs), [SpellExecutor](../Assets/Scripts/Runtime/Game/Spells/Runtime/SpellExecutor.cs) |
+| NPC-KI | [NpcController](../Assets/Scripts/Runtime/Game/Npc/NpcController.cs) |
+| Level / gelernte Spells | [PlayerProgression](../Assets/Scripts/Runtime/Game/Progression/PlayerProgression.cs) |
+| Boden-Loot | [GroundLoot](../Assets/Scripts/Runtime/Game/Loot/GroundLoot.cs) |
 
 ApplicationEntryPoint bleibt mit DontDestroyOnLoad bestehen. Awake registriert
 Services, indexiert Texturen und Sounds und beginnt die Katalog-Preloads. Im
@@ -20,6 +25,52 @@ Runtime-Initialize-Pfad (siehe [Web-Build](WEB_BUILD.md)). Die Rollenlogik start
 awaited; ein einheitliches Ready-Gate für sie ist damit nicht belegt. Server laden Game
 nach erfolgreichem Start über NGO, Clients laden Metagame. Host ist in diesem
 Einstieg nicht offiziell unterstützt. Der Transport ist WebSocket für alle Rollen.
+
+## Start Und Charakter
+
+Der Metagame-Screen ist ein Charakter-Formular (Name, Körper, Kopf, Klasse,
+Server), kein bloßer Connect-Screen mehr. Die Auswahl ist ein
+[CharacterChoice](../Assets/Scripts/Runtime/Core/Characters/CharacterChoice.cs)
+in Core, weil Management weder Gameplay noch Game sieht; die erlaubten Werte
+veröffentlicht der Progression-Loader als `CharacterOptions.Current`.
+
+1. Client: `ConnectionManager.StartClient(ip, port, choice)` sendet Version und
+   Auswahl als [ConnectionPayload](../Assets/Scripts/Runtime/Management/ConnectionManagement/ConnectionPayload.cs).
+2. Server: Versionsabgleich, dieselbe Validierung wie der Client, eindeutiger
+   Name über [ApprovedCharacters](../Assets/Scripts/Runtime/Management/ConnectionManagement/ApprovedCharacters.cs);
+   Ablehnung mit Grund oder Genehmigung.
+3. Nach dem Spawn (`GamePlayerBootstrap.OnNetworkPostSpawn`): der Server macht
+   den Spieler über [FreshCharacterSetup](../Assets/Scripts/Runtime/Game/Player/FreshCharacterSetup.cs)
+   zu einem Charakter der Stufe 1 mit Klasse und Startgegenständen.
+   [PlayerIdentity](../Assets/Scripts/Runtime/Game/Player/PlayerIdentity.cs)
+   repliziert Name, Geschlecht und Kopf; jeder Client baut den Körper aus dem
+   Ordner des Geschlechts. Das Prefab trägt keine Standardausrüstung mehr.
+
+Regeln, Payload und Startausrüstung: [Progression und Items](PROGRESSION_AND_ITEMS.md).
+Implementiert am 2026-12-02; der Ablauf gegen einen echten Server ist ungeprüft.
+
+## Datengetriebene Regeln
+
+Balance-Zahlen liegen in StreamingAssets, nicht im Code: `combat/formulas.json`,
+`npc/_scaling.json`, `progression/*.json`, `items/_drop_rules.json`. Statische
+Loader lesen sie vor der ersten Szene über RuntimeContent (im Browser nach dem
+Boot-Preload) in unveränderliche Einstellungen mit einem Zugriffspunkt
+(`CombatTuning.Current`, `NpcTuning.Current`, `ProgressionRules.Current`,
+`DropRules.Current`); reine Regeln und Tests berühren keine Datei.
+[TuningJson](../Assets/Scripts/Runtime/Core/Configuration/TuningJson.cs) liest
+das gemeinsame Format. Die reinen Progression-Regeln und ihr Loader liegen in der
+Gameplay-Assembly, die Netzwerk-Komponenten in Game. Server und Clients lesen
+jeweils ihre eigene Kopie; ein Abgleich der Dateien findet nicht statt.
+
+Exportierte Tabellen bleiben unverändert. Riftstorm-eigene Einträge stehen in
+Overlay-Dateien daneben und werden beim Laden nach Schlüssel ergänzt oder
+ersetzt ([SpellDataOverlay](../Assets/Scripts/Runtime/Gameplay/Combat/Spells/SpellDataOverlay.cs),
+[NpcTemplateOverlay](../Assets/Scripts/Runtime/Game/Npc/NpcTemplateOverlay.cs)):
+`spells/_templates_riftstorm.json`, `_visuals_riftstorm.json`,
+`_visual_kits_riftstorm.json` und `npc/_templates_riftstorm.json`. Spell- und
+Kit-Ids 1000..1999 sind für Riftstorm reserviert. Stand 2026-12-02: 23
+Fähigkeiten (1001..1023) und 25 NPC-Teilzeilen; nur zwei dieser NPC-Templates
+(Antipede 97, Fasthorn 91) stehen auf einer Karte.
 
 ## Abhängigkeiten
 
@@ -92,6 +143,31 @@ Karte über Id oder Position und setzt Spieler auf die Startkarte,
 auf dem Server die Durchgänge aus. Die Kamera springt, wenn ihr Ziel mehr als 30
 Einheiten entfernt ist. Aufbau, Daten und Prüfungen: [Maps](ISOMETRIC_MAP.md).
 
+[MapParallax](../Assets/Scripts/Runtime/Game/Parallax/MapParallax.cs) hängt an
+der Kamera des Owners und zeichnet die Parallax-Ebenen der Karte, auf der die
+Kamera steht (`maps/parallax.json`). Es läuft nur auf Clients, hat keinen
+Einfluss auf Gameplay und lässt sich im Settings-Panel abschalten
+([DisplaySettings](../Assets/Scripts/Runtime/Core/Settings/DisplaySettings.cs)).
+Keine der dreizehn platzierten Karten hat derzeit ein Ebenen-Set.
+
+## NPC-Aufbau
+
+NpcController setzt die KI aus kleinen Klassen ohne Unity-Abhängigkeit zusammen:
+
+| Klasse | Aufgabe |
+|---|---|
+| [NpcSpellSchedule](../Assets/Scripts/Runtime/Game/Npc/NpcSpellSchedule.cs) | wann ein Spell-Slot würfelt und gesperrt ist |
+| [NpcSpellTargeting](../Assets/Scripts/Runtime/Game/Npc/NpcSpellTargeting.cs) | Ziel je Slot-Zieltyp |
+| [NpcAttackStanceRules](../Assets/Scripts/Runtime/Game/Npc/NpcAttackStanceRules.cs), NpcRangedAttack | Nahkampf, Halten oder Annähern; Takt des Grundangriffs |
+| [NpcThreatRules](../Assets/Scripts/Runtime/Game/Npc/NpcThreatRules.cs), NpcThreatDirectory | Evade, Hilferuf, Heil-Bedrohung, Stealth |
+| NpcWander, NpcRespawnTimer, NpcCorpseView | Umherlaufen, Respawn, Leiche auf Clients |
+| [NpcKillNotifier](../Assets/Scripts/Runtime/Game/Npc/NpcKillNotifier.cs) | statisches Server-Ereignis je NPC-Tod; Erfahrung und Loot abonnieren es |
+
+Das Verhalten selbst beschreibt [Kampf](COMBAT.md). Respawn-Zeit, Wander-Radius
+und Hilferuf schreibt der Karten-Import je platziertem NPC in
+`NpcController.m_Spawn` ([Maps](ISOMETRIC_MAP.md)). Das Paket hat weder
+NetworkVariables noch RPC-Signaturen am NpcController geändert.
+
 ## NPC-Sichtbarkeit
 
 Die 817 NPCs der dreizehn Karten sind in der Game-Szene platzierte
@@ -135,7 +211,7 @@ aktuelles Ziel ist der lokale Spieler, oder er hat ein Ziel und der lokale
 Spieler steht auf seiner Bedrohungsliste).
 
 Tab wählt reihum die nächste lebende feindliche Einheit (Fraktion Hostile), die
-auf dem Bildschirm und höchstens 30 Einheiten entfernt ist; freundliche NPCs und
+auf dem Bildschirm und höchstens 40 Kartenzellen entfernt ist; freundliche NPCs und
 andere Spieler werden per Klick gewählt.
 
 Der UnityTransport in [Boot](../Assets/Scenes/Boot.unity) hat
@@ -179,8 +255,10 @@ des Metagame-Screens gewählt:
 
 - Tastatur (Standard): W/A/S/D nach Tastenposition, Bildschirm-oben ist Welt-+Y.
   Boden-Klicks bewegen nicht. Eine gehaltene Bewegungstaste bricht Follow und
-  Auto-Attack ab und läuft während eines Casts weiter, sodass der Server Casts mit
-  Zauberzeit wie bei jeder Bewegung abbricht.
+  Auto-Attack ab. Während eines Casts entscheidet der Spell: die meisten Casts
+  mit Zauberzeit bricht der Server bei Bewegung ab; fünfzehn (darunter Ranged
+  Attack) halten die Figur stattdessen am Ort, und der Owner sendet so lange
+  keine Bewegung (siehe [Kampf](COMBAT.md)).
 - Maus: Rechtsklick auf den Boden läuft zum Punkt, gehaltene Taste zieht nach.
 
 In beiden Schemata verfolgt ein Rechtsklick auf einen Gegner das Ziel und löst
@@ -190,14 +268,16 @@ den Auto-Attack aus. Ohne registrierten Service (Szene ohne Boot) gilt Tastatur.
 
 [PlayerSpellInput](../Assets/Scripts/Runtime/Game/Input/PlayerSpellInput.cs) hält
 die Belegung des Owners: zehn Hotkey-Slots (Tasten 1 bis 0) und ganz rechts den
-Rechtsklick-Slot. Die Belegung liegt lokal in den PlayerPrefs, nicht auf dem
-Server; das Inspector-Array ist nur die Startbelegung. Der Server prüft weiterhin
-jeden Cast selbst.
+Rechtsklick-Slot. Die Belegung liegt lokal in den PlayerPrefs je Charaktername
+(`Riftstorm.ActionBar.Loadout.<name>`), nicht auf dem Server; ohne gespeicherte
+Belegung gilt die Start-Bar der Klasse, und nicht gelernte Spells werden
+entfernt. Der Server prüft weiterhin jeden Cast selbst.
 
 Das [SpellbookHUD](../Assets/Scripts/Runtime/Game/UI/Spellbook/SpellbookHUD.cs)
-(Taste P, einstellbar in `interface/spellbook_config.json`) listet alle Spells aus
-`spells/_templates.json`, die ein `abilities_tab` tragen: Tab 1 als Fähigkeiten,
-Tab 0 als Allgemein. Es gibt kein Lern-System, jeder Spieler sieht alle. Ein Spell
+(Taste P, einstellbar in `interface/spellbook_config.json`) listet alle
+ausführbaren Spells aus den Spell-Tabellen, die ein `abilities_tab` tragen: Tab 1
+als Fähigkeiten, Tab 0 als Allgemein. Gelernte zeigen ihren Rang, nicht gelernte
+sind ausgegraut und tragen „Learn“; nur gelernte lassen sich ziehen. Ein Spell
 wird mit gedrückter linker Maustaste auf einen Slot der
 [ActionBarHUD](../Assets/Scripts/Runtime/Game/UI/ActionBarHUD.cs) gezogen. In der
 Bar tauscht Ziehen zwei Slots; Loslassen außerhalb leert den Slot.
@@ -207,8 +287,53 @@ diesen Spell auf den Punkt unter dem Cursor (Skillshots und Boden-Spells ohne
 Ziel-Reticle) und ersetzt damit Verfolgen und Auto-Attack per Rechtsklick. Bei
 leerem Slot und im Maus-Schema bleibt der Rechtsklick wie oben beschrieben.
 
-Welt-Klicks prüfen nicht, ob der Zeiger über einem HUD-Element liegt: ein Klick
-auf Spellbook, Inventar oder Action-Bar wirkt zusätzlich in der Welt.
+HUD-Klicks wirken nie in der Welt. [HudPointerProbe](../Assets/Scripts/Runtime/Game/UI/HudPointerProbe.cs)
+fragt im Moment der Eingabe das UI-Toolkit-Panel unter dem Zeiger ab (kein
+Hover-Zähler, kein Registrieren der HUDs);
+[WorldPointerClaim](../Assets/Scripts/Runtime/Game/Input/WorldPointerClaim.cs)
+bündelt das mit dem Anspruch des Boden-Loots unter dem Zeiger. Gesperrt sind
+damit Auswählen und Abwählen, Bewegen, Verfolgen, Rechtsklick-Slot,
+Bestätigen eines Bodenziels, Loot-Aufheben und Nametag-Klicks. Ein Rechtsdruck,
+der auf dem HUD beginnt, bleibt bis zum Loslassen gesperrt; einer, der in der
+Welt beginnt, steuert weiter, wenn der Zeiger ein Fenster kreuzt. Neue
+Welt-Eingaben müssen `WorldPointerClaim.IsClaimed` prüfen. Implementiert am
+2026-12-02, im laufenden Client ungeprüft. Inventar-Bedienung:
+[Progression und Items](PROGRESSION_AND_ITEMS.md).
+
+### Spell-Ausführung Und Spell-Grafik
+
+SpellExecutor verteilt nur noch: Zielauflösung in SpellTargetResolver, je
+Effekttyp ein Handler aus
+[SpellEffectHandlers](../Assets/Scripts/Runtime/Game/Spells/Runtime/SpellEffectHandlers.cs)
+(Dateien unter `Spells/Runtime/Effects`), Datenfeld-Regeln in
+SpellEffectValueRules. Die Liste der ausführbaren Effekttypen und die
+Handler-Tabelle werden beim Start und per Test gegeneinander geprüft.
+
+Die Grafik-Pipeline (`Gameplay/Combat/Spells/Visuals`) spielt je Phase (Cast,
+Flug, Einschlag, Boden, Aura) das Kit des Spells:
+
+- Ebenen sind `.sa`-Animationen oder FLARE-Power-Sheets. Ein Kit nennt ein Sheet
+  als `"power:<sheet>"` in `spranim`, `spranim_2` oder `directional_spranim`;
+  die 42 Sheets liegen als JSON unter `StreamingAssets/powers`, die Bilder unter
+  `Art/powers`. Sheets mit acht gezeichneten Richtungen folgen der Flugrichtung
+  bzw. der Blickrichtung des Casters, alle anderen zeigen Richtung 0.
+- Kit-Felder `power_scale` (sonst `scale` aus `powers/_settings.json`, 1/3) und
+  `below_units` (Ebenen liegen unter allen Einheiten) sind Riftstorm-Ergänzungen.
+- Aura-Kits spielen am Träger, solange die Aura hält
+  ([UnitAuraVisuals](../Assets/Scripts/Runtime/Game/Combat/UnitAuraVisuals.cs) auf
+  Spieler und NPC). Versatz-Ausdrücke wie `-height` und `-height/2` werden
+  ausgewertet; `spranim_blend` 2 ist additiv, 3 Screen.
+- Ein `go_kit` ohne Bodenziel spielt einmal zu Füßen des Casters. Das macht auch
+  die Boden-Kits von 42 exportierten Spells erstmals sichtbar.
+- Neun Sprite-Gruppen unter `Art/spells` hatten deckend schwarzen Hintergrund und
+  wurden mit [black_to_alpha.py](../Tools/Scripts/art_tools/black_to_alpha.py) in
+  echtes Alpha umgerechnet (361 Dateien; Originale unter
+  `backup_stuff/art_originals`).
+- Ohne Grafikgerät (Dedicated Server) wird kein Sheet gelesen.
+
+Geprüft durch `SpellVisualTests`, `PowerSheetTests`, `PowerSheetSpriteTests`,
+`SpellDataOverlayTests` und `PowerSpellDataTests`; Größe, Anker, Sortierung und
+Richtung im Flug hat am 2026-12-02 niemand im Spiel gesehen.
 
 Kampfwerte und Formeln: [Kampf](COMBAT.md).
 
@@ -263,4 +388,4 @@ Dieser Überblick basiert auf den genannten Ownern, Asmdefs und dem Szenenfluss.
 Er ist kein semantischer Komplettaudit aller Combat-, Auth- oder Backend-Pfade.
 Offene und verifizierte Zustände: [Projektstatus](PROJECT_STATUS.md).
 
-Reviewed: 2026-12-02 (Karten, NPC-Sichtbarkeit, Overlay, Regionskanal); 2026-12-01 (Renderpipeline und Frame-Pacing); 2026-11-30 (Bootstrap, Assemblies, Transport, Steuerung, Action-Bar, Spellbook und HUD-Skalierung; übrige Abschnitte 2026-11-01)
+Reviewed: 2026-12-02 (Start und Charakter, datengetriebene Regeln, NPC-Aufbau, Steuerung, Action-Bar, Spellbook, HUD-Klicksperre, Spell-Ausführung und -Grafik, Parallax; außerdem Karten, NPC-Sichtbarkeit, Overlay, Regionskanal); 2026-12-01 (Renderpipeline und Frame-Pacing); 2026-11-30 (Bootstrap, Assemblies, Transport und HUD-Skalierung; übrige Abschnitte 2026-11-01)

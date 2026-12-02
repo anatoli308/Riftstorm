@@ -41,6 +41,13 @@ namespace Riftstorm.Gameplay.Combat
         [JsonProperty("block_cooldown")] public float BlockCooldown = 0.5f;
 
         /// <summary>
+        /// Block-Chance in Prozent, die das Item seinem Traeger als Block-Rating gibt
+        /// (<see cref="ShieldRules.EquipmentBlockRating"/>). Die Schild-Items selbst
+        /// tragen keinen Block-Stat.
+        /// </summary>
+        [JsonProperty("block_chance")] public int BlockChance;
+
+        /// <summary>
         /// True, wenn das Item überhaupt blocken kann (Buckler/Shield). Andere
         /// Kategorien (Torch/Quiver/Orb) liefern <c>false</c>.
         /// </summary>

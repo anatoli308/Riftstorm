@@ -3,6 +3,7 @@ using Riftstorm.Game.Combat.CombatStates;
 using Riftstorm.Game.Input;
 using Riftstorm.Game.Items;
 using Riftstorm.Game.Movement;
+using Riftstorm.Game.Player;
 using Riftstorm.Game.Spells;
 using Riftstorm.Gameplay.Combat;
 using Riftstorm.Gameplay.Combat.Spells.Visuals;
@@ -18,11 +19,21 @@ namespace Riftstorm.Game.Combat
 {
     public sealed partial class PlayerCombat
     {
+        /// <summary>Client-lokal: laufende Sprite-Layer des Casting-Kits; ein abgebrochener Cast blendet sie aus.</summary>
+        private SpellKitPlayback m_ActiveCasterKit;
+
+        /// <summary>Server an alle Peers: zeigt das Visual eines abgeschlossenen Casts, siehe <see cref="ShowSpellVisual"/>.</summary>
+        [ClientRpc]
+        private void PlaySpellCastClientRpc(int spellEntry, ulong sourceNetId, ulong targetNetId, Vector3 groundPoint, bool hasGroundPoint, int groundDurationMs)
+        {
+            ShowSpellVisual(spellEntry, sourceNetId, targetNetId, groundPoint, hasGroundPoint, groundDurationMs);
+        }
+
         /// <summary>
         /// Client-seitiger Visual-Handler. Loest aus den Source-Tabellen
         /// <c>spell_visual_kit</c> (per-Spell Kit-IDs, <c>_visuals.json</c>) und
-        /// <c>spell_visual</c> (Kit-Definitionen, <c>_visual_kits.json</c>) eine
-        /// Phasen-Anim auf (Casting, Travel, Impact, Aura) und spawnt den
+        /// <c>spell_visual</c> (Kit-Definitionen, <c>_visual_kits.json</c>) die
+        /// Phasen Travel und Impact auf und spawnt den
         /// <see cref="WorldSpellAnimation"/> ueber <see cref="SpellVisualSpawner"/>.
         /// Wenn der Cast eine Boden-Destination hat
         /// (<paramref name="hasGroundPoint"/> = true) und das Visual-Kit ein
@@ -32,8 +43,7 @@ namespace Riftstorm.Game.Combat
         /// entspricht der server-seitig resolvten Auren-Dauer; bei 0 laeuft
         /// die Anim als One-Shot.
         /// </summary>
-        [ClientRpc]
-        private void PlaySpellCastClientRpc(int spellEntry, ulong sourceNetId, ulong targetNetId, Vector3 groundPoint, bool hasGroundPoint, int groundDurationMs)
+        private void ShowSpellVisual(int spellEntry, ulong sourceNetId, ulong targetNetId, Vector3 groundPoint, bool hasGroundPoint, int groundDurationMs)
         {
             m_VisualKitMappingLoader ??= ServiceLocator.Get<SpellVisualKitMappingCatalogLoader>();
             m_VisualKitDefinitionLoader ??= ServiceLocator.Get<SpellVisualKitDefinitionCatalogLoader>();
@@ -53,9 +63,10 @@ namespace Riftstorm.Game.Combat
                 return;
             }
 
-            // Caster-Cast-Pose wird bereits in BeginCastClientRpc bei Cast-START
-            // auf allen Peers ausgelöst (sowohl Cast-Time- als auch Instant-Casts).
-            // Hier nur noch der Spawner-Pfad für Travel/Impact/Aura-Visuals.
+            // Caster-Cast-Pose und Casting-Kit werden bereits in BeginCastClientRpc
+            // bei Cast-START auf allen Peers ausgelöst (sowohl Cast-Time- als auch
+            // Instant-Casts). Hier nur noch Travel/Impact und das Boden-Kit; Aura-Kits
+            // zeigt UnitAuraVisuals an der Einheit, die die Aura traegt.
 
             SpellVisualDefinition kit = SpellVisualResolver.Resolve(spellEntry, mappings, defs);
             if (kit == null)
@@ -75,9 +86,9 @@ namespace Riftstorm.Game.Combat
                 if (travelMps > 0f) { kit.TravelSpeed = travelMps; }
             }
 
-            Transform targetTransform = targetNetId != 0UL && targetNetId != sourceNetId
-                ? ResolveNetworkTransform(targetNetId)
-                : null;
+            // Ziel-Id 0 (oder der Caster selbst) heisst Self-Cast: der Impact spielt am Caster.
+            bool selfCast = targetNetId == 0UL || targetNetId == sourceNetId;
+            Transform targetTransform = selfCast ? null : ResolveNetworkTransform(targetNetId);
 
             // Partikel-Katalog fuer die Phasen-Partikelsysteme (Travel/Impact/
             // Ground) aufloesen. Bei fehlendem Loader bleibt es bei Sprites+Sound.
@@ -87,26 +98,36 @@ namespace Riftstorm.Game.Combat
             // Skillshots haben kein Unit-Ziel: das Visual fliegt gerichtet zum
             // uebergebenen Aim-Punkt (groundPoint) statt zu einem Target-Transform,
             // spiegelt damit das server-seitige gerichtete ServerProjectile.
-            if (castSpell != null && castSpell.IsSkillshot && hasGroundPoint)
+            bool skillshot = castSpell != null && castSpell.IsSkillshot && hasGroundPoint;
+            // Ein Ziel, das dieser Client nicht kennt, bekommt kein Visual statt eines am Caster.
+            if (skillshot || selfCast || targetTransform != null)
             {
-                SpellVisualSpawner.SpawnDirectional(kit, anims, sourceTransform, groundPoint, phaseParticles);
-            }
-            else
-            {
-                SpellVisualSpawner.Spawn(kit, anims, sourceTransform, targetTransform, phaseParticles);
+                SpellVisualRequest request = new()
+                {
+                    Kit = kit,
+                    Animations = anims,
+                    Particles = phaseParticles,
+                    Source = sourceTransform,
+                    SourceHeight = UnitNameTag.ResolveHeadHeight(sourceTransform),
+                    Target = targetTransform,
+                    TargetHeight = UnitNameTag.ResolveHeadHeight(targetTransform),
+                    HasWorldTarget = skillshot,
+                    WorldTarget = groundPoint,
+                };
+                SpellVisualSpawner.Spawn(request);
             }
 
-            // Ground-Visual (FLARE go_kit) — nur wenn der Server eine Cast-
-            // Destination mitgeschickt hat UND das Visual-Kit eine Ground-Phase
-            // aufgeloest hat. Beispiel: Spell 30 / Ice Blast hat go_kit=35
-            // (nova_001.sa) und liefert eine TargetsGround-Destination.
+            // Ground-Visual (FLARE go_kit): an der Cast-Destination, die der Server
+            // mitgeschickt hat (Beispiel: Spell 30 / Ice Blast, go_kit=35), sonst zu
+            // Fuessen des Casters (Flaechen-Spells um den Caster, z. B. War Stomp).
             // Skillshots sind ausgenommen: deren hasGroundPoint markiert nur den
             // Flug-Endpunkt fuer das gerichtete Travel-Visual, nicht eine
             // stationaere Boden-AoE.
-            if (hasGroundPoint && (castSpell == null || !castSpell.IsSkillshot) && kit.Ground.HasAny)
+            if ((castSpell == null || !castSpell.IsSkillshot) && kit.Ground.HasAny)
             {
-                float lifetime = groundDurationMs > 0 ? groundDurationMs * 0.001f : 0f;
-                SpellVisualSpawner.SpawnGround(kit.Ground, anims, groundPoint, lifetime, phaseParticles);
+                float lifetime = hasGroundPoint && groundDurationMs > 0 ? groundDurationMs * 0.001f : 0f;
+                Vector3 groundPosition = hasGroundPoint ? groundPoint : sourceTransform.position;
+                SpellVisualSpawner.SpawnGround(kit.Ground, anims, groundPosition, lifetime, phaseParticles);
             }
         }
 
@@ -294,25 +315,10 @@ namespace Riftstorm.Game.Combat
             SpellVisualKitMappingCatalog mappings = m_VisualKitMappingLoader?.GetCached();
             SpellVisualKitDefinitionCatalog defs = m_VisualKitDefinitionLoader?.GetCached();
             ParticleSystemCatalog particles = m_ParticleCatalogLoader?.GetCached();
-            if (mappings == null || defs == null || particles == null)
-            {
-                return;
-            }
-
-            if (!mappings.TryGet(spellEntry, out SpellVisualKitMapping mapping)
-                || mapping == null
-                || mapping.CastingKit == 0)
-            {
-                return;
-            }
-            if (!defs.TryGet(mapping.CastingKit, out SpellVisualKitDefinition kit)
-                || kit == null
-                || string.IsNullOrEmpty(kit.Psystem))
-            {
-                return;
-            }
-            string psName = ParticleSystemCatalog.StripPsi(kit.Psystem);
-            if (!particles.TryGet(psName, out ParticleSystemDefinition def) || def == null)
+            if (particles == null
+                || !SpellVisualResolver.TryGetCastingKit(spellEntry, mappings, defs, out SpellVisualKitDefinition kit)
+                || !particles.TryGet(kit.Psystem, out ParticleSystemDefinition def)
+                || def == null)
             {
                 return;
             }
@@ -324,7 +330,46 @@ namespace Riftstorm.Game.Combat
                 CasterParticleSpawner.Stop(m_ActiveCasterParticles);
                 m_ActiveCasterParticles = null;
             }
-            m_ActiveCasterParticles = CasterParticleSpawner.Spawn(def, transform, worldYOffset: 0f);
+            float heightPx = UnitNameTag.ResolveHeadHeight(this) * SpellVisualLayout.PixelsPerUnit;
+            Vector2 offset = SpellVisualLayout.ParticleOffset(kit.PsystemX, kit.PsystemY, heightPx);
+            m_ActiveCasterParticles = CasterParticleSpawner.Spawn(def, transform, offset);
+        }
+
+        /// <summary>
+        /// Spielt auf diesem Client die Sprite-Layer des Casting-Kits einmalig am
+        /// Caster. Wird wie Pose, Partikel und Sound aus <see cref="BeginCastClientRpc"/>
+        /// bei Cast-START gefeuert, damit das Kit den Cast begleitet statt den Flug
+        /// des Projektils zu verzoegern. Stilles No-Op ohne Kit oder ohne Sprite.
+        /// </summary>
+        private void TryTriggerCasterSprites(int spellEntry)
+        {
+            m_VisualKitMappingLoader ??= ServiceLocator.Get<SpellVisualKitMappingCatalogLoader>();
+            m_VisualKitDefinitionLoader ??= ServiceLocator.Get<SpellVisualKitDefinitionCatalogLoader>();
+            m_AnimationCatalogLoader ??= ServiceLocator.Get<SpellAnimationCatalogLoader>();
+
+            SpellVisualKitMappingCatalog mappings = m_VisualKitMappingLoader?.GetCached();
+            SpellVisualKitDefinitionCatalog defs = m_VisualKitDefinitionLoader?.GetCached();
+            if (!SpellVisualResolver.TryGetCastingKit(spellEntry, mappings, defs, out SpellVisualKitDefinition kit))
+            {
+                return;
+            }
+            StopCasterSprites();
+            m_ActiveCasterKit = SpellVisualSpawner.SpawnCasting(
+                SpellVisualResolver.ResolvePhase(kit.Id, defs),
+                transform,
+                UnitNameTag.ResolveHeadHeight(this),
+                m_AnimationCatalogLoader?.GetCached(),
+                FacingDirection);
+        }
+
+        /// <summary>Blendet die Sprite-Layer eines laufenden Casting-Kits aus (abgebrochener oder neuer Cast).</summary>
+        private void StopCasterSprites()
+        {
+            if (m_ActiveCasterKit != null)
+            {
+                m_ActiveCasterKit.Stop(hideSprites: true);
+            }
+            m_ActiveCasterKit = null;
         }
 
         /// <summary>
@@ -344,19 +389,8 @@ namespace Riftstorm.Game.Combat
 
             SpellVisualKitMappingCatalog mappings = m_VisualKitMappingLoader?.GetCached();
             SpellVisualKitDefinitionCatalog defs = m_VisualKitDefinitionLoader?.GetCached();
-            if (mappings == null || defs == null || m_SoundManager == null)
-            {
-                return;
-            }
-
-            if (!mappings.TryGet(spellEntry, out SpellVisualKitMapping mapping)
-                || mapping == null
-                || mapping.CastingKit == 0)
-            {
-                return;
-            }
-            if (!defs.TryGet(mapping.CastingKit, out SpellVisualKitDefinition kit)
-                || kit == null
+            if (m_SoundManager == null
+                || !SpellVisualResolver.TryGetCastingKit(spellEntry, mappings, defs, out SpellVisualKitDefinition kit)
                 || string.IsNullOrEmpty(kit.Sound))
             {
                 return;

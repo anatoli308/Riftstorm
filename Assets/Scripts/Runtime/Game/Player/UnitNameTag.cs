@@ -103,6 +103,20 @@ namespace Riftstorm.Game.Player
             m_HeadHeight = Mathf.Max(0f, worldUnits);
         }
 
+        /// <summary>Height of the unit in world units: where its head ends above the anchor (the feet).</summary>
+        public float HeadHeight => m_HeadHeight;
+
+        /// <summary>
+        /// Head height of <paramref name="unit"/> in world units, or the default for a unit that
+        /// carries no name tag.
+        /// </summary>
+        public static float ResolveHeadHeight(Component unit)
+        {
+            return unit != null && unit.TryGetComponent(out UnitNameTag nameTag)
+                ? nameTag.HeadHeight
+                : k_DefaultHeadHeight;
+        }
+
         private void Awake()
         {
             // OnGUI only draws at fixed rects; without this IMGUI runs it a second time per frame for layout.
@@ -457,7 +471,7 @@ namespace Riftstorm.Game.Player
             // GUI.Button, das einen Hover-Repaint-Pass mit Bold-Strokes erzeugen
             // wuerde. Klick auf eigenes Nametag = No-Op.
             Event e = Event.current;
-            if (e.type == EventType.MouseDown && e.button == 0 && !isLocalPlayer && rect.Contains(e.mousePosition))
+            if (e.type == EventType.MouseDown && e.button == 0 && !isLocalPlayer && rect.Contains(e.mousePosition) && !Input.WorldPointerClaim.IsOverHud)
             {
                 HandleNameTagClicked();
                 e.Use();

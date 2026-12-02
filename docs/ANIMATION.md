@@ -7,13 +7,16 @@ Owner erhält die automatisch angebundene Kamera.
 
 ## Datenfluss
 
-1. FlareAtlasLoader lädt JSON aus StreamingAssets/player_male und Texturen aus
-	Art/player_male über den vorhandenen Loader-/Cache-Pfad. Art liegt im Editor
+1. FlareAtlasLoader lädt JSON aus dem Atlas-Ordner des gewählten Körpers
+	(StreamingAssets/player_male oder player_female, aus
+	`progression/appearance.json`) und Texturen aus dem gleichnamigen Art-Ordner
+	über den vorhandenen Loader-/Cache-Pfad. Art liegt im Editor
 	unter Assets, im Build unter StreamingAssets.
 2. FlareLayerAnimator stellt einzelne Körper-/Ausrüstungs-Layer dar.
 3. FlareCharacter koordiniert Animation und FLARE-Richtungsindex.
 4. PlayerMovement bindet Visuals; PlayerCombatVisuals und EquipmentVisuals übernehmen
-	Kampf- bzw. Ausrüstungsdarstellung.
+	Kampf- bzw. Ausrüstungsdarstellung. PlayerArmorVisuals tauscht die Körper-Layer
+	für angelegte Rüstung ([Progression und Items](PROGRESSION_AND_ITEMS.md)).
 
 Körperlayer und dedizierte MainHand/OffHand/Ranged-Layer bleiben getrennt.
 SortingGroup hält den Charakter bei der Y-Sortierung als Einheit zusammen;
@@ -38,4 +41,4 @@ erhalten keine Art-Kopie.
 Ältere Import-/Richtungsnotizen: [Referenzindex](../referenzen/README.md).
 Welt-/Kameravertrag: [Map](ISOMETRIC_MAP.md). Diese Seite ist kein MUGEN-Vollständigkeitsaudit.
 
-Reviewed: 2026-11-30 (Texturpfad; übrige Abschnitte 2026-11-01)
+Reviewed: 2026-12-02 (Körperordner je Geschlecht, Rüstungs-Layer; ohne Spieltest); 2026-11-30 (Texturpfad; übrige Abschnitte 2026-11-01)

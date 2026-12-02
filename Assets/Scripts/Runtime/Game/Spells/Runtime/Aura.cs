@@ -31,6 +31,9 @@ namespace Riftstorm.Game.Spells
     /// </summary>
     public sealed class AuraEffect
     {
+        /// <summary>Effekt-Slot-Index am Quell-Spell (1-basiert).</summary>
+        public int Slot;
+
         /// <summary>Spell-Effekt-Klasse (ApplyAura / ApplyAreaAura).</summary>
         public SpellEffect Effect;
 
@@ -51,13 +54,21 @@ namespace Riftstorm.Game.Spells
 
         /// <summary>Akkumulierter Tick-Timer in Millisekunden.</summary>
         public int PeriodicTimer;
+
+        /// <summary>Verbleibender Vorrat eines Absorb-Schilds (<see cref="AuraAbsorbPool"/>); bei anderen Typen 0.</summary>
+        public long AbsorbRemaining;
     }
 
     /// <summary>
     /// Eine aktive Aura (Buff/Debuff) auf einer <see cref="Gameplay.Combat.ICombatUnit"/>.
+    /// Ein Spell ergibt pro Traeger genau eine Aura; sie haelt je einen
+    /// <see cref="AuraEffect"/> fuer jeden Aura-Effekt-Slot, der den Traeger getroffen hat.
     /// </summary>
     public sealed class Aura
     {
+        /// <summary>Hoechster Effekt-Slot, den <see cref="EffectSlotMask"/> abbilden kann.</summary>
+        public const int MaxMaskedSlot = 8;
+
         /// <summary>Entry des ausloesenden <see cref="SpellTemplate"/>.</summary>
         public int SourceSpellEntry;
 
@@ -77,9 +88,6 @@ namespace Riftstorm.Game.Spells
         /// teure NetworkObject-/Component-Lookups bei jedem Tick.
         /// </summary>
         public UnitStats CachedCaster;
-
-        /// <summary>Effekt-Slot-Index am Quell-Spell (1..3).</summary>
-        public int EffectIndex;
 
         /// <summary>Gesamtdauer in Millisekunden. 0 = permanent.</summary>
         public int MaxDurationMs;
@@ -114,6 +122,56 @@ namespace Riftstorm.Game.Spells
 
         /// <summary>Verbleibende Dauer in ms. -1 fuer permanente Auren.</summary>
         public int RemainingMs => MaxDurationMs > 0 ? Math.Max(0, MaxDurationMs - ElapsedMs) : -1;
+
+        /// <summary>
+        /// Bitmaske der aktiven Effekt-Slots: Bit <c>1 &lt;&lt; (Slot - 1)</c>. Clients
+        /// rekonstruieren Modifikatoren nur aus diesen Slots des Spell-Templates.
+        /// </summary>
+        public int EffectSlotMask
+        {
+            get
+            {
+                int mask = 0;
+                for (int i = 0; i < Effects.Count; i++)
+                {
+                    mask |= SlotBit(Effects[i].Slot);
+                }
+                return mask;
+            }
+        }
+
+        /// <summary>Niedrigster aktiver Effekt-Slot. Wird er erneut angewandt, zaehlt das als neuer Cast (Stack).</summary>
+        public int LowestSlot
+        {
+            get
+            {
+                int lowest = int.MaxValue;
+                for (int i = 0; i < Effects.Count; i++)
+                {
+                    if (Effects[i].Slot < lowest) { lowest = Effects[i].Slot; }
+                }
+                return lowest;
+            }
+        }
+
+        /// <summary>Bit eines Effekt-Slots in <see cref="EffectSlotMask"/>; 0 ausserhalb von 1..<see cref="MaxMaskedSlot"/>.</summary>
+        public static int SlotBit(int slot)
+        {
+            return slot >= 1 && slot <= MaxMaskedSlot ? 1 << (slot - 1) : 0;
+        }
+
+        /// <summary>Effekt des Slots <paramref name="slot"/> oder <c>null</c>.</summary>
+        public AuraEffect FindEffect(int slot)
+        {
+            for (int i = 0; i < Effects.Count; i++)
+            {
+                if (Effects[i].Slot == slot)
+                {
+                    return Effects[i];
+                }
+            }
+            return null;
+        }
 
         /// <summary>Skalierter Effekt-Wert: <c>BaseValue + PerStackValue * (Stacks - 1)</c>.</summary>
         public long GetEffectValue(int effectIdx)

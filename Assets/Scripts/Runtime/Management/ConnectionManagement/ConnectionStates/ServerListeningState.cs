@@ -1,3 +1,4 @@
+using Riftstorm.Core.Characters;
 using UnityEngine;
 
 namespace Tolik.Riftstorm.Runtime.ConnectionManagement
@@ -16,7 +17,8 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
 
         public override void ApprovalCheck(Unity.Netcode.NetworkManager.ConnectionApprovalRequest request, Unity.Netcode.NetworkManager.ConnectionApprovalResponse response)
         {
-            if (!ConnectionPayload.TryDecode(request.Payload, out string clientVersion, out string playerName))
+            bool decoded = ConnectionPayload.TryDecode(request.Payload, out string clientVersion, out CharacterChoice character);
+            if (clientVersion == null)
             {
                 Reject(response, ConnectionRejection.InvalidRequest);
                 return;
@@ -29,6 +31,11 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
                 Reject(response, ConnectionRejection.VersionMismatch(Application.version));
                 return;
             }
+            if (!decoded)
+            {
+                Reject(response, ConnectionRejection.InvalidRequest);
+                return;
+            }
 
             int currentPlayerCount = Manager.NetworkManager.ConnectedClientsIds.Count;
             if (currentPlayerCount >= Manager.MaxPlayers)
@@ -37,7 +44,21 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
                 return;
             }
 
-            Manager.SetApprovedName(request.ClientNetworkId, playerName);
+            CharacterChoiceError error = CharacterChoiceRules.Validate(character, CharacterOptions.Current);
+            if (error != CharacterChoiceError.None)
+            {
+                Reject(response, ConnectionRejection.InvalidCharacter(CharacterChoiceRules.Message(error)));
+                return;
+            }
+
+            double now = Time.realtimeSinceStartupAsDouble;
+            Manager.ApprovedCharacters.RemoveStale(Manager.NetworkManager.ConnectedClientsIds, now);
+            if (Manager.ApprovedCharacters.IsNameTaken(character.Name))
+            {
+                Reject(response, ConnectionRejection.InvalidCharacter(CharacterChoiceRules.NameInUseMessage));
+                return;
+            }
+            Manager.ApprovedCharacters.Set(request.ClientNetworkId, character, now);
 
             response.Approved = true;
             response.CreatePlayerObject = true;
@@ -56,7 +77,7 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
 
         public override void OnClientDisconnect(ulong clientId)
         {
-            Manager.RemoveApprovedName(clientId);
+            Manager.ApprovedCharacters.Remove(clientId);
             Debug.Log($"[ServerListeningState] Client {clientId} disconnected. Total={Manager.NetworkManager.ConnectedClientsIds.Count}");
         }
 

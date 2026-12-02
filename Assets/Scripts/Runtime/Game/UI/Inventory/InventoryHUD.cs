@@ -22,9 +22,9 @@ namespace Riftstorm.Game.UI.Inventory
     /// geliefert hat.
     /// </para>
     /// <para>
-    /// Tooltip und Drag&amp;Drop folgen in Phase 17B; aktuell ist ein Linksklick
-    /// auf einen befuellten Slot ein Quick-Equip-Request via
-    /// <see cref="PlayerEquipment.RequestEquipFromInventoryServerRpc"/>.
+    /// Maus: Linksklick ruestet aus, Rechtsklick benutzt, Ziehen verschiebt, ruestet aus oder
+    /// laesst fallen. Slot-Inhalt zeichnet <see cref="ItemSlotView"/>, Zeigerlogik liegt in
+    /// <see cref="ItemIconDrag"/>, die Anfragen sendet <see cref="ItemDropRouter"/>.
     /// </para>
     /// </remarks>
     [DisallowMultipleComponent]
@@ -39,8 +39,6 @@ namespace Riftstorm.Game.UI.Inventory
         private const string k_PanelName = "inventory-panel";
         private const string k_GridName = "inventory-grid";
         private const string k_SlotClass = "inventory-slot";
-        private const string k_SlotIconClass = "inventory-slot__icon";
-        private const string k_SlotCountClass = "inventory-slot__count";
         private const string k_GoldName = "inventory-gold";
 
         // ---------------------------------------------------------------------
@@ -52,19 +50,21 @@ namespace Riftstorm.Game.UI.Inventory
 
         private VisualElement m_Root;
         private VisualElement m_Panel;
-        private VisualElement[] m_SlotRoots;
-        private VisualElement[] m_SlotIcons;
-        private Label[] m_SlotCounts;
+        private ItemSlotView[] m_Slots;
         private Label m_GoldLabel;
 
         private InputAction m_ToggleAction;
         private bool m_Visible;
 
         private PlayerInventory m_BoundInventory;
-        private PlayerEquipment m_BoundEquipment;
+        private PlayerWallet m_BoundWallet;
 
         /// <summary>Geteiltes Tooltip-Overlay; eine Instanz fuer alle 49 Slots.</summary>
         private TooltipPanel m_Tooltip;
+
+        private readonly ItemTooltipSource m_TooltipSource = new();
+        private readonly ItemDropRouter m_Router = new();
+        private ItemIconDrag m_Drag;
 
         /// <summary>Index des aktuell gehoverten Slots oder -1.</summary>
         private int m_HoveredSlot = -1;
@@ -104,12 +104,29 @@ namespace Riftstorm.Game.UI.Inventory
 
             m_Root = null;
             m_Panel = null;
-            m_SlotRoots = null;
-            m_SlotIcons = null;
-            m_SlotCounts = null;
+            m_Slots = null;
             m_GoldLabel = null;
             m_Tooltip = null;
+            m_Drag = null;
             m_HoveredSlot = -1;
+        }
+
+        /// <summary>Liefert den Slot unter einer Panel-Position, z. B. dem Ende einer Zieh-Geste; nur bei offenem Fenster.</summary>
+        public bool TryGetSlotAt(Vector2 panelPosition, out int slotIndex)
+        {
+            if (m_Visible && m_Slots != null)
+            {
+                for (int i = 0; i < m_Slots.Length; i++)
+                {
+                    if (m_Slots[i].Root.worldBound.Contains(panelPosition))
+                    {
+                        slotIndex = i;
+                        return true;
+                    }
+                }
+            }
+            slotIndex = -1;
+            return false;
         }
 
         private void Update()
@@ -159,6 +176,8 @@ namespace Riftstorm.Game.UI.Inventory
             }
             m_Root.Add(m_Panel);
 
+            // Ziehen braucht das bildschirmfuellende Root fuer das Geister-Icon.
+            m_Drag = new(m_Root, m_Config.slotSize);
             BuildGrid();
             BuildGoldLabel();
 
@@ -185,9 +204,7 @@ namespace Riftstorm.Game.UI.Inventory
                 total = PlayerInventory.Capacity;
             }
 
-            m_SlotRoots = new VisualElement[total];
-            m_SlotIcons = new VisualElement[total];
-            m_SlotCounts = new Label[total];
+            m_Slots = new ItemSlotView[total];
 
             Texture2D idleFrame = InventoryConfigLoader.LoadTextureOrNull(m_Config.slotIdleTexture);
             Texture2D hoverFrame = InventoryConfigLoader.LoadTextureOrNull(m_Config.slotHoverTexture);
@@ -195,12 +212,13 @@ namespace Riftstorm.Game.UI.Inventory
 
             for (int i = 0; i < total; i++)
             {
-                int slotIndex = i; // Local-Capture fuer Click-Callback.
+                int slotIndex = i; // Local-Capture fuer die Callbacks.
 
-                VisualElement slot = new() { name = $"inventory-slot-{i}" };
+                // Gleiche Optik + Hover/Press-Logik wie ActionBars und Charakter-Fenster.
+                VisualElement slot = HudStyle.BuildTexturedActionSlot(
+                    m_Config.slotSize, keyBind: null, idleFrame, hoverFrame, pressFrame);
+                slot.name = $"inventory-slot-{i}";
                 slot.AddToClassList(k_SlotClass);
-                slot.style.width = m_Config.slotSize;
-                slot.style.height = m_Config.slotSize;
 
                 // Spacing: rechts/unten, ausser letzte Spalte/Reihe.
                 int col = i % m_Config.columns;
@@ -219,80 +237,45 @@ namespace Riftstorm.Game.UI.Inventory
                     slot.style.translate = new StyleTranslate(new Translate(ox, oy));
                 }
 
-                if (idleFrame != null)
-                {
-                    slot.style.backgroundImage = new StyleBackground(idleFrame);
-                }
+                ItemSlotView view = new(slot, m_Config.itemIconKeyPrefix, m_Config.qualityBorderWidth, m_Config.countFontSize);
+                m_Drag.Register(slot, () => view.HasItem, () => view.Icon,
+                    () => m_Router.QuickEquip(slotIndex),
+                    () => m_Router.Use(slotIndex),
+                    (position, shift) => m_Router.DropFromInventory(slotIndex, position, shift));
 
-                // Icon-Child (Background fuer die Item-Textur).
-                VisualElement icon = new();
-                icon.AddToClassList(k_SlotIconClass);
-                icon.style.position = Position.Absolute;
-                icon.style.left = 0;
-                icon.style.right = 0;
-                icon.style.top = 0;
-                icon.style.bottom = 0;
-                icon.pickingMode = PickingMode.Ignore;
-                slot.Add(icon);
-
-                // Count-Label (rechts-unten).
-                Label count = new();
-                count.AddToClassList(k_SlotCountClass);
-                count.style.position = Position.Absolute;
-                count.style.right = 2;
-                count.style.bottom = 2;
-                count.style.fontSize = m_Config.countFontSize;
-                count.style.color = Color.white;
-                count.style.unityTextAlign = TextAnchor.MiddleRight;
-                count.pickingMode = PickingMode.Ignore;
-                count.style.display = DisplayStyle.None;
-                slot.Add(count);
-
-                // Frame-Swap idle/hover/press analog zu HudStyle.BuildTexturedActionSlot:
-                // Press-State haelt waehrend PointerDown, Hover/Idle wechseln am Enter/Leave.
-                // Lokale Capture-Variable, damit der Press-State nicht ueber alle Slots leakt.
-                if (idleFrame != null)
-                {
-                    bool pressed = false;
-                    bool hovering = false;
-                    void ApplyFrame()
-                    {
-                        Texture2D target = pressed && pressFrame != null
-                            ? pressFrame
-                            : (hovering && hoverFrame != null ? hoverFrame : idleFrame);
-                        slot.style.backgroundImage = new StyleBackground(target);
-                    }
-                    slot.RegisterCallback<PointerEnterEvent>(_ => { hovering = true; ApplyFrame(); });
-                    slot.RegisterCallback<PointerLeaveEvent>(_ => { hovering = false; pressed = false; ApplyFrame(); });
-                    slot.RegisterCallback<PointerDownEvent>(_ => { pressed = true; ApplyFrame(); });
-                    slot.RegisterCallback<PointerUpEvent>(_ => { pressed = false; ApplyFrame(); });
-                }
-
-                // Linksklick = Quick-Equip.
-                slot.RegisterCallback<ClickEvent>(evt => OnSlotClicked(slotIndex, evt));
-
-                // Tooltip-Hover: Item-Details on Enter, Hide on Leave. Lambdas
-                // capturen slotIndex (Local-Capture oben), nicht den Item-State.
                 slot.RegisterCallback<PointerEnterEvent>(_ => ShowSlotTooltip(slotIndex));
                 slot.RegisterCallback<PointerLeaveEvent>(_ => HideSlotTooltip(slotIndex));
 
                 grid.Add(slot);
-
-                m_SlotRoots[i] = slot;
-                m_SlotIcons[i] = icon;
-                m_SlotCounts[i] = count;
+                m_Slots[i] = view;
             }
         }
 
         private void BuildGoldLabel()
         {
+            Texture2D coin = InventoryConfigLoader.LoadTextureOrNull(m_Config.goldIconTexture);
+            float textLeft = m_Config.goldLeft;
+            if (coin != null)
+            {
+                VisualElement icon = new() { name = "inventory-gold-icon" };
+                icon.style.position = Position.Absolute;
+                icon.style.left = m_Config.goldLeft;
+                icon.style.bottom = m_Config.goldBottom;
+                icon.style.width = m_Config.goldIconSize;
+                icon.style.height = m_Config.goldIconSize;
+                icon.style.backgroundImage = new StyleBackground(coin);
+                icon.pickingMode = PickingMode.Ignore;
+                m_Panel.Add(icon);
+                textLeft += m_Config.goldIconSize + m_Config.goldIconSpacing;
+            }
+
             m_GoldLabel = new() { name = k_GoldName };
             m_GoldLabel.style.position = Position.Absolute;
-            m_GoldLabel.style.left = m_Config.goldLeft;
+            m_GoldLabel.style.left = textLeft;
             m_GoldLabel.style.bottom = m_Config.goldBottom;
             m_GoldLabel.style.fontSize = m_Config.goldFontSize;
             m_GoldLabel.style.color = new StyleColor(new Color(1f, 0.84f, 0f, 1f)); // Gold
-            m_GoldLabel.text = "0"; // Placeholder, PlayerWallet folgt spaeter.
+            m_GoldLabel.text = "0";
             m_Panel.Add(m_GoldLabel);
         }
 
@@ -315,19 +298,24 @@ namespace Riftstorm.Game.UI.Inventory
 
             PlayerInventory inventory = playerObj.GetComponent<PlayerInventory>()
                 ?? playerObj.GetComponentInChildren<PlayerInventory>();
-            PlayerEquipment equipment = playerObj.GetComponent<PlayerEquipment>()
-                ?? playerObj.GetComponentInChildren<PlayerEquipment>();
-            if (inventory == null || equipment == null)
+            if (inventory == null)
             {
                 return;
             }
 
             m_BoundInventory = inventory;
-            m_BoundEquipment = equipment;
+            m_TooltipSource.Bind(playerObj);
+            m_Router.Bind(playerObj);
             m_BoundInventory.SlotChanged += OnSlotChanged;
+            m_BoundWallet = playerObj.GetComponent<PlayerWallet>();
+            if (m_BoundWallet != null)
+            {
+                m_BoundWallet.GoldChanged += OnGoldChanged;
+                OnGoldChanged(m_BoundWallet.Gold, 0);
+            }
 
             // Initiale Belegung uebernehmen (replizierter State ist hier bereits da).
-            int snapshot = Mathf.Min(m_SlotRoots?.Length ?? 0, m_BoundInventory.Count);
+            int snapshot = Mathf.Min(m_Slots?.Length ?? 0, m_BoundInventory.Count);
             for (int i = 0; i < snapshot; i++)
             {
                 RenderSlot(i, m_BoundInventory.GetSlot(i));
@@ -341,7 +329,21 @@ namespace Riftstorm.Game.UI.Inventory
                 m_BoundInventory.SlotChanged -= OnSlotChanged;
                 m_BoundInventory = null;
             }
-            m_BoundEquipment = null;
+            if (m_BoundWallet != null)
+            {
+                m_BoundWallet.GoldChanged -= OnGoldChanged;
+                m_BoundWallet = null;
+            }
+            m_TooltipSource.Bind(null);
+            m_Router.Bind(null);
+        }
+
+        private void OnGoldChanged(int gold, int difference)
+        {
+            if (m_GoldLabel != null)
+            {
+                m_GoldLabel.text = gold.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
         }
 
         // ---------------------------------------------------------------------
@@ -352,40 +354,14 @@ namespace Riftstorm.Game.UI.Inventory
 
         private void RenderSlot(int index, InventoryItem item)
         {
-            if (m_SlotIcons == null || index < 0 || index >= m_SlotIcons.Length)
+            if (m_Slots == null || index < 0 || index >= m_Slots.Length)
             {
                 return;
             }
-
-            VisualElement icon = m_SlotIcons[index];
-            Label count = m_SlotCounts[index];
-
-            if (item.IsEmpty)
+            m_Slots[index].Render(item.TemplateId, item.Count);
+            if (index == m_HoveredSlot)
             {
-                icon.style.backgroundImage = new StyleBackground((Texture2D)null);
-                count.style.display = DisplayStyle.None;
-                return;
-            }
-
-            if (!ItemCatalogLoader.TryGetTemplate(item.TemplateId, out ItemTemplate tpl))
-            {
-                Debug.LogWarning($"[InventoryHUD] Kein Template fuer Entry {item.TemplateId} (Slot {index}).");
-                icon.style.backgroundImage = new StyleBackground((Texture2D)null);
-                count.style.display = DisplayStyle.None;
-                return;
-            }
-
-            Texture2D iconTex = InventoryConfigLoader.LoadItemIconOrNull(tpl.Icon, m_Config.itemIconKeyPrefix);
-            icon.style.backgroundImage = iconTex != null ? new StyleBackground(iconTex) : new StyleBackground((Texture2D)null);
-
-            if (tpl.IsStackable && item.Count > 1)
-            {
-                count.text = item.Count.ToString();
-                count.style.display = DisplayStyle.Flex;
-            }
-            else
-            {
-                count.style.display = DisplayStyle.None;
+                ShowSlotTooltip(index);
             }
         }
 
@@ -409,42 +385,22 @@ namespace Riftstorm.Game.UI.Inventory
             {
                 m_Panel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
             }
-        }
-
-        private void OnSlotClicked(int slotIndex, ClickEvent evt)
-        {
-            // Nur Linksklick triggert Quick-Equip; Drag&Drop folgt in Phase 17B.
-            if (evt.button != 0)
+            if (!visible)
             {
-                return;
+                m_HoveredSlot = -1;
+                m_Tooltip?.Hide();
+                m_Drag?.Cancel();
             }
-            if (m_BoundInventory == null || m_BoundEquipment == null)
-            {
-                return;
-            }
-
-            InventoryItem slot = m_BoundInventory.GetSlot(slotIndex);
-            if (slot.IsEmpty)
-            {
-                return;
-            }
-
-            m_BoundEquipment.RequestEquipFromInventoryServerRpc(slotIndex);
         }
 
         // ---------------------------------------------------------------------
-        // Tooltip-Bruecke (Visual-Tree liegt in TooltipPanel, hier nur das
-        // Slot-spezifische Befuellen aus PlayerInventory + ItemCatalog).
+        // Tooltip-Bruecke (Text baut ItemTooltipText aus der Instanz im Slot).
         // ---------------------------------------------------------------------
 
         private void ShowSlotTooltip(int slotIndex)
         {
             m_HoveredSlot = slotIndex;
-            if (m_Tooltip == null || m_BoundInventory == null)
-            {
-                return;
-            }
-            if (slotIndex < 0 || slotIndex >= (m_SlotRoots?.Length ?? 0))
+            if (m_Tooltip == null || m_BoundInventory == null || slotIndex < 0 || slotIndex >= (m_Slots?.Length ?? 0))
             {
                 return;
             }
@@ -454,17 +410,7 @@ namespace Riftstorm.Game.UI.Inventory
                 m_Tooltip.Hide();
                 return;
             }
-            if (!ItemCatalogLoader.TryGetTemplate(item.TemplateId, out ItemTemplate tpl) || tpl == null)
-            {
-                m_Tooltip.Hide();
-                return;
-            }
-            m_Tooltip.Show(
-                TooltipPanel.GetItemDisplayName(tpl),
-                TooltipPanel.BuildItemMeta(tpl),
-                TooltipPanel.GetItemDescription(tpl, item.Count),
-                m_SlotRoots[slotIndex].worldBound,
-                TooltipPlacement.Above);
+            m_TooltipSource.Show(m_Tooltip, item.Instance, item.Count, m_Slots[slotIndex].Root.worldBound);
         }
 
         private void HideSlotTooltip(int slotIndex)

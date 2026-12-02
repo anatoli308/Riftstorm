@@ -13,9 +13,9 @@ namespace Riftstorm.Game.Spells
     {
         /// <summary>Caster-Level (<c>clvl</c>).</summary>
         public readonly int Clvl;
-        /// <summary>Spell-Rank (<c>splvl</c>). Bis ein Rank-System existiert: <c>0</c>.</summary>
+        /// <summary>Spell-Rang (<c>splvl</c>), siehe <see cref="SpellRankRules"/>.</summary>
         public readonly int Splvl;
-        /// <summary>Basis-Wert (<c>value</c>) — i.d.R. <see cref="SpellTemplateEffect.Data1"/>.</summary>
+        /// <summary>Grundwert (<c>value</c>): je nach Effekt ein Datenfeld (<see cref="SpellEffectValueRules"/>), bei Dauer-Formeln die Template-Dauer.</summary>
         public readonly int Value;
         /// <summary>Staerke (<c>STR</c>).</summary>
         public readonly int Str;
@@ -38,6 +38,9 @@ namespace Riftstorm.Game.Spells
             Wil = wil;
             Cur = cur;
         }
+
+        /// <summary>Derselbe Kontext mit <paramref name="value"/> als <c>value</c>.</summary>
+        public SpellFormulaContext WithValue(int value) => new(Clvl, Splvl, value, Str, Int, Wil, Cur);
     }
 
     /// <summary>
@@ -49,9 +52,8 @@ namespace Riftstorm.Game.Spells
     /// <remarks>
     /// <para>
     /// Fehlertoleranz: <c>null</c>/leerer String, Syntaxfehler oder Division-durch-Null
-    /// liefern <c>0</c>. Damit bleibt z.B. das fehlerhafte Template
-    /// <c>"2+((clvl*75)/10"</c> (fehlende Klammer in <c>_templates.json</c>) ohne
-    /// Cast-Pipeline-Crash.
+    /// liefern <c>0</c>. Eine am Ende der Formel offen gebliebene Klammer gilt als geschlossen:
+    /// <c>"2+((clvl*75)/10"</c> (Greater Heal in <c>_templates.json</c>) ergibt <c>2+((clvl*75)/10)</c>.
     /// </para>
     /// <para>
     /// Source-Aequivalent: <c>SpellUtils::calculateFormula</c>
@@ -149,7 +151,8 @@ namespace Riftstorm.Game.Spells
                 int inner = ParseExpression(s, ref pos, ctx, out ok);
                 if (!ok) { return 0; }
                 SkipWhitespace(s, ref pos);
-                if (pos >= s.Length || s[pos] != ')') { ok = false; return 0; }
+                if (pos >= s.Length) { return inner; }
+                if (s[pos] != ')') { ok = false; return 0; }
                 pos++;
                 return inner;
             }

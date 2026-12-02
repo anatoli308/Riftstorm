@@ -1,0 +1,60 @@
+{
+  "fadeSeconds": 0.5,
+  "sets": {
+    "fog": {
+      "scale": 0.3333,
+      "layers": [
+        { "image": "misc/parallax/fog", "speed": 0.01, "fixedSpeed": [-0.0025, -0.005], "depth": "overlay", "opacity": 0.5 }
+      ]
+    },
+    "rain": {
+      "scale": 0.3333,
+      "layers": [
+        { "image": "misc/parallax/rain", "speed": 0.25, "fixedSpeed": [0.7, 0.5], "depth": "overlay" }
+      ]
+    },
+    "snow": {
+      "scale": 0.3333,
+      "layers": [
+        { "image": "misc/parallax/snow", "speed": 0.25, "fixedSpeed": [0.05, 0.075], "depth": "overlay" }
+      ]
+    },
+    "space": {
+      "scale": 0.3333,
+      "layers": [
+        { "image": "misc/parallax/space", "speed": 0.05, "fixedSpeed": [0, 0], "depth": "behind" },
+        { "image": "misc/parallax/nebula", "speed": 0.25, "fixedSpeed": [0.02, -0.01], "depth": "behind" }
+      ]
+    }
+  },
+  "maps": {
+    "fanadin": null,
+    "wolf_cave_1": "fog",
+    "goblin_cave": "fog",
+    "arena": null,
+    "stormrock_ruins": null,
+    "fort_nasu": null,
+    "fort_amir": null,
+    "dilapidated_sewers": null,
+    "gmisland": null,
+    "wizards_tower_2": null,
+    "st_maria_3": null,
+    "st_maria_1": null,
+    "temple_of_mez_1": null,
+    "abandoned_mines": null,
+    "antlion_nest": null,
+    "blackmire_mines": null,
+    "book_of_the_dead": null,
+    "debug": null,
+    "family_crypt": null,
+    "hyperspace": "space",
+    "mog_caverns": null,
+    "nazia_mines": null,
+    "nazia_underground": null,
+    "perdition_mines": null,
+    "st_maria_2": null,
+    "temple_of_mez_2": null,
+    "the_breach": null,
+    "wizards_tower_1": null
+  }
+}

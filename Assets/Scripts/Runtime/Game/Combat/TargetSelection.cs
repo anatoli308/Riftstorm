@@ -1,4 +1,5 @@
 using System;
+using Riftstorm.Game.World;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -171,19 +172,16 @@ namespace Riftstorm.Game.Combat
         }
 
         /// <summary>
-        /// True, wenn das aktuelle Ziel innerhalb von <paramref name="range"/>
-        /// (XZ-Ebene, 2D-Distanz wie im SoF-Quellcode) zum &#252;bergebenen
-        /// Ursprung liegt.
+        /// True, wenn das aktuelle Ziel h&#246;chstens <paramref name="rangeCells"/>
+        /// Kartenzellen vom &#252;bergebenen Ursprung entfernt ist (XY-Ebene).
         /// </summary>
-        public bool IsCurrentTargetInRange2D(Vector3 from, float range)
+        public bool IsCurrentTargetWithinCells(Vector3 from, float rangeCells)
         {
             if (!TryGetCurrentTarget(out NetworkObject no, out _))
             {
                 return false;
             }
-            Vector3 d = no.transform.position - from;
-            d.z = 0f;
-            return d.sqrMagnitude <= range * range;
+            return CellMapSpace.CellDistance(no.transform.position - from) <= rangeCells;
         }
     }
 }

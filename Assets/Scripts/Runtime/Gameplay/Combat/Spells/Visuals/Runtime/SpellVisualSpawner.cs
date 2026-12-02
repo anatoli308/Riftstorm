@@ -1,116 +1,141 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
 {
     /// <summary>
-    /// Statischer Spawn-Helper für <see cref="WorldSpellAnimation"/>s und
-    /// <see cref="SpellVisualPhase"/>-Boden-Effekte. Erzeugt leichte
-    /// GameObject-Hierarchien (Root + bis zu 2 Sprite-Layer + optionale Glow-
-    /// Light), startet Animationen + Sound und ueberlaesst das Aufraeumen dem
-    /// erzeugten GameObject selbst.
+    /// Statischer Spawn-Helper fuer alle Spell-Visuals: die Cast-Sequenz
+    /// (<see cref="WorldSpellAnimation"/>), das Casting-Kit am Caster, die
+    /// Aura-Kits an einer Einheit und Boden-Kits an einem Weltpunkt. Erzeugt
+    /// leichte GameObject-Hierarchien und ueberlaesst das Aufraeumen den
+    /// erzeugten Objekten selbst.
     /// </summary>
     /// <remarks>
-    /// Vermeidet Prefab-Abhaengigkeiten &#8212; der ClientRpc-Handler in
-    /// <c>PlayerCombat</c> ruft schlicht <see cref="Spawn"/> /
-    /// <see cref="SpawnGround"/> auf. Pooling kann spaeter als Drop-in-Ersatz
+    /// Vermeidet Prefab-Abhaengigkeiten &#8212; die ClientRpc-Handler in
+    /// <c>PlayerCombat</c> und <c>NpcController</c> rufen schlicht die
+    /// Spawn-Methoden auf. Pooling kann spaeter als Drop-in-Ersatz
     /// hinzukommen, ohne Aufrufer zu aendern.
     /// </remarks>
     public static class SpellVisualSpawner
     {
         /// <summary>Source-Pixel pro Welt-Einheit (FLARE-Konvention).</summary>
-        public const float SourcePixelsPerUnit = 64f;
+        public const float SourcePixelsPerUnit = SpellVisualLayout.PixelsPerUnit;
 
-        private const int k_GroundPrimarySortingOrder = 50;
-        private const int k_GroundSecondaryTopSortingOrder = 51;
-        private const int k_GroundSecondaryBottomSortingOrder = 49;
+        /// <summary>Hoehe in Pixeln, die ein Boden-Kit fuer <c>height</c> einsetzt (Mindesthoehe eines Welt-Objekts der Quelle).</summary>
+        private const float k_GroundObjectHeightPx = 50f;
+
         private const float k_GlowLightBaseIntensity = 1.5f;
         private const float k_GlowLightRange = 3f;
 
-        private static readonly HashSet<string> s_LoggedParticleSystems = new();
-
         /// <summary>
-        /// Spawnt ein Visual für <paramref name="kit"/> und startet sofort
-        /// die Casting-Phase. Liefert die erzeugte Komponente (oder
-        /// <c>null</c>, wenn <paramref name="kit"/> komplett leer ist).
+        /// Spawnt die Cast-Sequenz (Travel &#8594; Impact) fuer <paramref name="request"/>.
+        /// Liefert die erzeugte Komponente oder <c>null</c>, wenn es nichts zu zeigen gibt.
         /// </summary>
-        /// <param name="kit">Per-Spell-Visual-Plan (typisch aus dem
-        ///   <see cref="SpellVisualResolver"/>).</param>
-        /// <param name="anims">Animations-Katalog zur Namensaufloesung.</param>
-        /// <param name="source">Caster-Transform (nicht <c>null</c>).</param>
-        /// <param name="target">Ziel-Transform; bei <c>null</c> wird Self-Target am Caster gespielt.</param>
-        /// <param name="particles">Optionaler Partikel-Katalog zum Aufloesen der
-        ///   Phasen-Partikelsysteme (Travel/Impact). <c>null</c> = nur Sprites + Sound.</param>
-        public static WorldSpellAnimation Spawn(
-            SpellVisualDefinition kit,
-            SpellAnimationCatalog anims,
-            Transform source,
-            Transform target,
-            ParticleSystemCatalog particles = null)
+        public static WorldSpellAnimation Spawn(in SpellVisualRequest request)
         {
-            if (kit == null || !kit.HasAny || source == null)
+            SpellVisualDefinition kit = request.Kit;
+            if (kit == null || request.Source == null)
+            {
+                return null;
+            }
+            bool hasTravel = kit.Travel != null && kit.Travel.HasVisual;
+            bool hasImpact = kit.Impact != null && kit.Impact.HasAny;
+            if (!hasTravel && !hasImpact)
             {
                 return null;
             }
 
             GameObject go = new("SpellVisual_" + (kit.SpellId ?? "unknown"));
-            go.transform.position = source.position;
+            go.transform.position = request.Source.position;
 
             WorldSpellAnimation world = go.AddComponent<WorldSpellAnimation>();
-            world.Play(kit, anims, source, target, particles);
+            world.Play(request);
             return world;
         }
 
         /// <summary>
-        /// Spawnt ein gerichtetes Skillshot-Visual: das Projektil fliegt
-        /// geradlinig vom <paramref name="source"/> in Richtung des festen
-        /// Welt-Zielpunkts <paramref name="worldTarget"/> (Cursor-Richtung),
-        /// unabhaengig von einem Unit-Transform. Spiegelt das server-seitige
-        /// gerichtete <c>ServerProjectile</c>.
+        /// Spawnt die Sprite-Layer des Casting-Kits einmalig am Caster (bei Cast-Start).
+        /// Partikelsystem und Sound des Kits startet der Aufrufer selbst, weil er das
+        /// Partikelsystem am Cast-Ende stoppt. Liefert <c>null</c>, wenn das Kit kein Sprite hat.
         /// </summary>
-        /// <param name="kit">Per-Spell-Visual-Plan (typisch aus dem
-        ///   <see cref="SpellVisualResolver"/>).</param>
+        /// <param name="phase">Aufgeloestes Casting-Kit.</param>
+        /// <param name="caster">Caster-Transform; das Visual haengt daran.</param>
+        /// <param name="casterHeight">Kopfhoehe des Casters in Welt-Einheiten.</param>
         /// <param name="anims">Animations-Katalog zur Namensaufloesung.</param>
-        /// <param name="source">Caster-Transform (nicht <c>null</c>).</param>
-        /// <param name="worldTarget">Fester Welt-Zielpunkt (Travel-Ende/Impact).</param>
-        /// <param name="particles">Optionaler Partikel-Katalog zum Aufloesen der
-        ///   Phasen-Partikelsysteme (Travel/Impact). <c>null</c> = nur Sprites + Sound.</param>
-        public static WorldSpellAnimation SpawnDirectional(
-            SpellVisualDefinition kit,
+        /// <param name="facing">Blickrichtung des Casters auf dem Bildschirm (Richtung eines Power-Sheets mit acht Richtungen).</param>
+        public static SpellKitPlayback SpawnCasting(
+            SpellVisualPhase phase,
+            Transform caster,
+            float casterHeight,
             SpellAnimationCatalog anims,
-            Transform source,
-            Vector3 worldTarget,
-            ParticleSystemCatalog particles = null)
+            Vector2 facing = default)
         {
-            if (kit == null || !kit.HasAny || source == null)
+            if (phase == null || !phase.HasSprite || caster == null || anims == null)
             {
                 return null;
             }
+            SpellKitPlaybackOptions options = new()
+            {
+                UnitHeightPx = casterHeight * SourcePixelsPerUnit,
+                Loop = SpellAnimationLoop.Once,
+                Sorting = SpellKitSorting.AboveUnits,
+                DestroyWhenFinished = true,
+                Direction = facing,
+            };
+            SpellKitPlayback playback = SpellKitPlayback.Create("SpellCastingVisual", caster);
+            playback.Play(phase, anims, particles: null, options);
+            return playback;
+        }
 
-            GameObject go = new("SpellVisual_" + (kit.SpellId ?? "unknown"));
-            go.transform.position = source.position;
-
-            WorldSpellAnimation world = go.AddComponent<WorldSpellAnimation>();
-            world.PlayDirectional(kit, anims, source, worldTarget, particles);
-            return world;
+        /// <summary>
+        /// Spawnt ein Aura-Kit als Dauer-Visual an der Einheit, die die Aura traegt.
+        /// Es laeuft, bis der Aufrufer <see cref="SpellKitPlayback.Stop"/> ruft, und
+        /// zerstoert sich nach dem Ausklingen selbst. Liefert <c>null</c> fuer ein leeres Kit.
+        /// </summary>
+        /// <param name="phase">Aufgeloestes Aura-Kit.</param>
+        /// <param name="holder">Transform der Einheit; das Visual haengt daran.</param>
+        /// <param name="holderHeight">Kopfhoehe der Einheit in Welt-Einheiten.</param>
+        /// <param name="anims">Animations-Katalog zur Namensaufloesung.</param>
+        /// <param name="particles">Partikel-Katalog; <c>null</c> = ohne Partikel.</param>
+        /// <param name="belowUnit"><c>true</c> fuer <c>aura_kit_below</c> (unter dem Sprite der Einheit), sonst <c>aura_kit_ontop</c>.</param>
+        public static SpellKitPlayback SpawnAura(
+            SpellVisualPhase phase,
+            Transform holder,
+            float holderHeight,
+            SpellAnimationCatalog anims,
+            ParticleSystemCatalog particles,
+            bool belowUnit)
+        {
+            if (phase == null || !phase.HasAny || holder == null || anims == null)
+            {
+                return null;
+            }
+            SpellKitPlaybackOptions options = new()
+            {
+                UnitHeightPx = holderHeight * SourcePixelsPerUnit,
+                Loop = SpellAnimationLoop.Whole,
+                Sorting = belowUnit ? SpellKitSorting.BelowUnits : SpellKitSorting.WithUnit,
+                PlaySound = true,
+                SpawnParticles = true,
+                DestroyWhenFinished = true,
+            };
+            SpellKitPlayback playback = SpellKitPlayback.Create(belowUnit ? "AuraVisualBelow" : "AuraVisualOnTop", holder);
+            playback.Play(phase, anims, particles, options);
+            return playback;
         }
 
         /// <summary>
         /// Spawnt eine Boden-Phase (FLARE <c>go_kit</c>) an einer festen
         /// Welt-Position. Im Gegensatz zu <see cref="Spawn"/> ist diese Phase
         /// nicht an Caster/Target gebunden &#8212; sie bleibt stationaer am
-        /// Cast-Destinationspunkt (z. B. Eis-Patch bei Ice Blast). Renderpfad:
-        /// Root-GO + bis zu 2 Sprite-Layer (Primary/Secondary) + optionales
-        /// Glow-Light + Phase-Sound.
+        /// Cast-Destinationspunkt (z. B. Eis-Patch bei Ice Blast).
         /// </summary>
         /// <param name="phase">Aufgeloeste Boden-Phase (<see cref="SpellVisualDefinition.Ground"/>).</param>
         /// <param name="anims">Animations-Katalog zur Namensaufloesung.</param>
         /// <param name="groundPoint">Welt-Position, an der die Phase platziert wird.</param>
-        /// <param name="lifetimeSeconds">Lebensdauer in Sekunden. &gt; 0 = Loop fuer diese
-        ///   Dauer, dann Destroy. &lt;= 0 = One-Shot (Anim laeuft einmal, dann Destroy).</param>
+        /// <param name="lifetimeSeconds">Lebensdauer in Sekunden. &gt; 0 = bleibt fuer diese
+        ///   Dauer und klingt dann aus. &lt;= 0 = One-Shot.</param>
         /// <param name="particles">Optionaler Partikel-Katalog zum Aufloesen des
-        ///   Boden-Partikelsystems (<see cref="SpellVisualPhase.ParticleSystemName"/>).
-        ///   <c>null</c> = nur Sprites + Glow + Sound (Partikel werden geloggt-uebersprungen).</param>
+        ///   Boden-Partikelsystems. <c>null</c> = nur Sprites + Glow + Sound.</param>
         /// <returns>Das erzeugte Root-GameObject oder <c>null</c>, wenn nichts gespawnt wurde.</returns>
         public static GameObject SpawnGround(
             SpellVisualPhase phase,
@@ -127,107 +152,23 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
             string rootName = !string.IsNullOrEmpty(phase.PrimaryAnim)
                 ? "SpellGroundVisual_" + phase.PrimaryAnim
                 : "SpellGroundVisual";
-            GameObject root = new(rootName);
-            root.transform.position = groundPoint;
-            // Boden-Phase flach auf den Boden legen (Topdown: Sprite blickt
-            // nach oben). Wenn der Camera-Setup spaeter Billboarding fuer
-            // Ground erfordert, kann hier eine eigene Komponente nachruesten.
-            root.transform.rotation = Quaternion.identity;
-
-            bool primaryLoops = false;
-            SpellAnimationPlayer primaryPlayer = null;
-
-            if (phase.HasPrimary
-                && anims.TryGet(phase.PrimaryAnim, out SpellAnimationDefinition primaryAnim)
-                && primaryAnim != null)
+            SpellKitPlaybackOptions options = new()
             {
-                primaryPlayer = CreateSpriteLayer(
-                    root.transform,
-                    "Primary",
-                    phase.EffectivePrimaryOffsetPx(primaryAnim.CanvasSize),
-                    phase.PrimaryTint,
-                    phase.PrimaryBlend,
-                    k_GroundPrimarySortingOrder);
-                primaryLoops = lifetimeSeconds > 0f && primaryAnim.HasLoop;
-                primaryPlayer.Play(primaryAnim, primaryLoops);
-            }
-
-            if (phase.HasSecondary
-                && anims.TryGet(phase.SecondaryAnim, out SpellAnimationDefinition secondaryAnim)
-                && secondaryAnim != null)
-            {
-                int sortingOrder = phase.SecondaryTopmost
-                    ? k_GroundSecondaryTopSortingOrder
-                    : k_GroundSecondaryBottomSortingOrder;
-                SpellAnimationPlayer secondaryPlayer = CreateSpriteLayer(
-                    root.transform,
-                    "Secondary",
-                    phase.EffectiveSecondaryOffsetPx(secondaryAnim.CanvasSize),
-                    phase.SecondaryTint,
-                    phase.SecondaryBlend,
-                    sortingOrder);
-                bool secondaryLoops = lifetimeSeconds > 0f && secondaryAnim.HasLoop;
-                secondaryPlayer.Play(secondaryAnim, secondaryLoops);
-            }
-
-            if (phase.GroundGlowColor.a > 0f)
-            {
-                CreateGlowLight(root.transform, phase.GroundGlowColor);
-            }
-
-            PlayPhaseSound(phase, groundPoint);
-            TrySpawnPhaseParticles(phase, root.transform, particles);
-
-            if (lifetimeSeconds > 0f)
-            {
-                Object.Destroy(root, lifetimeSeconds);
-            }
-            else if (primaryPlayer != null && !primaryLoops)
-            {
-                // One-Shot: nach Anim-Ende selbst zerstoeren.
-                primaryPlayer.OnFinished = () => Object.Destroy(root);
-            }
-            else
-            {
-                // Fallback: ohne Lifetime & ohne primaeren Anim-Trigger sofort
-                // ein Sicherheitsnetz von 5s setzen, damit nichts ewig lebt.
-                Object.Destroy(root, 5f);
-            }
-            return root;
+                UnitHeightPx = k_GroundObjectHeightPx,
+                Loop = lifetimeSeconds > 0f ? SpellAnimationLoop.Marked : SpellAnimationLoop.Once,
+                LoopSeconds = Mathf.Max(0f, lifetimeSeconds),
+                Sorting = SpellKitSorting.Ground,
+                PlaySound = true,
+                SpawnParticles = true,
+                DestroyWhenFinished = true,
+            };
+            SpellKitPlayback playback = SpellKitPlayback.Create(rootName, parent: null);
+            playback.transform.position = groundPoint;
+            playback.Play(phase, anims, particles, options);
+            return playback.gameObject;
         }
 
-        // ---- Layer/Light/Sound Helpers --------------------------------
-
-        /// <summary>Erzeugt ein Sprite-Layer-Child mit Renderer + Player.</summary>
-        public static SpellAnimationPlayer CreateSpriteLayer(
-            Transform parent,
-            string name,
-            Vector2 offsetPx,
-            Color tint,
-            SpellVisualBlend blend,
-            int sortingOrder)
-        {
-            GameObject layer = new(name);
-            layer.transform.SetParent(parent, worldPositionStays: false);
-            // FLARE-Offsets sind Pixel (X rechts, Y abwaerts). Unity-Y zeigt
-            // nach oben &#8594; Y invertieren.
-            layer.transform.localPosition = new Vector3(
-                offsetPx.x / SourcePixelsPerUnit,
-                -offsetPx.y / SourcePixelsPerUnit,
-                0f);
-            layer.transform.localRotation = Quaternion.identity;
-
-            SpriteRenderer renderer = layer.AddComponent<SpriteRenderer>();
-            renderer.color = tint;
-            renderer.sortingOrder = sortingOrder;
-            Material mat = SpellMaterialCache.Get(blend);
-            if (mat != null)
-            {
-                renderer.sharedMaterial = mat;
-            }
-
-            return layer.AddComponent<SpellAnimationPlayer>();
-        }
+        // ---- Light/Sound Helpers --------------------------------------
 
         /// <summary>Erzeugt ein Point-Light-Child fuer den FLARE-Glow.</summary>
         public static Light CreateGlowLight(Transform parent, Color glow)
@@ -253,57 +194,6 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
                 return;
             }
             SpellVisualAudioHook.SoundPlayer?.Invoke(phase.SoundFile, worldPosition);
-        }
-
-        /// <summary>
-        /// Spawnt das Phasen-Partikelsystem (<see cref="SpellVisualPhase.ParticleSystemName"/>)
-        /// am <paramref name="anchor"/> (folgt dem bewegten Visual-Root bzw. liegt am
-        /// Boden-Punkt). Resolved den <c>.psi</c>-Namen ueber
-        /// <see cref="ParticleSystemCatalog.StripPsi"/> + <see cref="ParticleSystemCatalog.TryGet"/>
-        /// und delegiert das eigentliche Erzeugen an <see cref="CasterParticleSpawner.Spawn"/>.
-        /// Stilles No-Op, wenn die Phase kein Partikelsystem traegt. Faellt auf die
-        /// einmalige Log-Warnung zurueck, wenn kein <paramref name="particles"/>-Katalog
-        /// vorliegt (Aufrufer ohne Partikel-Loader).
-        /// </summary>
-        /// <param name="phase">Visual-Phase mit optionalem Partikelsystem-Namen.</param>
-        /// <param name="anchor">Transform, an das das Partikelsystem gehaengt wird.</param>
-        /// <param name="particles">Partikel-Katalog zum Aufloesen; <c>null</c> = Log-Fallback.</param>
-        public static void TrySpawnPhaseParticles(
-            SpellVisualPhase phase,
-            Transform anchor,
-            ParticleSystemCatalog particles)
-        {
-            if (phase == null || string.IsNullOrEmpty(phase.ParticleSystemName))
-            {
-                return;
-            }
-            if (particles == null || anchor == null)
-            {
-                WarnParticleSystemOnce(phase);
-                return;
-            }
-            string psName = ParticleSystemCatalog.StripPsi(phase.ParticleSystemName);
-            if (!particles.TryGet(psName, out ParticleSystemDefinition def) || def == null)
-            {
-                return;
-            }
-            CasterParticleSpawner.Spawn(def, anchor, worldYOffset: 0f);
-        }
-
-        /// <summary>Loggt einmalig pro Partikelsystem-Name eine Warnung (kein Partikel-Katalog verfuegbar).</summary>
-        private static void WarnParticleSystemOnce(SpellVisualPhase phase)
-        {
-            if (phase == null || string.IsNullOrEmpty(phase.ParticleSystemName))
-            {
-                return;
-            }
-            if (s_LoggedParticleSystems.Add(phase.ParticleSystemName))
-            {
-                Debug.LogWarning(
-                    $"[SpellVisualSpawner] ParticleSystem '{phase.ParticleSystemName}' is set on a "
-                    + "spell visual phase but the Unity particle pipeline is not wired yet. "
-                    + "Sprite layers + sound are spawned; particles are skipped.");
-            }
         }
     }
 }

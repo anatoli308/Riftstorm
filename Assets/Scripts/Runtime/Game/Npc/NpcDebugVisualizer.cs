@@ -1,4 +1,5 @@
 using Riftstorm.Game.Combat;
+using Riftstorm.Game.World;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -189,8 +190,7 @@ namespace Riftstorm.Game.Npc
             float step = 2f * Mathf.PI / m_Segments;
             for (int i = 0; i < m_Segments; i++)
             {
-                float a = step * i;
-                lr.SetPosition(i, new(Mathf.Cos(a) * radius * 0.70710678f, Mathf.Sin(a) * radius * 0.35355339f, 0f));
+                lr.SetPosition(i, CellMapSpace.EllipsePoint(radius, step * i));
             }
         }
 

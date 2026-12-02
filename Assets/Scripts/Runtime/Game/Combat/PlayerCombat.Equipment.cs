@@ -4,6 +4,7 @@ using Riftstorm.Game.Input;
 using Riftstorm.Game.Items;
 using Riftstorm.Game.Movement;
 using Riftstorm.Game.Spells;
+using Riftstorm.Game.World;
 using Riftstorm.Gameplay.Combat;
 using Riftstorm.Gameplay.Combat.Spells.Visuals;
 using Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime;
@@ -30,7 +31,7 @@ namespace Riftstorm.Game.Combat
             // Equipped Waffe bevorzugt; sonst Fallback auf "unarmed" (Faust-Kampf).
             // Der "unarmed"-Eintrag liegt in Assets/StreamingAssets/combat/weapons.json
             // und stellt sicher, dass Spieler ohne Item bewaffnung ueberhaupt
-            // zuschlagen koennen (Range 1.2, BaseDamage 4, cd 0.6s).
+            // zuschlagen koennen.
             if (m_CurrentWeaponId.Value.Length > 0)
             {
                 WeaponDefinition equipped = catalog.Get(m_CurrentWeaponId.Value.ToString());
@@ -77,27 +78,6 @@ namespace Riftstorm.Game.Combat
         public WeaponDefinition CurrentRangedWeapon => ResolveRangedWeapon();
 
         /// <summary>
-        /// Aufloesung der aktiven Auto-Attack-Waffe je nach Modus
-        /// (<see cref="m_RangedModeActive"/>): im Ranged-Modus die Bogen-Definition
-        /// aus dem Ranged-Slot, sonst die Main-Hand. Auto-Fallback: ist der
-        /// Ranged-Modus aktiv, aber kein Bogen ausgeruestet, wird die Main-Hand
-        /// (inkl. <c>unarmed</c>-Fallback) geliefert — so schlaegt der Rechtsklick
-        /// nie ins Leere. Wird sowohl von <see cref="RequestAttackServerRpc"/>
-        /// (Server, Damage) als auch von <see cref="CurrentWeaponRange"/>
-        /// (Owner, Follow-Stop-Radius) gelesen, damit beide Seiten dieselbe
-        /// Waffe annehmen.
-        /// </summary>
-        private WeaponDefinition ResolveAutoAttackWeapon()
-        {
-            if (m_RangedModeActive.Value)
-            {
-                WeaponDefinition ranged = ResolveRangedWeapon();
-                if (ranged != null) { return ranged; }
-            }
-            return ResolveCurrentWeapon();
-        }
-
-        /// <summary>
         /// Spell-aware Waffen-Aufloesung: Spells mit <c>required_equipment=12</c>
         /// (Ranged) bekommen die Bogen-Definition aus dem Ranged-Slot — falls
         /// keine vorhanden ist, <c>null</c> (kein <c>unarmed</c>-Fallback, weil
@@ -116,34 +96,22 @@ namespace Riftstorm.Game.Combat
         }
 
         /// <summary>
-        /// Effektive Auto-Attack-Reichweite in Unity-Worldunits (Metern). Liefert
+        /// Effektive Auto-Attack-Reichweite in Kartenzellen. Liefert
         /// die Reichweite des aktiven Basis-Spells — Spell 82 (Ranged Attack) im
         /// Ranged-Modus mit ausgeruestetem Bogen, sonst Spell 81 (Melee Swing) —,
-        /// umgerechnet ueber <see cref="SpellUtils.RangeToMeters"/>. Damit zeigen
-        /// der lokale <see cref="AttackRangeIndicator"/> (Ground-Kreis) UND der
+        /// umgerechnet ueber <see cref="SpellUtils.RangeToCells"/>. Damit zeigen
+        /// der lokale <see cref="AttackRangeIndicator"/> (Boden-Ellipse) UND der
         /// Follow-Stop-Radius im <see cref="MobaCommandController"/> exakt die
         /// Reichweite, gegen die der Cast serverseitig in
-        /// <see cref="Spells.Runtime.SpellCaster"/> validiert wird
-        /// (frueher faelschlich die — groessere — <c>WeaponDefinition.Range</c>,
-        /// wodurch der Spieler ausserhalb der Spell-Reichweite stoppte und der
-        /// Auto-Attack still verworfen wurde). Fallback auf die Waffen-Range nur,
-        /// solange der Spell-Katalog noch nicht geladen ist; 0, wenn auch keine
-        /// Waffe gesetzt ist.
+        /// <see cref="Spells.Runtime.SpellCaster"/> validiert wird. 0, solange der
+        /// Spell-Katalog noch nicht geladen ist.
         /// </summary>
-        public float CurrentWeaponRange
+        public float CurrentWeaponRangeCells
         {
             get
             {
-                int spellEntry = m_RangedModeActive.Value && ResolveRangedWeapon() != null
-                    ? k_RangedAutoAttackSpell
-                    : k_MeleeAutoAttackSpell;
-                SpellTemplate spell = SpellCatalogLoader.GetTemplateOrNull(spellEntry);
-                if (spell != null && spell.Range > 0f)
-                {
-                    return SpellUtils.RangeToMeters(spell.Range);
-                }
-                WeaponDefinition weapon = ResolveAutoAttackWeapon();
-                return weapon != null ? weapon.Range : 0f;
+                SpellTemplate spell = SpellCatalogLoader.GetTemplateOrNull(AutoAttackSpellEntry);
+                return spell != null && spell.Range > 0f ? SpellUtils.RangeToCells(spell.Range) : 0f;
             }
         }
 
@@ -178,8 +146,7 @@ namespace Riftstorm.Game.Combat
             }
 
             // Katalog-Validierung — unbekannte Ids werden verworfen, sonst wuerde
-            // ResolveCurrentWeapon dauerhaft null liefern und Attacks/Range-Indicator
-            // tot bleiben.
+            // ResolveCurrentWeapon dauerhaft null liefern.
             m_WeaponCatalogLoader ??= ServiceLocator.Get<WeaponCatalogLoader>();
             WeaponCatalog catalog = m_WeaponCatalogLoader?.GetCached();
             if (catalog == null)
@@ -191,15 +158,6 @@ namespace Riftstorm.Game.Combat
             {
                 Debug.LogWarning($"[PlayerCombat] Unknown weapon id '{weaponId}' — equip ignored.");
                 return;
-            }
-
-            // Laufenden Swing/Recovery abbrechen, damit der neue Cooldown direkt
-            // aus der frisch ausgeruesteten Waffe greift, sobald der naechste
-            // Attack-Request eingeht.
-            if (m_CurrentState == AttackingState)
-            {
-                ChangeState(IdleState);
-                NotifyAttackCanceledClientRpc();
             }
 
             m_CurrentWeaponId.Value = weaponId;
@@ -291,7 +249,7 @@ namespace Riftstorm.Game.Combat
         /// <remarks>
         /// Wird ausschliesslich von <see cref="PlayerEquipment"/> aufgerufen,
         /// nachdem dort der NetworkList-Slot serverseitig geschrieben wurde.
-        /// Logik (Katalog-Validierung, Attack-Cancel, Zweihaender-Offhand-Clear)
+        /// Logik (Katalog-Validierung, Zweihaender-Offhand-Clear)
         /// ist bewusst eine 1:1-Kopie von <c>RequestEquipWeaponServerRpc</c> —
         /// kein Refactor in dieser Phase, damit der bestehende Console-Pfad
         /// stabil bleibt.
@@ -328,12 +286,6 @@ namespace Riftstorm.Game.Combat
             {
                 Debug.LogWarning($"[PlayerCombat] Server_ApplyWeaponFromTemplate: Model '{template.Model}' nicht im WeaponCatalog.");
                 return;
-            }
-
-            if (m_CurrentState == AttackingState)
-            {
-                ChangeState(IdleState);
-                NotifyAttackCanceledClientRpc();
             }
 
             m_CurrentWeaponId.Value = new FixedString64Bytes(template.Model);

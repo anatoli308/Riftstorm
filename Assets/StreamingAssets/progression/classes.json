@@ -1,0 +1,76 @@
+{
+  "_comment": "Starting archetypes. Max health = health_per_level x level x vitals_factor of the level (levels.json), mana likewise; stats are the base primary stats at every level. starting_spells are known at rank 1; starting_items are handed out by a later package.",
+  "classes": [
+    {
+      "id": 1,
+      "name": "Paladin",
+      "health_per_level": 75,
+      "mana_per_level": 30,
+      "stats": {"strength": 15, "agility": 10, "willpower": 5, "intelligence": 5, "courage": 15},
+      "starting_spells": [81, 82, 13, 10, 9, 245, 273],
+      "starting_items": [
+        {"item": 1, "count": 5},
+        {"item": 7, "count": 5},
+        {"item": 13, "count": 1},
+        {"item": 14, "count": 1},
+        {"item": 15, "count": 1},
+        {"item": 16, "count": 1},
+        {"item": 17, "count": 1},
+        {"item": 18, "count": 1}
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Mage",
+      "health_per_level": 40,
+      "mana_per_level": 70,
+      "stats": {"strength": 5, "agility": 5, "willpower": 15, "intelligence": 20, "courage": 10},
+      "starting_spells": [81, 82, 31, 27, 29, 245, 273],
+      "starting_items": [
+        {"item": 1, "count": 5},
+        {"item": 7, "count": 5},
+        {"item": 13, "count": 1},
+        {"item": 14, "count": 1},
+        {"item": 15, "count": 1},
+        {"item": 16, "count": 1},
+        {"item": 23, "count": 1}
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Ranger",
+      "health_per_level": 60,
+      "mana_per_level": 45,
+      "stats": {"strength": 10, "agility": 15, "willpower": 10, "intelligence": 10, "courage": 10},
+      "starting_spells": [81, 82, 60, 46, 43, 245, 273],
+      "starting_items": [
+        {"item": 1, "count": 5},
+        {"item": 7, "count": 5},
+        {"item": 13, "count": 1},
+        {"item": 14, "count": 1},
+        {"item": 15, "count": 1},
+        {"item": 16, "count": 1},
+        {"item": 19, "count": 1},
+        {"item": 20, "count": 1}
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Bishop",
+      "health_per_level": 45,
+      "mana_per_level": 65,
+      "stats": {"strength": 10, "agility": 5, "willpower": 20, "intelligence": 15, "courage": 5},
+      "starting_spells": [81, 82, 69, 79, 77, 245, 273],
+      "starting_items": [
+        {"item": 1, "count": 5},
+        {"item": 7, "count": 5},
+        {"item": 13, "count": 1},
+        {"item": 14, "count": 1},
+        {"item": 15, "count": 1},
+        {"item": 16, "count": 1},
+        {"item": 17, "count": 1},
+        {"item": 25, "count": 1}
+      ]
+    }
+  ]
+}

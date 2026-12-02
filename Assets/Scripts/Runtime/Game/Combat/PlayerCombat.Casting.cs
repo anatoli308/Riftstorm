@@ -4,6 +4,7 @@ using Riftstorm.Game.Input;
 using Riftstorm.Game.Items;
 using Riftstorm.Game.Movement;
 using Riftstorm.Game.Spells;
+using Riftstorm.Game.Spells.Projectiles;
 using Riftstorm.Gameplay.Combat;
 using Riftstorm.Gameplay.Combat.Spells.Visuals;
 using Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime;
@@ -56,6 +57,7 @@ namespace Riftstorm.Game.Combat
 
             SpellTemplate attackSpell = SpellCatalogLoader.GetTemplateOrNull(spellEntry);
 
+            OwnerPredictCastHold(attackSpell);
             RequestCastSpellServerRpc(spellEntry, targetId, Vector3.zero, false);
 
             // Waffen-Angriffs-Spells (Melee-Lunge/sofort gecastete Waffen-Spells)
@@ -63,7 +65,7 @@ namespace Riftstorm.Game.Combat
             // hat gerade via InterruptMovementForCast den Move-Intent gecancelt — hier
             // den Follow-/Auto-Attack-Intent auf das Ziel re-engagieren, statt idle
             // stehen zu bleiben. Der Follow-Update feuert den ersten Schlag, sobald
-            // GCD frei ist und der Spieler (nach einem etwaigen Charge-Impuls) in
+            // der Swing-Timer frei ist und der Spieler (nach einem etwaigen Charge-Impuls) in
             // Waffenreichweite steht.
             if (targetId != 0UL && SpellChainsIntoAutoAttack(attackSpell))
             {
@@ -99,13 +101,13 @@ namespace Riftstorm.Game.Combat
                 ? m_TargetSelection.CurrentTargetId
                 : 0UL;
 
+            OwnerPredictCastHold(SpellCatalogLoader.GetTemplateOrNull(spellEntry));
             RequestCastSpellServerRpc(spellEntry, targetId, worldDestination, true);
         }
 
         /// <summary>
-        /// Server-autoritativer Eingang. Resolvt Spell-Template und Primärziel,
-        /// delegiert die Annahme-/Ablehnungs-Entscheidung an den aktuellen
-        /// Combat-State (Idle akzeptiert, Attacking/Casting/Dead verwerfen).
+        /// Server-autoritativer Eingang einer Cast-Anfrage des Owners; nicht gelernte Spells
+        /// lehnt <see cref="ServerHandleCastRequest"/> ab.
         /// </summary>
         [ServerRpc]
         private void RequestCastSpellServerRpc(
@@ -115,27 +117,21 @@ namespace Riftstorm.Game.Combat
             bool hasCastDestination,
             ServerRpcParams rpcParams = default)
         {
-            ServerBeginSpellCast(
-                spellEntry,
-                targetNetworkObjectId,
-                castDestination,
-                hasCastDestination,
-                rpcParams.Receive.SenderClientId,
-                reportFailures: true);
+            ServerHandleCastRequest(spellEntry, targetNetworkObjectId, castDestination, hasCastDestination, rpcParams.Receive.SenderClientId);
         }
 
         /// <summary>
         /// Gemeinsamer Server-Pfad zum Einleiten eines Casts. Resolvt Spell-Template
         /// und Primaerziel, prueft Self-/Smart-Self-Cast, lehnt waehrend eines
-        /// laufenden Casts/Swings ab und fuehrt das Frueh-Validate
-        /// (Resourcen/Cooldown/GCD/Target/Range/Faction) aus, bevor an den
+        /// laufenden Casts ab und fuehrt das Frueh-Validate
+        /// (Resourcen/Cooldown/GCD bzw. Swing-Timer/Target/Range/Faction) aus, bevor an den
         /// <see cref="PlayerCombatIdleState"/> delegiert wird. Wird sowohl vom
         /// Hotbar-Cast (<see cref="RequestCastSpellServerRpc"/>, mit Fehler-Toasts)
         /// als auch vom Auto-Attack (<see cref="RequestAttackServerRpc"/>, still)
         /// genutzt. <paramref name="reportFailures"/> steuert, ob Ablehnungen per
         /// <see cref="ServerNotifyCastFailed"/> an den Owner gemeldet werden — fuer
-        /// den pro-Frame nachfeuernden Auto-Attack ist das <c>false</c>, um
-        /// Toast-Spam waehrend GCD/Cast zu vermeiden.
+        /// den von selbst nachfeuernden Auto-Attack ist das <c>false</c>, um
+        /// Toast-Spam zu vermeiden.
         /// </summary>
         private void ServerBeginSpellCast(
             int spellEntry,
@@ -212,8 +208,8 @@ namespace Riftstorm.Game.Combat
                 }
             }
 
-            // Wenn der Spieler bereits castet oder swingt, lehnt der State silent ab
-            // (Base.OnCastRequested ist no-op in Casting/Attacking/Dead). Damit der
+            // Wenn der Spieler bereits castet, lehnt der State silent ab
+            // (Base.OnCastRequested ist no-op in Casting/Dead). Damit der
             // Owner trotzdem "Du castest bereits." sieht, hier vor der State-Dispatch
             // explizit reporten.
             if (m_CurrentState != IdleState)
@@ -236,7 +232,7 @@ namespace Riftstorm.Game.Combat
             {
                 if (reportFailures)
                 {
-                    ServerNotifyCastFailed(senderClientId, preValidate);
+                    ServerNotifyCastFailed(senderClientId, preValidate, spellEntry);
                 }
                 return;
             }
@@ -262,6 +258,8 @@ namespace Riftstorm.Game.Combat
             {
                 return;
             }
+
+            m_Stats.ServerNotifyCastStarted(spell);
 
             // Caster Richtung Ziel ausrichten (XZ), bevor wir den Cast-Timer starten —
             // damit gerichtete VFX/Projectile-Spawns einen sinnvollen Forward haben.
@@ -308,38 +306,22 @@ namespace Riftstorm.Game.Combat
             }
 
             SpellExecutionResult result = SpellExecutor.Execute(caster, spell, primaryTarget, destination);
+            ServerResolveItemCast(spellEntry, result.Result == CastResult.Success);
             if (result.Result != CastResult.Success)
             {
-                // CastBar auch bei serverseitig abgelehnter Execute schlie&#223;en
-                // (z. B. fehlende Mana / out-of-range zum Zeitpunkt des Resolves).
                 EndCastClientRpc(false);
-                ServerNotifyCastFailed(OwnerClientId, result.Result);
+                ServerNotifyCastFailed(OwnerClientId, result.Result, spellEntry);
                 return;
             }
+            // Clients zeigen das Visual am Punkt, an dem der Server gewirkt hat (auf die Reichweite begrenzt).
+            destination = result.Destination;
+
+            // Vor dem Cast-Ende senden: der Owner kennt den Swing-Timer, bevor er den naechsten Auto-Attack anfragt.
+            ServerMirrorCooldowns(spellEntry, spell);
 
             // Erfolgreich abgeschlossen — Owner-HUD die CastBar als completed
             // schlie&#223;en lassen.
             EndCastClientRpc(true);
-
-            // Cooldowns sind server-autoritativ (vgl. <see cref="SpellExecutor.StartCooldowns"/>).
-            // Den startenden Cooldown + GCD an den Owner-Client mirroren, damit
-            // <see cref="UI.ActionBarHUD"/> die Sweep-Anzeige rendern kann
-            // (Cooldown-Replikation pro Cast statt Full-State-Sync).
-            int gcdMs = (spell.Attributes & SpellAttributes.Triggered) == 0
-                ? CooldownManager.GcdDurationMs
-                : 0;
-            int cooldownMs = spell.Cooldown > 0 ? spell.Cooldown : 0;
-            if (cooldownMs > 0 || gcdMs > 0)
-            {
-                ClientRpcParams ownerOnly = new()
-                {
-                    Send = new ClientRpcSendParams
-                    {
-                        TargetClientIds = new ulong[] { OwnerClientId },
-                    },
-                };
-                NotifyCooldownStartedClientRpc(spellEntry, cooldownMs, gcdMs, ownerOnly);
-            }
 
             ulong sourceNetId = NetworkObject != null ? NetworkObject.NetworkObjectId : 0UL;
             ulong resolvedTargetNetId = ReferenceEquals(primaryTarget, caster) ? 0UL : targetNetId;
@@ -366,10 +348,7 @@ namespace Riftstorm.Game.Combat
                 dir.z = 0f;
                 if (dir.sqrMagnitude < 0.0001f) { dir = caster.Forward; dir.z = 0f; }
                 if (dir.sqrMagnitude < 0.0001f) { dir = Vector3.down; }
-                dir.Normalize();
-                float rangeMeters = SpellUtils.RangeToMeters(spell.Range);
-                if (rangeMeters <= 0f) { rangeMeters = k_FallbackSkillshotVisualRangeMeters; }
-                groundPoint = origin + dir * rangeMeters;
+                groundPoint = ServerProjectile.SkillshotEndPoint(origin, dir, spell);
                 hasGroundPoint = true;
                 groundDurationMs = 0;
             }
@@ -380,6 +359,7 @@ namespace Riftstorm.Game.Combat
                 groundDurationMs = destination.HasValue ? SpellUtils.CalculateDuration(spell, caster) : 0;
             }
             PlaySpellCastClientRpc(spellEntry, sourceNetId, resolvedTargetNetId, groundPoint, hasGroundPoint, groundDurationMs);
+            ServerPlayTriggeredSpellVisuals(spell, sourceNetId, resolvedTargetNetId);
         }
 
         /// <summary>
@@ -401,6 +381,22 @@ namespace Riftstorm.Game.Combat
             }
             ChangeState(IdleState);
             EndCastClientRpc(false);
+            ServerResolveItemCast(0, false);
+        }
+
+        /// <summary>
+        /// Server-only: bricht den laufenden Cast ab und meldet dem Owner den Grund als
+        /// Toast (Stun, Silence, Schaden ...). Ausserhalb von <see cref="CastingState"/> ein No-Op.
+        /// </summary>
+        /// <param name="reason">Grund des Abbruchs.</param>
+        public void ServerInterruptCast(CastResult reason)
+        {
+            if (!IsServer || m_CurrentState != CastingState)
+            {
+                return;
+            }
+            ServerInterruptCast();
+            ServerNotifyCastFailed(OwnerClientId, reason);
         }
 
         // -------------------------------------------------------------------------
@@ -429,10 +425,18 @@ namespace Riftstorm.Game.Combat
         {
             TryTriggerCasterPose(spellEntry);
             TryTriggerCasterParticles(spellEntry);
+            TryTriggerCasterSprites(spellEntry);
             TryTriggerCasterSound(spellEntry);
             TryShowRangedForCast(spellEntry);
 
-            if (!IsOwner || castSeconds <= 0f)
+            if (!IsOwner)
+            {
+                return;
+            }
+            SpellTemplate spell = SpellCatalogLoader.GetTemplateOrNull(spellEntry);
+            bool holdsCaster = spell != null && CastInterruptRules.HoldsCasterInPlace(spell);
+            m_OwnerPrediction.NotifyCastStarted(holdsCaster, castSeconds, Time.unscaledTime);
+            if (castSeconds <= 0f)
             {
                 return;
             }
@@ -456,11 +460,16 @@ namespace Riftstorm.Game.Combat
                 CasterParticleSpawner.Stop(m_ActiveCasterParticles);
                 m_ActiveCasterParticles = null;
             }
+            if (!completed)
+            {
+                StopCasterSprites();
+            }
             TryHideRangedAfterCast();
             if (!IsOwner)
             {
                 return;
             }
+            m_OwnerPrediction.NotifyCastEnded();
             m_MoveCommands?.ResumeHeldMovementAfterCast();
             OwnerCastEnded?.Invoke(completed);
         }
@@ -507,11 +516,10 @@ namespace Riftstorm.Game.Combat
         /// <summary>
         /// Server-Helper: schickt einen <see cref="CastResult"/>-Fehler nur an den
         /// Cast-anfordernden Client (Owner). HUD (<see cref="UI.CastFailedToastHUD"/>)
-        /// rendert daraus &uuml;ber <see cref="CastResultStrings.Get"/> einen
-        /// kurzlebigen Screen-Toast. Self-Host (IsServer &amp;&amp; IsOwner) wird
-        /// trivial mitversorgt &#8212; ClientRpc liefert auch an den lokalen Client.
+        /// rendert daraus &uuml;ber <see cref="CastResultStrings"/> einen kurzlebigen Screen-Toast;
+        /// <paramref name="spellEntry"/> (0 = unbekannt) laesst ihn Voraussetzungen beim Namen nennen.
         /// </summary>
-        internal void ServerNotifyCastFailed(ulong targetClientId, CastResult result)
+        internal void ServerNotifyCastFailed(ulong targetClientId, CastResult result, int spellEntry = 0)
         {
             if (!IsServer || result == CastResult.Success)
             {
@@ -524,53 +532,23 @@ namespace Riftstorm.Game.Combat
                     TargetClientIds = new ulong[] { targetClientId },
                 },
             };
-            NotifyCastFailedClientRpc((byte)result, targetOnly);
+            NotifyCastFailedClientRpc((byte)result, spellEntry, targetOnly);
         }
 
         /// <summary>
         /// Owner-only Fanout der Cast-Fehlerursache. Wird vom HUD &uuml;ber
-        /// <see cref="OwnerCastFailed"/> konsumiert &#8212; analog zu
-        /// <see cref="OwnerCastStarted"/>/<see cref="OwnerCastEnded"/>.
+        /// <see cref="OwnerCastFailed"/> konsumiert; <see cref="LastFailedCastSpellEntry"/> nennt den Spell.
         /// </summary>
         [ClientRpc]
-        private void NotifyCastFailedClientRpc(byte resultCode, ClientRpcParams _ = default)
+        private void NotifyCastFailedClientRpc(byte resultCode, int spellEntry, ClientRpcParams _ = default)
         {
             if (!IsOwner)
             {
                 return;
             }
+            m_OwnerPrediction.NotifyCastFailed();
+            LastFailedCastSpellEntry = spellEntry;
             OwnerCastFailed?.Invoke((CastResult)resultCode);
-        }
-
-        /// <summary>
-        /// Mirror des frisch gestarteten Spell-Cooldowns + GCD an den Owner-Client.
-        /// Server hat die Cooldowns ueber <see cref="SpellExecutor.StartCooldowns"/>
-        /// bereits server-autoritativ angelegt &#8212; dieser RPC schiebt dieselben
-        /// Daten an den Owner, damit <see cref="UI.ActionBarHUD"/> auch auf
-        /// remote Clients den Sweep + Remaining-Sekunden anzeigt.
-        /// Cooldowns sind idempotent (<see cref="CooldownManager.StartCooldown"/>
-        /// ueberschreibt), daher ist Self-Host (Server == Owner) harmlos.
-        /// </summary>
-        [ClientRpc]
-        private void NotifyCooldownStartedClientRpc(int spellEntry, int cooldownMs, int gcdMs, ClientRpcParams _ = default)
-        {
-            if (!IsOwner || m_Stats == null)
-            {
-                return;
-            }
-            CooldownManager cd = ((ICombatUnit)m_Stats).Cooldowns;
-            if (cd == null)
-            {
-                return;
-            }
-            if (cooldownMs > 0)
-            {
-                cd.StartCooldown(spellEntry, cooldownMs);
-            }
-            if (gcdMs > 0)
-            {
-                cd.StartGcd(gcdMs);
-            }
         }
 
     }

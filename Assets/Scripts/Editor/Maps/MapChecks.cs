@@ -208,13 +208,19 @@ namespace Riftstorm.EditorTools
             return (problems.Count == 0 ? "PASS: " : "FAIL: ") + result + ".";
         }
 
-        /// <summary>Placed NPCs need a known template, a distinct in-scene network id and no observers at spawn.</summary>
+        /// <summary>
+        /// Placed NPCs need a known template, a distinct in-scene network id and no observers at spawn.
+        /// The spawn data (respawn, wander, call for help) is reported so a stale map build shows.
+        /// </summary>
         private static string CheckNpcs(WorldMaps maps)
         {
             int mask = 1 << WorldCollision2D.ObstacleLayer;
             int obstructed = 0;
             int unknownTemplate = 0;
             int observed = 0;
+            int neverRespawning = 0;
+            int wandering = 0;
+            int callingForHelp = 0;
             HashSet<uint> hashes = new();
             FlareNpcSpawner[] npcs = maps.GetComponentsInChildren<FlareNpcSpawner>(true);
             foreach (FlareNpcSpawner npc in npcs)
@@ -228,9 +234,14 @@ namespace Riftstorm.EditorTools
                 NetworkObject networkObject = npc.GetComponent<NetworkObject>();
                 if (networkObject.SpawnWithObservers) { observed++; }
                 hashes.Add(new SerializedObject(networkObject).FindProperty("GlobalObjectIdHash").uintValue);
+                NpcSpawnSettings spawn = npc.GetComponent<NpcController>().SpawnSettings;
+                if (spawn.RespawnSeconds <= 0f) { neverRespawning++; }
+                if (spawn.WanderCells > 0f) { wandering++; }
+                if (spawn.CallForHelp) { callingForHelp++; }
             }
             string result = $"{npcs.Length} NPCs, {obstructed} inside obstacles, {unknownTemplate} without template, " +
-                $"{hashes.Count} distinct network ids, {observed} spawning with observers";
+                $"{hashes.Count} distinct network ids, {observed} spawning with observers, " +
+                $"{neverRespawning} never respawning, {wandering} wandering, {callingForHelp} calling for help";
             bool passed = npcs.Length > 0 && unknownTemplate == 0 && hashes.Count == npcs.Length && observed == 0;
             // The source data places a few spawns on blocked cells; that is reported, not treated as an error.
             return "all maps: " + (passed ? "PASS: " : "FAIL: ") + result + ".";

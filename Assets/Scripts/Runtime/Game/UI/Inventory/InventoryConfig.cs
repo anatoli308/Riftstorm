@@ -80,6 +80,9 @@ namespace Riftstorm.Game.UI.Inventory
         /// <summary>Schriftgroesse des Stack-Count-Labels rechts-unten im Slot.</summary>
         public float countFontSize = 11f;
 
+        /// <summary>Breite des Rahmens in der Qualitaetsfarbe um einen belegten Slot (Pixel).</summary>
+        public float qualityBorderWidth = 2f;
+
         // ---------------------------------------------------------------------
         // Gold-Anzeige (Phase 17 Placeholder; PlayerWallet folgt spaeter)
         // ---------------------------------------------------------------------
@@ -90,6 +93,12 @@ namespace Riftstorm.Game.UI.Inventory
         public float goldBottom = 22f;
         /// <summary>Schriftgroesse des Gold-Labels.</summary>
         public float goldFontSize = 16f;
+        /// <summary>Muenz-Icon links neben dem Gold-Label; leer oder fehlend = kein Icon.</summary>
+        public string goldIconTexture = "item_icons/icon_item_coin01";
+        /// <summary>Kantenlaenge des Muenz-Icons in Pixeln.</summary>
+        public float goldIconSize = 28f;
+        /// <summary>Abstand zwischen Muenz-Icon und Gold-Label.</summary>
+        public float goldIconSpacing = 6f;
 
         // ---------------------------------------------------------------------
         // Input

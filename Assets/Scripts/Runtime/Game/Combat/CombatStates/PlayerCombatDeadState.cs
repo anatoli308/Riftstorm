@@ -1,5 +1,3 @@
-using Riftstorm.Gameplay.Combat;
-
 namespace Riftstorm.Game.Combat.CombatStates
 {
     /// <summary>
@@ -9,12 +7,6 @@ namespace Riftstorm.Game.Combat.CombatStates
     /// </summary>
     public sealed class PlayerCombatDeadState : PlayerCombatState
     {
-        /// <inheritdoc/>
-        public override void OnAttackRequested(WeaponDefinition weapon)
-        {
-            // Tote schlagen nicht — Anfrage verwerfen.
-        }
-
         /// <inheritdoc/>
         public override void OnDeath()
         {

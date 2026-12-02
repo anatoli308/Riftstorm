@@ -69,10 +69,17 @@ namespace Riftstorm.Game.Npc
             m_Table[unitId] = next;
         }
 
-        /// <summary>Entfernt einen Eintrag (z. B. nach Tod / Despawn / Leash).</summary>
-        public void RemoveThreat(ulong unitId)
+        /// <summary>Entfernt einen Eintrag (z. B. nach Tod / Despawn / Leash / Stealth).</summary>
+        /// <returns><c>true</c>, wenn die Einheit in der Tabelle stand.</returns>
+        public bool RemoveThreat(ulong unitId)
         {
-            m_Table.Remove(unitId);
+            return m_Table.Remove(unitId);
+        }
+
+        /// <summary>True, wenn die Einheit in der Tabelle steht, auch mit Threat 0.</summary>
+        public bool HasEntry(ulong unitId)
+        {
+            return m_Table.ContainsKey(unitId);
         }
 
         /// <summary>Liefert den aktuellen Threat-Wert oder 0.</summary>

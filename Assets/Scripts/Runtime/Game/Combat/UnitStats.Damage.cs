@@ -35,6 +35,11 @@ namespace Riftstorm.Game.Combat
             {
                 return;
             }
+            // Auch ausgewichene oder absorbierte Angriffe sind Kampfhandlungen.
+            if (!IsDead)
+            {
+                ServerMarkCombatWith(attacker);
+            }
             if (IsDead || info.FinalDamage <= 0)
             {
                 // Trotzdem den Client-Fanout schicken, damit Miss/Dodge/Block-FX laufen können.
@@ -45,9 +50,9 @@ namespace Riftstorm.Game.Combat
             // Zentrales SchoolImmunity-Gate: greift fuer JEDEN Schadenspfad
             // (Melee, Spell, DoT-Tick, Environment) — damit auch periodische
             // Auren gegen eine Immunitaet (z. B. Divine Protection) verpuffen.
-            // <see cref="DamageInfo.School"/> traegt den Schul-Index; Melee/
-            // Waffenschaden nutzt den Default 0 (Physical).
-            if (m_Auras != null && m_Auras.HasSchoolImmunity((SpellSchool)info.School))
+            // <see cref="DamageInfo.School"/> traegt den Schul-Index; 0 gilt als physisch.
+            SpellSchool school = SpellSchools.FromIndex(info.School);
+            if (m_Auras != null && m_Auras.HasSchoolImmunity(school))
             {
                 m_Auras.TriggerImmuneProc();
                 BroadcastDamageClientRpc(0, (byte)HitResult.Immune);
@@ -61,7 +66,7 @@ namespace Riftstorm.Game.Combat
             int absorbed = 0;
             if (m_Auras != null && incomingDamage > 0)
             {
-                absorbed = m_Auras.ConsumeAbsorbShield(incomingDamage);
+                absorbed = m_Auras.ConsumeAbsorbShield(incomingDamage, school);
                 if (absorbed > 0)
                 {
                     incomingDamage -= absorbed;
@@ -79,14 +84,9 @@ namespace Riftstorm.Game.Combat
             int newHp = Mathf.Max(0, previousHp - incomingDamage);
             m_CurrentHp.Value = newHp;
 
-            // "Until struck by damage"-Auren (Bind Spirit, Deep Freeze,
-            // Blindside) brechen sobald ueberhaupt Schaden landet — vor
-            // dem Death-Pfad, damit auch toedlicher Hit konsistent das
-            // CC entfernt (relevant fuer Replays/Statesync).
-            if (m_Auras != null)
-            {
-                m_Auras.NotifyDamageTaken();
-            }
+            // Vor dem Death-Pfad, damit auch ein toedlicher Treffer Auren und Cast
+            // konsistent beendet.
+            ServerHandleDamageInterrupts(attacker, info.IsPeriodic);
 
             BroadcastDamageClientRpc(incomingDamage, (byte)info.HitResult);
 
@@ -101,17 +101,30 @@ namespace Riftstorm.Game.Combat
 
             if (newHp == 0)
             {
-                try
-                {
-                    OnServerDied?.Invoke();
-                }
-                catch (Exception ex)
-                {
-                    Debug.LogException(ex, this);
-                }
-
-                TryTriggerReincarnationRevive();
+                ServerHandleDeath(attacker);
             }
+        }
+
+        /// <summary>
+        /// Server-only: meldet den Tod, beendet den Kampf-Zustand und entfernt alle
+        /// Auren bis auf die aus <see cref="AuraDeathRules.SurvivesDeath"/>. Erst danach
+        /// darf Reincarnation den Tod aufheben.
+        /// </summary>
+        /// <param name="killer">Einheit mit dem toedlichen Treffer oder <c>null</c>.</param>
+        private void ServerHandleDeath(UnitStats killer)
+        {
+            try
+            {
+                OnServerDied?.Invoke(killer);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex, this);
+            }
+
+            ServerLeaveCombat();
+            m_Auras.ClearAll();
+            TryTriggerReincarnationRevive();
         }
 
         // -------------------------------------------------------------------------

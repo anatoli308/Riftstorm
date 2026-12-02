@@ -5,6 +5,7 @@ using Riftstorm.Management.FontManagement;
 using Riftstorm.Gameplay.Combat;
 using Riftstorm.Gameplay.Combat.Spells.Visuals;
 using Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime;
+using Riftstorm.Gameplay.Progression;
 using Riftstorm.Management.SoundManagement;
 using Riftstorm.Management.TextureManagement;
 using Tolik.Riftstorm.Runtime.ConnectionManagement;
@@ -123,12 +124,17 @@ namespace Tolik.Riftstorm.Runtime.ApplicationLifecycle
 
         /// <summary>
         /// Files that synchronous loaders read: the catalog tables (<c>_*.json</c>), the
-        /// UI configs, MUGEN stat sidecars, the particle atlas and the UI/icon textures.
+        /// UI configs, the combat tuning, the progression data, the map list with the parallax
+        /// layers, MUGEN stat sidecars, the particle atlas and the UI/icon textures.
         /// </summary>
         static bool IsBootContent(string relativePath)
         {
             string fileName = relativePath.Substring(relativePath.LastIndexOf('/') + 1);
             return relativePath.StartsWith("interface/", StringComparison.OrdinalIgnoreCase)
+                || relativePath.Equals("maps/maps.json", StringComparison.OrdinalIgnoreCase)
+                || relativePath.Equals("maps/parallax.json", StringComparison.OrdinalIgnoreCase)
+                || relativePath.Equals(CombatTuningLoader.RelativePath, StringComparison.OrdinalIgnoreCase)
+                || relativePath.StartsWith(ProgressionLoader.SubFolder + "/", StringComparison.OrdinalIgnoreCase)
                 || relativePath.StartsWith("Art/interface/", StringComparison.OrdinalIgnoreCase)
                 || relativePath.StartsWith("Art/item_icons/", StringComparison.OrdinalIgnoreCase)
                 || relativePath.StartsWith("Art/spell_icons/", StringComparison.OrdinalIgnoreCase)
@@ -138,11 +144,13 @@ namespace Tolik.Riftstorm.Runtime.ApplicationLifecycle
                     && fileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase));
         }
 
-        /// <summary>Spell frame textures: too many to block the start, fetched while the client is already usable.</summary>
+        /// <summary>Spell frame textures, power sheets and parallax images: too many to block the start, fetched while the client is already usable.</summary>
         static bool IsBackgroundContent(string relativePath)
         {
             return relativePath.StartsWith("Art/spells/", StringComparison.OrdinalIgnoreCase)
-                || relativePath.StartsWith("Art/spells2/", StringComparison.OrdinalIgnoreCase);
+                || relativePath.StartsWith("Art/spells2/", StringComparison.OrdinalIgnoreCase)
+                || relativePath.StartsWith("Art/powers/", StringComparison.OrdinalIgnoreCase)
+                || relativePath.StartsWith("Art/misc/parallax/", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
@@ -151,8 +159,9 @@ namespace Tolik.Riftstorm.Runtime.ApplicationLifecycle
         /// </summary>
         void RegisterPureServices()
         {
-            // Lokale Steuerungs-Einstellungen (PlayerPrefs); Settings-View schreibt, Input liest.
+            // Lokale Steuerungs- und Anzeige-Einstellungen (PlayerPrefs); Settings-View schreibt, Input und Kamera lesen.
             ServiceLocator.Register(new ControlSettings());
+            ServiceLocator.Register(new DisplaySettings());
 
             m_WeaponLoader = new WeaponCatalogLoader();
             ServiceLocator.Register(m_WeaponLoader);

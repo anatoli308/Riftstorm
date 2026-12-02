@@ -21,7 +21,7 @@ namespace Riftstorm.Game.Npc
     /// FLARE source-server-AI (<c>Server/src/AI/NpcAI.cpp</c>):
     /// 4-State-Machine <see cref="NpcAIState"/> (Idle/Combat/Evading/Dead),
     /// skalare Reichweiten-Checks (kein Frame-Box-Test, kein Mugen-Volumen),
-    /// Schaden ueber <see cref="CombatFormulas.CalculateMeleeDamage"/>.
+    /// Schaden ueber die Effekte der Auto-Attack-Spells (<see cref="SpellExecutor"/>).
     ///
     /// <para>
     /// <b>Wichtig:</b> FLARE prueft Treffer rein per Distanz —
@@ -50,19 +50,7 @@ namespace Riftstorm.Game.Npc
         [SerializeField] private UnitCombatVisuals m_Visuals;
         [SerializeField] private FlareCharacter m_Character;
 
-        [Header("AI-Reichweiten (Kartenzellen, Fusspunkt zu Fusspunkt)")]
-        [Tooltip("Source-Default DEFAULT_AGGRO_RANGE=5. Auto-Aggro-Suchradius fuer Hostile-Mobs.")]
-        [SerializeField, Min(0f)] private float m_AggroRange = 5f;
-
-        [Tooltip("Source-Default DEFAULT_MELEE_RANGE=3. Skalare Nahkampf-Reichweite.")]
-        [SerializeField, Min(0f)] private float m_MeleeRange = 3f;
-
-        [Tooltip("Riftstorm-Erweiterung: max. Reichweite fuer Ranged-Auto-Attacks (nur NPCs mit ranged_weapon_value>0). Das Original hat hierfuer kein Datenfeld.")]
-        [SerializeField, Min(0f)] private float m_RangedRange = 20f;
-
-        [Tooltip("Source-Default DEFAULT_LEASH_RANGE=50. Distanz vom Spawn-Punkt, ab der der NPC evadiert.")]
-        [SerializeField, Min(0f)] private float m_LeashRange = 50f;
-
+        [Header("Aggro-Scan")]
         [Tooltip("Wenn aktiv, ignoriert die Aggro-Suche Trigger-Collider auf Players nicht.")]
         [SerializeField] private bool m_IncludeTriggers = true;
 
@@ -70,9 +58,6 @@ namespace Riftstorm.Game.Npc
         [SerializeField] private LayerMask m_TargetLayerMask = ~0;
 
         [Header("Bewegung")]
-        [Tooltip("Multiplikator auf WalkSpeed im Evading-State. Source: EVADE_SPEED_MULTIPLIER=2.0f.")]
-        [SerializeField, Min(1f)] private float m_EvadeSpeedMultiplier = 2.0f;
-
         [Tooltip("Toleranz (Meter) fuer 'am Home angekommen' im Evading-State.")]
         [SerializeField, Min(0.05f)] private float m_HomeArrivalDistance = 0.5f;
 
@@ -90,8 +75,11 @@ namespace Riftstorm.Game.Npc
         [SerializeField] private string m_AnimStance = "stance";
         [SerializeField] private string m_AnimRun = "run";
 
-        [Header("Debug")]
-        [SerializeField] private bool m_ShowGizmos = true;
+        [Header("Spawn-Daten (vom Karten-Import pro Instanz gesetzt)")]
+        [SerializeField] private NpcSpawnSettings m_Spawn = new();
+
+        /// <summary>Respawn-, Wander- und Hilferuf-Daten dieses platzierten NPCs.</summary>
+        public NpcSpawnSettings SpawnSettings => m_Spawn;
 
         // -------------------------------------------------------------------
         // Netzwerk-State
@@ -215,42 +203,41 @@ namespace Riftstorm.Game.Npc
         /// </summary>
         public void AddIncomingThreat(ulong sourceGuid, int amount)
         {
-            if (!IsServer || amount == 0 || sourceGuid == 0UL) { return; }
+            if (!IsServer || amount == 0 || sourceGuid == 0UL || !NpcThreatRules.AcceptsThreat(m_State)) { return; }
             m_Threat.AddThreat(sourceGuid, amount);
             MirrorThreatToSource(sourceGuid);
         }
 
-        // Runtime-Daten fuer die Template-Spell-Slots. Dynamisch dimensioniert
-        // aus NpcTemplate.SpellSlots (beliebig viele Slots moeglich).
-        private NpcSpellSlotRuntime[] m_SpellSlots = System.Array.Empty<NpcSpellSlotRuntime>();
-        private int m_ActiveSpellSlotCount;
+        // Wann welcher Template-Spell-Slot zuendet (Intervall, Chance, Cooldown).
+        private readonly NpcSpellSchedule m_SpellSchedule = new(RollPercent);
 
-        // Primary-/Notfall-Spell (Port von Npc::m_primarySpellId). Eigener
-        // Cooldown-Gate, da SpellCaster.Validate Cooldowns fuer Nicht-Spieler
-        // ignoriert und der Primary keine eigene Interval/Cooldown-Spalte hat.
-        private int m_PrimarySpellId;
-        private float m_PrimaryNextReadyAt;
+        // Grundangriff aus der Distanz (spell_primary bzw. Schuss mit Fernkampfwaffe).
+        private readonly NpcRangedAttack m_Ranged = new();
 
-        // Sentinel fuer SelectSpellSlotToCast: Primary statt regulaerem Slot.
-        private const int k_PrimarySlotSentinel = -2;
+        // Umherwandern im Idle-State und Wiederkehr nach dem Tod (Spawn-Daten).
+        private readonly NpcWander m_Wander = new(Random01);
+        private NpcRespawnTimer m_Respawn;
 
-        // HP-Schwelle (Prozent), ab der der Primary als Notfall-Spell mit
-        // hoechster Prioritaet zuendet. Port von NpcAI::selectSpellToCast
-        // (healthPct <= 30).
-        private const float k_EmergencyHealthPct = 30f;
+        private static float RollPercent() => UnityEngine.Random.value * 100f;
 
-        // Anti-Spam-GCD fuer den Primary, falls spell_template.cooldown == 0.
-        // Verhindert Casts mit voller Server-Tickrate.
-        private const float k_PrimaryGcdFallbackSec = 1.5f;
+        private static float Random01() => UnityEngine.Random.value;
 
-        // Basis-Auto-Attack-Spells (wie beim Spieler): Spell 81 "Melee Swing"
-        // (Effekt MeleeAtk) und Spell 82 "Ranged Attack" (Effekt RangedAtk).
-        // Beide haben keine Effekt-Daten ⇒ 100%-Waffenschaden-Pfad in
+        // Slot-Index eines Casts, der nicht aus einem Spell-Slot stammt (Grundangriff).
+        private const int k_NoSpellSlot = -1;
+
+        // Server-Sperre fuer Auto-Attacks, solange die Cast-Pose eines Spells laeuft.
+        private float m_AttackLockUntil;
+
+        // Das Ziel wird in diesem Abstand im Kampf gehalten, nicht pro Frame.
+        private const float k_CombatMarkIntervalSec = 1f;
+        private float m_NextCombatMarkAt;
+
+        // Basis-Auto-Attack-Spell (wie beim Spieler): Spell 81 "Melee Swing"
+        // (Effekt MeleeAtk) ohne Effekt-Daten ⇒ 100%-Waffenschaden-Pfad in
         // SpellExecutor/CombatFormulas. Dadurch erhalten NPC-Auto-Attacks
         // dieselbe Schul-Immunity-/Avoidance-Behandlung wie der Spieler
         // (u. a. Focused Evasion).
         private const int k_MeleeAutoAttackSpellId = 81;
-        private const int k_RangedAutoAttackSpellId = 82;
 
         // -------------------------------------------------------------------
         // Cast-Time + GCD — Port der Spieler-Cast-Pipeline
@@ -265,7 +252,7 @@ namespace Riftstorm.Game.Npc
         private bool m_CastInProgress;
         private float m_CastEndsAt;
         private int m_CastSpellId;
-        private int m_CastSlotIndex;
+        private int m_CastSlotIndex = k_NoSpellSlot;
         private UnitStats m_CastTarget;
 
         // Client-seitige Overhead-Cast-Bar. Wird lazy zur Laufzeit ergaenzt
@@ -307,22 +294,22 @@ namespace Riftstorm.Game.Npc
         public float LocalCastDurationSeconds => m_LocalCastDurationSeconds;
 
         // Globaler Cooldown (GCD), shared ueber alle Spells. Verhindert, dass
-        // ein NPC mehrere Spells back-to-back im selben Tick zuendet — exakt
-        // wie der Spieler (CooldownManager.GcdDurationMs).
+        // ein NPC mehrere Spells back-to-back im selben Tick zuendet. Dauer:
+        // NpcTuning.GlobalCooldownSeconds.
         private float m_GcdReadyAt;
 
-        // GCD-Dauer in Sekunden, 1:1 aus der Spieler-Konstante abgeleitet (1.5 s).
-        private const float k_GcdSec = CooldownManager.GcdDurationMs / 1000f;
-
         // Template-Daten via BindTemplate (kein Mugen, kein ScriptableObject).
+        // Reichweiten und Schlagtakt: 0 = Standard aus NpcTuning.
         private int m_Faction;
-        private int m_WeaponValue = 10;
-        private float m_MeleeCooldownSec = 2.0f;
+        private int m_WeaponValue;
+        private float m_MeleeCooldownSec;
+        private float m_AggroRangeOverride;
+        private float m_MeleeRangeOverride;
+        private float m_LeashRangeOverride;
 
-        // Ranged-Auto-Attack-Daten (ranged_weapon_value/ranged_speed). Aktiv nur
-        // wenn HasRangedWeapon. Cadence-Fallback 2 s analog Melee.
-        private int m_RangedWeaponValue;
-        private float m_RangedCooldownSec = 2.0f;
+        private float MeleeCooldownSec => m_MeleeCooldownSec > 0f
+            ? m_MeleeCooldownSec
+            : NpcTuning.Current.DefaultMeleeIntervalMs / 1000f;
 
         // FLARE-Model-Name (via BindModelName) zum Aufloesen der Combat-Sounds
         // aus _sounds.json. Client-seitig gesetzt; leer => stille Wiedergabe.
@@ -350,14 +337,7 @@ namespace Riftstorm.Game.Npc
         /// </summary>
         private GameObject m_ActiveCasterParticles;
 
-        /// <summary>
-        /// Fallback-Reichweite (Meter) fuer das gerichtete Skillshot-Visual,
-        /// falls der Spell keine verwertbare Range traegt. Spiegelt die
-        /// Konstante aus <see cref="PlayerCombat"/>.
-        /// </summary>
-        private const float k_FallbackSkillshotVisualRangeMeters = 12f;
-
-        // Home-Position fuer Leash/Evade. Wird einmalig beim ersten Server-Tick gesetzt.
+        // Home-Position fuer Leash/Evade/Wander/Respawn. Wird beim Netcode-Spawn auf dem Server gesetzt.
         private Vector3 m_HomePosition;
         private bool m_HomeInitialized;
 
@@ -397,25 +377,6 @@ namespace Riftstorm.Game.Npc
         // Knapp unterhalb der menschlichen Flicker-Wahrnehmungsschwelle (~100 ms).
         private const int k_MovingStopGraceTicks = 3;
 
-        /// <summary>
-        /// Laufzeitzustand eines NPC-Spell-Slots (Template + Timestamps in Sekunden).
-        /// <para>
-        /// <see cref="IntervalSec"/> gate't die Auswahl-Frequenz ("wie oft darf der
-        /// Slot einen Cast-Versuch machen"), <see cref="CooldownSec"/> gate't den
-        /// erfolgreichen Cast selbst. Beide Werte kommen aus
-        /// <see cref="NpcTemplate.GetSpellSlot(int)"/>.
-        /// </para>
-        /// </summary>
-        private struct NpcSpellSlotRuntime
-        {
-            public int SpellId;
-            public float ChancePct;
-            public float IntervalSec;
-            public float CooldownSec;
-            public float NextAttemptAt;
-            public float NextReadyAt;
-        }
-
         // -------------------------------------------------------------------
         // Visual-Tracking (alle Peers)
         // -------------------------------------------------------------------
@@ -445,6 +406,8 @@ namespace Riftstorm.Game.Npc
             {
                 m_Visuals.BindCharacter(character);
             }
+            // Die Sprites entstehen asynchron; ein bereits ausgeblendeter Leichnam bleibt es.
+            m_Corpse?.Refresh();
         }
 
         /// <summary>
@@ -471,36 +434,22 @@ namespace Riftstorm.Game.Npc
             {
                 return;
             }
+            m_Template = tpl;
             m_Faction = tpl.Faction;
-            // weapon_value=-1 ist DB-Sentinel "Default". Source: DEFAULT_WEAPON_VALUE=10.
-            m_WeaponValue = tpl.WeaponValue > 0 ? tpl.WeaponValue : 10;
+            NpcTuning tuning = NpcTuning.Current;
+            // weapon_value=-1 ist DB-Sentinel "Default".
+            m_WeaponValue = tpl.WeaponValue > 0 ? tpl.WeaponValue : tuning.DefaultWeaponValue;
             // melee_speed liegt im JSON in Millisekunden (z. B. 2000). Source:
-            // attackTimer = npc->getMeleeSpeed() / 1000.0f. Sentinel/0 => 2 s.
-            float meleeMs = tpl.MeleeSpeed > 0f ? tpl.MeleeSpeed : 2000f;
-            m_MeleeCooldownSec = Mathf.Max(0.1f, meleeMs / 1000f);
-            // Ranged-Auto-Attack: nur scharf, wenn ranged_weapon_value>0
-            // (HasRangedWeapon). ranged_speed liegt analog melee_speed in ms vor;
-            // Sentinel/0 ⇒ 2 s Cadence.
-            m_RangedWeaponValue = Mathf.Max(0, tpl.RangedWeaponValue);
-            float rangedMs = tpl.RangedSpeed > 0f ? tpl.RangedSpeed : 2000f;
-            m_RangedCooldownSec = Mathf.Max(0.1f, rangedMs / 1000f);
+            // attackTimer = npc->getMeleeSpeed() / 1000.0f. Sentinel/0 => Standard.
+            float meleeMs = tpl.MeleeSpeed > 0f ? tpl.MeleeSpeed : tuning.DefaultMeleeIntervalMs;
+            m_MeleeCooldownSec = Mathf.Max(tuning.MinMeleeIntervalSeconds, meleeMs / 1000f);
             // Range-Felder aus Template uebernehmen, wenn vom JSON gesetzt (>0). Sentinel
-            // <=0 ⇒ Inspector-Default behalten (entspricht Source-Constants
-            // DEFAULT_AGGRO_RANGE=5, DEFAULT_MELEE_RANGE=3, DEFAULT_LEASH_RANGE=50).
+            // <=0 ⇒ Standard aus NpcTuning (npc/_scaling.json).
             // Source bindet nur leash_range pro NPC; aggro/melee sind dort globale
             // constexpr. Riftstorm-Erweiterung: alle drei pro Template tunebar.
-            if (tpl.AggroRange > 0f)
-            {
-                m_AggroRange = tpl.AggroRange;
-            }
-            if (tpl.MeleeRange > 0f)
-            {
-                m_MeleeRange = tpl.MeleeRange;
-            }
-            if (tpl.LeashRange > 0f)
-            {
-                m_LeashRange = tpl.LeashRange;
-            }
+            m_AggroRangeOverride = Mathf.Max(0f, tpl.AggroRange);
+            m_MeleeRangeOverride = Mathf.Max(0f, tpl.MeleeRange);
+            m_LeashRangeOverride = Mathf.Max(0f, tpl.LeashRange);
 
             ConfigureSpellSlots(tpl);
 
@@ -537,53 +486,33 @@ namespace Riftstorm.Game.Npc
         }
 
         /// <summary>
-        /// Uebernimmt die flachen SQL-Spell-Slots aus dem Template in einen
-        /// kompakt dimensionierten Runtime-Array-Cache plus den Primary-Spell.
-        /// JSON-Werte sind Millisekunden; im Tick arbeiten wir in Sekunden
-        /// (Time.time). Die Array-Groesse folgt <see cref="NpcTemplate.SpellSlots"/>,
-        /// d. h. beliebig viele Slots werden unterstuetzt.
+        /// Uebernimmt die Spell-Slots des Templates in den <see cref="NpcSpellSchedule"/> und den
+        /// Grundangriff aus der Distanz in <see cref="NpcRangedAttack"/>. Slots mit unbekanntem
+        /// Spell werden abgeschaltet.
         /// </summary>
         private void ConfigureSpellSlots(NpcTemplate tpl)
         {
-            m_ActiveSpellSlotCount = 0;
-            m_PrimaryNextReadyAt = 0f;
-
-            // Primary-/Notfall-Spell uebernehmen und gegen den Katalog pruefen.
-            m_PrimarySpellId = tpl.SpellPrimary > 0 ? tpl.SpellPrimary : 0;
-            if (m_PrimarySpellId > 0 && !SpellCatalogLoader.TryGetTemplate(m_PrimarySpellId, out _))
+            int rangedSpellId = NpcAttackStanceRules.RangedAttackSpell(tpl.AiType, tpl.SpellPrimary, tpl.RangedWeaponValue);
+            SpellTemplate rangedSpell = null;
+            if (rangedSpellId > 0 && !SpellCatalogLoader.TryGetTemplate(rangedSpellId, out rangedSpell))
             {
-                Debug.LogWarning($"[NpcController] Unbekannter Primary-Spell {m_PrimarySpellId} von NPC '{tpl.Name}' ({tpl.Entry}).");
-                m_PrimarySpellId = 0;
+                Debug.LogWarning($"[NpcController] Unbekannter Fernangriffs-Spell {rangedSpellId} von NPC '{tpl.Name}' ({tpl.Entry}).");
             }
+            // Der Grundangriff eines Casters folgt ohne ranged_speed dem NPC-GCD.
+            NpcTuning tuning = NpcTuning.Current;
+            float fallbackCadence = rangedSpellId == NpcAttackStanceRules.RangedAutoAttackSpellId
+                ? tuning.RangedWeaponIntervalSeconds
+                : tuning.GlobalCooldownSeconds;
+            m_Ranged.Configure(rangedSpell, NpcAttackStanceRules.CadenceSeconds(tpl.RangedSpeed, fallbackCadence));
 
             IReadOnlyList<NpcSpellSlotData> slots = tpl.SpellSlots;
-            int count = slots.Count;
-            if (m_SpellSlots.Length != count)
+            m_SpellSchedule.Configure(slots);
+            for (int i = 0; i < slots.Count; i++)
             {
-                m_SpellSlots = count > 0 ? new NpcSpellSlotRuntime[count] : System.Array.Empty<NpcSpellSlotRuntime>();
-            }
-
-            for (int i = 0; i < count; i++)
-            {
-                NpcSpellSlotData data = slots[i];
-                int id = data.Id;
-                if (id > 0 && !SpellCatalogLoader.TryGetTemplate(id, out _))
+                if (!SpellCatalogLoader.TryGetTemplate(slots[i].Id, out _))
                 {
-                    Debug.LogWarning($"[NpcController] Unbekannter Spell {id} in Slot {i + 1} von NPC '{tpl.Name}' ({tpl.Entry}).");
-                    id = 0;
-                }
-                m_SpellSlots[i] = new NpcSpellSlotRuntime
-                {
-                    SpellId = id > 0 ? id : 0,
-                    ChancePct = Mathf.Clamp(data.ChancePct, 0f, 100f),
-                    IntervalSec = data.IntervalMs > 0f ? data.IntervalMs / 1000f : 0f,
-                    CooldownSec = data.CooldownMs > 0f ? data.CooldownMs / 1000f : 0f,
-                    NextAttemptAt = 0f,
-                    NextReadyAt = 0f,
-                };
-                if (m_SpellSlots[i].SpellId > 0)
-                {
-                    m_ActiveSpellSlotCount++;
+                    Debug.LogWarning($"[NpcController] Unbekannter Spell {slots[i].Id} in Slot {i + 1} von NPC '{tpl.Name}' ({tpl.Entry}).");
+                    m_SpellSchedule.Disable(i);
                 }
             }
         }
@@ -604,6 +533,8 @@ namespace Riftstorm.Game.Npc
             if (m_Stats != null)
             {
                 m_Stats.ClientDamageReceived += HandleClientDamageReceived;
+                m_Stats.HpChanged += HandleHpChanged;
+                SyncLifeVisuals();
 
                 if (IsServer)
                 {
@@ -612,6 +543,8 @@ namespace Riftstorm.Game.Npc
                     m_ServerPosition.Value = transform.position;
                     m_HomePosition = transform.position;
                     m_HomeInitialized = true;
+                    m_Wander.Stagger(Time.time);
+                    NpcThreatDirectory.Register(this);
                     // Rang nachziehen, falls BindTemplate vor dem Spawn lief.
                     PushRankToNetwork();
                 }
@@ -626,6 +559,7 @@ namespace Riftstorm.Game.Npc
             if (m_Stats != null)
             {
                 m_Stats.ClientDamageReceived -= HandleClientDamageReceived;
+                m_Stats.HpChanged -= HandleHpChanged;
                 if (IsServer)
                 {
                     m_Stats.OnServerDied -= HandleServerDied;
@@ -634,9 +568,14 @@ namespace Riftstorm.Game.Npc
             }
             if (IsServer)
             {
+                NpcThreatDirectory.Unregister(this);
                 m_Threat.Clear();
+                m_Respawn.Cancel();
+                // Kein ClientRpc mehr im Despawn: Clients raeumen ihren Cast-Zustand selbst ab.
+                ClearActiveCastState();
                 ResetSpellRuntimeTimers();
             }
+            EndLocalCast();
             base.OnNetworkDespawn();
         }
 
@@ -666,22 +605,17 @@ namespace Riftstorm.Game.Npc
         }
 
         /// <summary>
-        /// Setzt nur Runtime-Timestamps zurueck (keine Template-Daten).
-        /// Wird bei Despawn/Death/Evade-Reset genutzt, damit NPCs nach einem
-        /// harten Reset nicht mit stale Cooldown-Zeiten weiterlaufen.
+        /// Setzt nur Runtime-Timestamps zurueck (keine Template-Daten) und beendet einen
+        /// laufenden Cast. Wird bei Despawn/Death/Evade-Reset/Respawn genutzt, damit NPCs
+        /// nach einem harten Reset nicht mit stale Cooldown-Zeiten weiterlaufen.
         /// </summary>
         private void ResetSpellRuntimeTimers()
         {
-            m_PrimaryNextReadyAt = 0f;
             m_GcdReadyAt = 0f;
-            ClearActiveCastState();
-            for (int i = 0; i < m_SpellSlots.Length; i++)
-            {
-                NpcSpellSlotRuntime slot = m_SpellSlots[i];
-                slot.NextAttemptAt = 0f;
-                slot.NextReadyAt = 0f;
-                m_SpellSlots[i] = slot;
-            }
+            m_AttackLockUntil = 0f;
+            CancelActiveCast();
+            m_Ranged.Reset();
+            m_SpellSchedule.Restart(Time.time);
         }
 
         // -------------------------------------------------------------------
@@ -701,6 +635,7 @@ namespace Riftstorm.Game.Npc
                 TickRemoteClient(dt);
             }
 
+            TickLocalPresentation();
             UpdateVisuals();
         }
 
@@ -715,6 +650,7 @@ namespace Riftstorm.Game.Npc
                 m_ServerPosition.Value = transform.position;
                 m_ServerMoving.Value = false;
                 PushCurrentTargetId();
+                if (m_Respawn.IsDue(Time.time)) { ServerRespawn(); }
                 return;
             }
 
@@ -807,6 +743,7 @@ namespace Riftstorm.Game.Npc
             if (movedThisTick)
             {
                 m_StoppedTickCount = 0;
+                m_Stats.ServerNotifyMoved();
                 if (!m_ServerMoving.Value)
                 {
                     m_ServerMoving.Value = true;
@@ -845,14 +782,17 @@ namespace Riftstorm.Game.Npc
         // Read-only Properties (Debug / Gizmos)
         // -------------------------------------------------------------------
 
-        /// <summary>Konfigurierter Aggro-Radius in Metern. Read-only fuer Debug-Visuals.</summary>
-        public float AggroRange => m_AggroRange;
+        /// <summary>Aggro-Radius in Kartenzellen: Template-Wert, sonst Standard aus <see cref="NpcTuning"/>.</summary>
+        public float AggroRange => m_AggroRangeOverride > 0f ? m_AggroRangeOverride : NpcTuning.Current.AggroRangeCells;
 
-        /// <summary>Konfigurierte Melee-Reichweite in Metern.</summary>
-        public float MeleeRange => m_MeleeRange;
+        /// <summary>Melee-Reichweite in Kartenzellen: Template-Wert, sonst Standard aus <see cref="NpcTuning"/>.</summary>
+        public float MeleeRange => m_MeleeRangeOverride > 0f ? m_MeleeRangeOverride : NpcTuning.Current.MeleeRangeCells;
 
-        /// <summary>Konfigurierte Leash-Range in Metern.</summary>
-        public float LeashRange => m_LeashRange;
+        /// <summary>
+        /// Leash-Range in Kartenzellen ab der Home-Position: Template-Wert, sonst Standard aus
+        /// <see cref="NpcTuning"/>.
+        /// </summary>
+        public float LeashRange => m_LeashRangeOverride > 0f ? m_LeashRangeOverride : NpcTuning.Current.LeashRangeCells;
 
         /// <summary><c>true</c>, wenn der Server-Tick ein aktives Target haelt.</summary>
         public bool HasServerTarget => m_CurrentTarget != null;
@@ -861,34 +801,13 @@ namespace Riftstorm.Game.Npc
         public NpcAIState State => m_State;
 
 #if UNITY_EDITOR
-        private void OnDrawGizmos()
-        {
-            if (!m_ShowGizmos)
-            {
-                return;
-            }
-            Vector3 c = transform.position;
-
-            Gizmos.color = new Color(0f, 1f, 0f, 0.9f);
-            Gizmos.DrawWireSphere(c, m_AggroRange);
-
-            Gizmos.color = new Color(1f, 0.5f, 0f, 0.5f);
-            Gizmos.DrawWireSphere(c, m_LeashRange);
-        }
-
+        // Die Reichweiten zeichnet der NpcDebugVisualizer (Zell-Ellipsen); hier nur die Linie zum Ziel.
         private void OnDrawGizmosSelected()
         {
-            Vector3 c = transform.position;
-            float self = m_Stats != null ? m_Stats.HitRadius : 0f;
-            float tgt = m_CurrentTarget != null ? m_CurrentTarget.HitRadius : 0f;
-
-            Gizmos.color = Color.yellow;
-            Gizmos.DrawWireSphere(c, m_MeleeRange + self + tgt);
-
             if (Application.isPlaying && IsServer && m_CurrentTarget != null)
             {
                 Gizmos.color = Color.red;
-                Gizmos.DrawLine(c, m_CurrentTarget.transform.position);
+                Gizmos.DrawLine(transform.position, m_CurrentTarget.transform.position);
             }
         }
 #endif

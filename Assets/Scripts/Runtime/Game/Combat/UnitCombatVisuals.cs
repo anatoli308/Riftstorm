@@ -123,6 +123,19 @@ namespace Riftstorm.Game.Combat
         /// <summary>Startet die Fernkampf-Anim (Bow/Crossbow/Gun &#8594; PlayOnce).</summary>
         public void PlayShoot() => StartAction(CombatAnim.Shoot, m_AnimShoot);
 
+        /// <summary>
+        /// Startet die Fernkampf-Anim; kennt der Atlas keine, die Nahkampf-Anim. NPC-Atlanten
+        /// bringen nicht immer eine eigene Schuss-Animation mit.
+        /// </summary>
+        public void PlayShootOrSwing()
+        {
+            PlayShoot();
+            if (m_State == VisualState.Action && m_Character != null && m_Character.CurrentDurationSeconds <= 0f)
+            {
+                PlaySwing();
+            }
+        }
+
         /// <summary>Startet die Zauber-Anim (PlayOnce).</summary>
         public void PlayCast() => StartAction(CombatAnim.Cast, m_AnimCast);
 

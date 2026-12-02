@@ -23,11 +23,14 @@ backup_stuff or other folders any more.
 
 Assets/StreamingAssets/maps holds the 28 `.map` files, `maps.json` (id, name,
 start position), `sprite_hotspots.json`, `npc_spawns.json`,
-`object_templates.json`, `object_spawns.json`, `object_models.json` and three
-`.sa` animation descriptions. Only the builder reads them; no runtime code does.
-Their names carry no leading underscore so that the web client does not preload
-them. Object names in `object_templates.json` still contain the original place
-name "Dreadmyst Island".
+`object_templates.json`, `object_spawns.json`, `object_models.json`, three
+`.sa` animation descriptions and `parallax.json`. Two of them are read at
+runtime: `maps.json` (map id to name,
+[MapNames](../Assets/Scripts/Runtime/Game/World/MapNames.cs)) and
+`parallax.json`; the web client preloads exactly these two. Everything else is
+read by the builder only and carries no leading underscore, so that the web
+client does not preload it. Object names in `object_templates.json` still contain
+the original place name "Dreadmyst Island".
 
 ## Cell Map Format
 
@@ -65,8 +68,37 @@ with the pivot from `sprite_hotspots.json`; without an entry the pivot is
 
 The projection squeezes the map: one cell is 0.71 world units along the screen's
 horizontal and 0.35 along its vertical. `CellMapSpace.CellDistance` measures a
-world offset in cells. The NPC ranges use it (see [Combat](COMBAT.md)); spell and
-weapon ranges of players still compare plain world distances.
+world offset in cells. Since 2026-12-02 every combat range uses it: NPC ranges,
+spell ranges, projectiles, area radii and movement effects (see
+[Combat](COMBAT.md)).
+
+## Sorting Orders And Parallax
+
+| Sorting order | What |
+|---|---|
+| -1100 (+ layer index) | parallax layers with depth `behind` |
+| -1000 | ground blocks (World) |
+| -900, -800 | Layer 1, Layer 2 |
+| -700 (+ layer index) | parallax layers with depth `ground` |
+| -600 | ground loot at rest ([Progression and Items](PROGRESSION_AND_ITEMS.md)) |
+| 0 | Layer 3, units, loot in flight; sorted by Y |
+| 10000 (+ layer index) | parallax layers with depth `overlay` (also above spell effects) |
+
+`parallax.json` assigns a named layer set to each map:
+`fadeSeconds` (cross-fade on a map change), `sets` (name to `scale` and
+`layers[]`) and `maps` (map name to set name or null). A layer has `image`
+(texture key below Art), `speed` (FLARE's unit-free factor: 0 is glued to the
+map, -1 to the screen), `fixedSpeed` `[x, y]` (map cells per frame at 60 fps),
+`depth` (`behind`, `ground`, `overlay`) and optional `opacity` and `tint`. The
+shipped file defines four sets (space, rain, snow, fog) at scale 1/3. It assigns
+`space` to `hyperspace`, the one map whose FLARE source names parallax layers
+(not placed in the Game scene), and, as a Riftstorm choice to make the feature
+visible, `fog` at half opacity to the two caves `wolf_cave_1` and `goblin_cave`.
+All other maps have no set. [MapParallax](../Assets/Scripts/Runtime/Game/Parallax/MapParallax.cs)
+draws the layers on clients only, as quads below the owner's camera; the
+"Weather effects" setting turns them off. Implemented on 2026-12-02 and checked
+by 35 EditMode tests and a render probe in the editor; not seen in a running
+client.
 
 ## Map Prefabs
 
@@ -79,7 +111,13 @@ A map prefab is a Grid (Isometric Z As Y, cell 1 x 0.5) with a
   start position. Players respawn on the map they are on.
 - NPCs: one Flare_NPC instance per spawn, with its `npc_template` entry and
   facing. Its level between `min_level` and `max_level` follows from the spawn
-  position, so that server and clients agree without replication.
+  position, so that server and clients agree without replication. The placer
+  ([MapContentPlacer](../Assets/Scripts/Editor/Maps/MapContentPlacer.cs)) also
+  writes the spawn row of `npc_spawns.json` into `NpcController.m_Spawn`:
+  `respawn_time` (seconds; 0 or less never respawns), `wander_distance` (cells,
+  only with `movement_type` 1) and `call_for_help`. A hand-placed NPC has the
+  defaults: no respawn, no wandering, calls for help. Behaviour:
+  [Combat](COMBAT.md).
 - Portals: one [MapPortal](../Assets/Scripts/Runtime/Game/World/MapPortal.cs) per
   passage, with target map id, arrival cell, required item and reach.
 
@@ -110,7 +148,9 @@ assigns the in-scene network ids of the NPCs and saves the scene.
 (lookup by id or position, start map, placing players),
 [MapTransitions](../Assets/Scripts/Runtime/Game/World/MapTransitions.cs), the
 shared NPC atlas cache and the NPC visibility (see
-[Architecture](ARCHITECTURE.md)).
+[Architecture](ARCHITECTURE.md)). The scene root "GroundLoot" (a NetworkObject
+outside "Maps") does not belong to the map menus; after placing maps again,
+check that it still exists once and rerun the network id check.
 
 MapTransitions runs on the server only. Every three network ticks it compares
 each player's cell with the portals of the map the player stands on. Entering a
@@ -174,8 +214,16 @@ checks passed:
 - 817 NPCs, 817 distinct in-scene network ids, none without a template, none
   spawning with observers. Three stand on blocked cells, as in the source data.
 
+Since 2026-12-02 the NPC line also reports the spawn data without failing on it.
+Prefabs and scene were rebuilt that day (Build All Map Prefabs, Place Maps In
+Game Scene, Validate Placed Maps): 40 of 40 checks passed and the NPC line ends
+with "0 never respawning, 497 wandering, 817 calling for help". Prefabs built
+before that day show "817 never respawning, 0 wandering" and nothing respawns or
+wanders.
+
 [check_scene_network_ids.py](../Tools/Scripts/map_tools/check_scene_network_ids.py)
-confirmed the 817 distinct ids in the saved scene file.
+confirmed 818 distinct ids in the saved scene file: the 817 NPCs and the
+"GroundLoot" object.
 
 `MapChecks.Capture` renders a map position at the original pixel scale;
 [render_reference.py](../Tools/Scripts/map_tools/render_reference.py) draws the
@@ -189,7 +237,9 @@ images were compared by script only, not judged by eye.
 EditMode tests: CellMapTests (format, coordinates, cell distance),
 MapTransitionTests (which cells trigger a passage, where it arrives),
 WorldCollisionTests (a walled room on two colliders), WorldChatTests (map
-bounds). 57 of 57 EditMode tests passed on 2026-12-02.
+bounds). 57 of 57 EditMode tests passed on 2026-12-02 when the maps were
+verified; 943 of 943 at the end of that day, including CellRangeTests,
+ParallaxTests and the NPC spawn rules in NpcAiTests.
 
 Play Mode on 2026-12-02 in the editor:
 
@@ -204,7 +254,8 @@ Play Mode on 2026-12-02 in the editor:
   led to fort_nasu with it.
 
 Not tested: map changes with a remote client, a second client, a standalone or
-web build, the laptop. Validate Movement Contacts (Riftstorm/2D) still checks the
+web build, the laptop; respawn, wandering, call for help and parallax in a
+running game. Validate Movement Contacts (Riftstorm/2D) still checks the
 sweep against a BoxCollider2D.
 
-Reviewed: 2026-12-02
+Reviewed: 2026-12-02 (maps as before; NPC spawn data, sorting orders, parallax and ranges added the same day without a play test)

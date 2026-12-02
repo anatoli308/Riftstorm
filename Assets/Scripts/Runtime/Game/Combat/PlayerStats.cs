@@ -99,6 +99,9 @@ namespace Riftstorm.Game.Combat
         /// </summary>
         private readonly Dictionary<StatId, int> m_EquipmentSums = new();
 
+        private static readonly Func<int, ItemAffix> s_FindAffix = ItemAffixStats.FindInCatalog;
+        private Action<int, int> m_AccumulateStat;
+
         /// <summary>
         /// Feuert auf dem lokalen Peer, sobald die aggregierten Stats sich
         /// geaendert haben (Equip/Unequip oder spaeter Buff-Up/Down). HUDs
@@ -164,6 +167,12 @@ namespace Riftstorm.Game.Combat
         /// <summary>Gesamtwert = Base + Equipment + Buffs (Buffs=0 in v1).</summary>
         public int GetTotal(StatId stat) => GetBase(stat) + GetEquipmentBonus(stat);
 
+        /// <summary>Meldet geaenderte Basiswerte (Level, Klasse, verteilte Punkte) ueber <see cref="StatsChanged"/>.</summary>
+        public void NotifyBaseStatsChanged()
+        {
+            StatsChanged?.Invoke();
+        }
+
         // -------------------------------------------------------------------------
         // Recompute
         // -------------------------------------------------------------------------
@@ -216,7 +225,7 @@ namespace Riftstorm.Game.Combat
                 // Affixe (Phase 18): zusaetzliche Stat-Boni aus den Rolls. Gems
                 // bleiben fuer Phase 19 ausgespart (separates Schema in _gems.json).
                 ItemInstance instance = m_Equipment.GetEquippedInstance(slot);
-                AccumulateAffixStats(instance, slot);
+                ItemAffixStats.Accumulate(instance, s_FindAffix, m_AccumulateStat ??= AccumulateStat);
             }
 
             // Aggregierte Summen als kompakte Zeile loggen, damit auf einen Blick
@@ -250,49 +259,5 @@ namespace Riftstorm.Game.Combat
             }
         }
 
-        /// <summary>
-        /// Loest die beiden Affix-Slots einer <see cref="ItemInstance"/> ueber
-        /// den <see cref="AffixCatalogLoader"/> auf und summiert ihre vier
-        /// Stat-Paare in <see cref="m_EquipmentSums"/>. Score-Multiplikator:
-        /// <c>final = round(statValue * (0.5 + score/200))</c> \u2014 d. h.
-        /// Score 0 = 50 %, Score 100 = 100 %. Pure Daten, kein Round-Tripping
-        /// ueber NetCode; PlayerStats sieht denselben Snapshot wie das HUD.
-        /// </summary>
-        private void AccumulateAffixStats(ItemInstance instance, EquipSlot slot)
-        {
-            if (instance.IsEmpty)
-            {
-                return;
-            }
-            for (int affixSlot = 1; affixSlot <= 2; affixSlot++)
-            {
-                (ushort affixId, byte score) = instance.GetAffix(affixSlot);
-                if (affixId == 0)
-                {
-                    continue;
-                }
-                if (!AffixCatalogLoader.TryGetAffix(affixId, out ItemAffix affix) || affix == null)
-                {
-                    Debug.LogWarning($"[PlayerStats] Recompute: Slot {slot} Affix-Slot {affixSlot} verweist auf unbekannten Affix-Entry {affixId}.");
-                    continue;
-                }
-                float multiplier = 0.5f + (score / 200f);
-                for (int statSlot = 0; statSlot < 4; statSlot++)
-                {
-                    (int statType, float statValue) = affix.GetStat(statSlot);
-                    if (statType <= 0 || statValue == 0f)
-                    {
-                        continue;
-                    }
-                    int scaled = Mathf.RoundToInt(statValue * multiplier);
-                    if (scaled == 0)
-                    {
-                        continue;
-                    }
-                    AccumulateStat(statType, scaled);
-                }
-                Debug.Log($"[PlayerStats] Recompute: Slot {slot} Affix '{affix.Name}' (#{affixId}, score={score}, mult={multiplier:0.00}).");
-            }
-        }
     }
 }

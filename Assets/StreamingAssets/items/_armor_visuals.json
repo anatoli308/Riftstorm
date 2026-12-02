@@ -1,0 +1,154 @@
+{
+  "_comment": "Armour item model -> body layer it replaces + FLARE atlas in the player's gender folder (player_male / player_female). 'body' lists the default atlases a layer falls back to.",
+  "body": {
+    "default_chest": "chest",
+    "default_legs": "legs",
+    "default_feet": "feet",
+    "default_hands": "hands",
+    "head_bald": "head",
+    "head_long": "head",
+    "head_short": "head"
+  },
+  "models": {
+    "chain_boots": {
+      "layer": "feet",
+      "atlas": "chain_boots"
+    },
+    "chain_coif": {
+      "layer": "head",
+      "atlas": "chain_coif"
+    },
+    "chain_cuirass": {
+      "layer": "chest",
+      "atlas": "chain_cuirass"
+    },
+    "chain_gloves": {
+      "layer": "hands",
+      "atlas": "chain_gloves"
+    },
+    "chain_greaves": {
+      "layer": "legs",
+      "atlas": "chain_greaves"
+    },
+    "cloth_gloves": {
+      "layer": "hands",
+      "atlas": "cloth_gloves"
+    },
+    "cloth_pants": {
+      "layer": "legs",
+      "atlas": "cloth_pants"
+    },
+    "cloth_sandals": {
+      "layer": "feet",
+      "atlas": "cloth_sandals"
+    },
+    "cloth_shirt": {
+      "layer": "chest",
+      "atlas": "cloth_shirt"
+    },
+    "leather_boots": {
+      "layer": "feet",
+      "atlas": "leather_boots"
+    },
+    "leather_chest": {
+      "layer": "chest",
+      "atlas": "leather_chest"
+    },
+    "leather_gloves": {
+      "layer": "hands",
+      "atlas": "leather_gloves"
+    },
+    "leather_hood": {
+      "layer": "head",
+      "atlas": "leather_hood"
+    },
+    "leather_pants": {
+      "layer": "legs",
+      "atlas": "leather_pants"
+    },
+    "mage_boots": {
+      "layer": "feet",
+      "atlas": "mage_boots"
+    },
+    "mage_boots_alt1": {
+      "layer": "feet",
+      "atlas": "mage_boots_alt1"
+    },
+    "mage_boots_alt2": {
+      "layer": "feet",
+      "atlas": "mage_boots_alt2"
+    },
+    "mage_hood": {
+      "layer": "head",
+      "atlas": "mage_hood"
+    },
+    "mage_hood_alt1": {
+      "layer": "head",
+      "atlas": "mage_hood_alt1"
+    },
+    "mage_hood_alt2": {
+      "layer": "head",
+      "atlas": "mage_hood_alt2"
+    },
+    "mage_skirt": {
+      "layer": "legs",
+      "atlas": "mage_skirt"
+    },
+    "mage_skirt_alt1": {
+      "layer": "legs",
+      "atlas": "mage_skirt_alt1"
+    },
+    "mage_skirt_alt2": {
+      "layer": "legs",
+      "atlas": "mage_skirt_alt2"
+    },
+    "mage_sleeves": {
+      "layer": "hands",
+      "atlas": "mage_sleeves"
+    },
+    "mage_sleeves_alt1": {
+      "layer": "hands",
+      "atlas": "mage_sleeves_alt1"
+    },
+    "mage_sleeves_alt2": {
+      "layer": "hands",
+      "atlas": "mage_sleeves_alt2"
+    },
+    "mage_vest": {
+      "layer": "chest",
+      "atlas": "mage_vest"
+    },
+    "mage_vest_alt1": {
+      "layer": "chest",
+      "atlas": "mage_vest_alt1"
+    },
+    "mage_vest_alt2": {
+      "layer": "chest",
+      "atlas": "mage_vest_alt2"
+    },
+    "plate_boots": {
+      "layer": "feet",
+      "atlas": "plate_boots"
+    },
+    "plate_cuirass": {
+      "layer": "chest",
+      "atlas": "plate_cuirass"
+    },
+    "plate_gauntlets": {
+      "layer": "hands",
+      "atlas": "plate_gauntlets"
+    },
+    "plate_greaves": {
+      "layer": "legs",
+      "atlas": "plate_greaves"
+    },
+    "plate_helm": {
+      "layer": "head",
+      "atlas": "plate_helm"
+    },
+    "steel_armor": {
+      "layer": "chest",
+      "atlas": "steel_armor"
+    }
+  }
+}

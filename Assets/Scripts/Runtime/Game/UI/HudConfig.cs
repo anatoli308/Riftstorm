@@ -53,6 +53,10 @@ namespace Riftstorm.Game.UI
         public float nameTop = 18f;
         /// <summary>Schriftgroesse des Name-Labels in Pixeln.</summary>
         public float nameFontSize = 13f;
+        /// <summary>Oberer Beginn der Zeile mit Klasse und Rang-Titel im Player-Frame (unter der Mana-Bar).</summary>
+        public float playerClassTop = 80f;
+        /// <summary>Schriftgroesse der Zeile mit Klasse und Rang-Titel im Player-Frame.</summary>
+        public float playerClassFontSize = 12f;
 
         // ---------------------------------------------------------------------
         // Anchor (Screen-Position der Frames)
@@ -145,6 +149,10 @@ namespace Riftstorm.Game.UI
         public float actionBarBottomXpInsetX = 90f;
         /// <summary>Pixel-Abstand der unteren Action-Bar zum unteren Bildschirmrand.</summary>
         public float actionBarBottomMargin = 16f;
+        /// <summary>Abstand zwischen XP-Bar und dem Hinweis auf unverteilte Punkte rechts daneben.</summary>
+        public float experienceHintGap = 6f;
+        /// <summary>Schriftgroesse des Hinweises auf unverteilte Punkte neben der XP-Bar.</summary>
+        public float experienceHintFontSize = 11f;
         /// <summary>Breite einer rechten vertikalen Bar (kurze Achse \u2014 nach 90deg-Rotation der Basis-Textur).</summary>
         public float actionBarRightWidth = 64f;
         /// <summary>Hoehe einer rechten vertikalen Bar (lange Achse).</summary>
@@ -189,5 +197,16 @@ namespace Riftstorm.Game.UI
         public float castBarNameFontSize = 13f;
         /// <summary>Font-Size des Prozent-Labels (rechts auf der CastBar).</summary>
         public float castBarPercentFontSize = 12f;
+
+        // ---- Level-Up-Banner (Owner-HUD) ----------------------------------------
+
+        /// <summary>Abstand des Level-Up-Banners vom oberen Bildschirmrand.</summary>
+        public float levelUpBannerTop = 240f;
+        /// <summary>Schriftgroesse des Level-Up-Banners.</summary>
+        public float levelUpBannerFontSize = 40f;
+        /// <summary>Sekunden, die der Level-Up-Banner voll sichtbar bleibt.</summary>
+        public float levelUpBannerVisibleSeconds = 3f;
+        /// <summary>Sekunden, ueber die der Level-Up-Banner ausblendet.</summary>
+        public float levelUpBannerFadeSeconds = 1f;
     }
 }

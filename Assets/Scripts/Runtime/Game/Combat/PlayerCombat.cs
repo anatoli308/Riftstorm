@@ -29,10 +29,9 @@ namespace Riftstorm.Game.Combat
     /// Selektion und wird von <see cref="PlayerTargetingInput"/> abgewickelt.
     /// </para>
     /// <para>
-    /// Server: validiert (Waffe vorhanden, State akzeptiert Anfrage), startet den
-    /// <see cref="PlayerCombatAttackingState"/> mit dem Cooldown der Waffe und
-    /// fächert die Animation per <see cref="PlayAttackClientRpc"/> an alle Clients
-    /// aus. Schaden/Hit-Resolution folgt in einer späteren Phase.
+    /// Server: validiert jeden Cast (<see cref="SpellCaster"/>) und fuehrt ihn ueber die
+    /// Spell-Pipeline aus. Der Auto-Attack ist der Basis-Spell 81 bzw. 82 mit eigenem
+    /// Swing-Timer (<see cref="AutoAttackCadence"/>); eine getrennte Angriffs-Logik gibt es nicht.
     /// </para>
     /// <para>
     /// Visuals laufen lokal pro Client über <see cref="PlayerCombatVisuals"/>. Die
@@ -58,19 +57,6 @@ namespace Riftstorm.Game.Combat
         [SerializeField] private UnitStats m_Stats;
         [SerializeField] private PlayerMovement m_Movement;
         [SerializeField] private MobaCommandController m_MoveCommands;
-
-        [Tooltip("Default-Waffe, mit der der Server jeden neu gespawnten Spieler ausrüstet, " +
-                 "solange das Loadout-System noch nicht greift.")]
-        [SerializeField] private string m_DefaultWeaponId = "longsword";
-
-        [Tooltip("Default-Offhand (Buckler/Shield/Torch/...), die der Server jedem neu gespawnten Spieler equippt. " +
-                 "Leer = kein Offhand. Wird ignoriert, falls die Default-Waffe TwoHanded ist.")]
-        [SerializeField] private string m_DefaultOffhandId = "buckler";
-
-        [Tooltip("Default-Ranged-Waffe (Bow/Crossbow/Gun), die der Server jedem neu gespawnten Spieler in den " +
-                 "Ranged-Slot legt. Leer = kein Bogen ausgeruestet (Aimed Shot / Multi-Shot etc. werden dann " +
-                 "von SpellCaster.CheckEquipment mit NoRangedWeapon abgelehnt).")]
-        [SerializeField] private string m_DefaultRangedId = string.Empty;
 
         [Header("Respawn")]
         [Tooltip("Sekunden zwischen Tod und automatischem Respawn am initialen Spawn-Punkt.")]
@@ -110,7 +96,7 @@ namespace Riftstorm.Game.Combat
         /// der Server gated den Wechsel darauf, dass tatsaechlich eine Ranged-Waffe
         /// ausgeruestet ist (sonst bleibt der Modus zwingend Melee). Jeder Peer
         /// liest den Wert, damit der Owner-lokale Follow-Stop-Radius
-        /// (<see cref="CurrentWeaponRange"/>) zur aktiven Waffe passt.
+        /// (<see cref="CurrentWeaponRangeCells"/>) zum aktiven Auto-Attack passt.
         /// </summary>
         private readonly NetworkVariable<bool> m_RangedModeActive = new(
             false,
@@ -173,7 +159,6 @@ namespace Riftstorm.Game.Combat
         // -------------------------------------------------------------------------
 
         public PlayerCombatIdleState IdleState { get; private set; }
-        public PlayerCombatAttackingState AttackingState { get; private set; }
         public PlayerCombatCastingState CastingState { get; private set; }
         public PlayerCombatDeadState DeadState { get; private set; }
 
@@ -261,11 +246,10 @@ namespace Riftstorm.Game.Combat
             }
 
             IdleState = new PlayerCombatIdleState();
-            AttackingState = new PlayerCombatAttackingState();
             CastingState = new PlayerCombatCastingState();
             DeadState = new PlayerCombatDeadState();
 
-            InitializeStates(new PlayerCombatState[] { IdleState, AttackingState, CastingState, DeadState }, IdleState);
+            InitializeStates(new PlayerCombatState[] { IdleState, CastingState, DeadState }, IdleState);
 
             // Audio-Bridge fuer SpellVisualSpawner registrieren (Gameplay-
             // Assembly darf SoundManager/ServiceLocator nicht direkt sehen).
@@ -296,33 +280,7 @@ namespace Riftstorm.Game.Combat
             // Owner-Client hat KEIN eigenes Attack-Binding (LoL-Style): Angriffe
             // kommen ausschliesslich aus MobaCommandController.TryRequestAutoAttack.
 
-            // Server bestimmt die initiale Waffe (Loadout kommt später).
-            if (IsServer && m_CurrentWeaponId.Value.Length == 0 && !string.IsNullOrEmpty(m_DefaultWeaponId))
-            {
-                m_CurrentWeaponId.Value = new FixedString64Bytes(m_DefaultWeaponId);
-            }
-
-            // Server bestimmt die initiale Offhand. Wird beim Equip einer
-            // TwoHanded-Default-Waffe spaeter durch RequestEquipWeaponServerRpc
-            // geleert; hier setzen wir den Buckler-Default bedingungslos und
-            // ueberlassen die 2H-Verdraengung dem zentralen Equip-Pfad.
-            if (IsServer && m_CurrentOffhandId.Value.Length == 0 && !string.IsNullOrEmpty(m_DefaultOffhandId))
-            {
-                WeaponDefinition defaultWeapon = ResolveCurrentWeapon();
-                if (defaultWeapon == null || !defaultWeapon.IsTwoHanded)
-                {
-                    m_CurrentOffhandId.Value = new FixedString64Bytes(m_DefaultOffhandId);
-                }
-            }
-
-            // Default-Ranged-Slot: leer ist explizit erlaubt (kein Bogen-Default).
-            // Server validiert keine Ranged-Kategorie hier, weil m_DefaultRangedId
-            // im Inspector vom Designer gesetzt wird; falsche Eintraege fallen
-            // beim ersten ResolveRangedWeapon() einfach auf null zurueck.
-            if (IsServer && m_CurrentRangedId.Value.Length == 0 && !string.IsNullOrEmpty(m_DefaultRangedId))
-            {
-                m_CurrentRangedId.Value = new FixedString64Bytes(m_DefaultRangedId);
-            }
+            // Waffen kommen nur aus PlayerEquipment (Startausruestung der Klasse); ohne Waffe gilt "unarmed".
 
             // Jeder Peer haengt sich an die Equip-NetworkVariables und leitet
             // Aenderungen als Plain-string-Events weiter — Source-treu trennt das
@@ -330,6 +288,8 @@ namespace Riftstorm.Game.Combat
             // erspart der UI direkten NetVar-Zugriff.
             m_CurrentWeaponId.OnValueChanged += OnNetWeaponChanged;
             m_CurrentOffhandId.OnValueChanged += OnNetOffhandChanged;
+            // Der Spawn-Wert kam auf Clients ohne Aenderungs-Event an.
+            InvalidateResolvedOffhand();
             m_CurrentRangedId.OnValueChanged += OnNetRangedChanged;
             m_RangedModeActive.OnValueChanged += OnNetWeaponModeChanged;
 
@@ -383,6 +343,7 @@ namespace Riftstorm.Game.Combat
 
         private void OnNetOffhandChanged(FixedString64Bytes oldValue, FixedString64Bytes newValue)
         {
+            InvalidateResolvedOffhand();
             OffhandChanged?.Invoke(oldValue.ToString(), newValue.ToString());
         }
 
@@ -390,7 +351,7 @@ namespace Riftstorm.Game.Combat
         {
             // Server-Safety: wird der Bogen-Slot geleert, faellt der Auto-Attack-
             // Modus zwingend auf Melee zurueck — sonst stuende der Modus auf Ranged,
-            // waehrend ResolveAutoAttackWeapon mangels Bogen ohnehin Melee liefert.
+            // waehrend der Auto-Attack mangels Bogen ohnehin Melee castet.
             if (IsServer && newValue.Length == 0 && m_RangedModeActive.Value)
             {
                 m_RangedModeActive.Value = false;
@@ -409,27 +370,27 @@ namespace Riftstorm.Game.Combat
 
         /// <summary>
         /// Server-Sicht: <c>true</c>, sobald der Combat-State Bewegung verbietet
-        /// (während eines Angriffs-Cooldowns oder nach dem Tod). Wird von
+        /// (während eines Casts, der den Caster festhält, oder nach dem Tod). Wird von
         /// <see cref="PlayerMovement.SubmitCommandServerRpc"/> autoritativ
-        /// genutzt, um Move-Inputs zu verwerfen — verhindert Move-while-Attacking-Cheats.
+        /// genutzt, um Move-Inputs zu verwerfen. Ein Cast, den Bewegung abbricht
+        /// (<see cref="CastInterruptRules.InterruptedByMovement"/>), endet dort vorher.
         /// </summary>
         public bool IsServerMovementLocked =>
-            IsServer && (m_CurrentState == AttackingState || m_CurrentState == CastingState || m_CurrentState == DeadState);
+            IsServer && (m_CurrentState == DeadState || (m_CurrentState == CastingState && CastingState.LocksMovement));
 
         /// <summary>
         /// Server-Sicht: <c>true</c>, wenn der Spieler aktuell im
         /// <see cref="CastingState"/> ist. Wird vom <see cref="PlayerMovement"/>
         /// genutzt, um beim ersten Move-Command des Owners w&#228;hrend eines Casts
-        /// den Cast autoritativ zu unterbrechen (Move-cancels-Cast, LoL-Style).
+        /// zu entscheiden, ob der Cast abbricht oder den Spieler festh&#228;lt.
         /// </summary>
         public bool IsServerCasting => IsServer && m_CurrentState == CastingState;
 
         /// <summary>
         /// Server-Sicht: das aktuell gecastete <see cref="SpellTemplate"/>, oder
         /// <c>null</c>, wenn der Spieler nicht im <see cref="CastingState"/> ist.
-        /// Wird vom <see cref="PlayerMovement"/> konsultiert, um Spells
-        /// mit <see cref="SpellAttributes.CanMoveWhileCasting"/> vom Move-cancels-Cast
-        /// auszunehmen.
+        /// Liefert dem <see cref="PlayerMovement"/> und den Cast-Interrupts in
+        /// <see cref="UnitStats"/> den Spell, dessen Flags entscheiden.
         /// </summary>
         public SpellTemplate CurrentCastSpell =>
             IsServer && m_CurrentState == CastingState ? CastingState.CurrentSpell : null;
@@ -463,26 +424,19 @@ namespace Riftstorm.Game.Combat
         public event System.Action<CastResult> OwnerCastFailed;
 
         /// <summary>
-        /// Owner-Vorhersage: <c>true</c> zwischen dem lokalen Attack-Input und dem
-        /// Eintreffen des <see cref="PlayAttackClientRpc"/> vom Server. Verhindert das
-        /// charakteristische Reconciliation-Ruckeln, wenn der Owner während des einen
-        /// Roundtrips weiterpredictet, der Server aber bereits clampt. Wird vom
-        /// <see cref="PlayerMovement"/> zusätzlich zu
-        /// <see cref="PlayerCombatVisuals.IsBusy"/> konsultiert. Hartes Sicherheits-Timeout
-        /// für den Fall, dass der Server die Attack verwirft (kein Ziel/Waffe) und gar
-        /// kein ClientRpc folgt.
+        /// Owner-Vorhersage: <c>true</c>, solange ein angefragter oder laufender Cast den
+        /// Spieler festhält (<see cref="CastInterruptRules.HoldsCasterInPlace"/>). Der
+        /// <see cref="PlayerMovement"/> sagt dann keine Bewegung vorher, deckungsgleich mit dem
+        /// Server, der die Eingabe während eines solchen Casts verwirft.
         /// </summary>
-        public bool IsOwnerPredictingAttack => Time.unscaledTime < m_OwnerPredictedAttackUntil;
+        public bool IsOwnerHeldByCast => m_OwnerPrediction.HoldsMovement(Time.unscaledTime);
 
-        private float m_OwnerPredictedAttackUntil;
-
-        /// <summary>Maximales Vorhersagefenster (Sekunden), wenn keine Server-Antwort kommt.</summary>
-        private const float k_OwnerAttackPredictionWindow = 0.5f;
+        private OwnerCastPrediction m_OwnerPrediction;
 
         /// <summary>
         /// Spell-Entry der Basis-Melee-Auto-Attack (<c>Melee Swing</c>) aus
         /// <c>spells/_templates.json</c>. Der Rechtsklick-Auto-Attack castet diesen
-        /// Spell statt einer eigenen Hitscan-Logik, damit GCD, Cast-Pose (Swing)
+        /// Spell statt einer eigenen Hitscan-Logik, damit Swing-Timer, Cast-Pose (Swing)
         /// und Schadensaufloesung ueber die regulaere Spell-Pipeline laufen.
         /// </summary>
         private const int k_MeleeAutoAttackSpell = 81;
@@ -490,18 +444,10 @@ namespace Riftstorm.Game.Combat
         /// <summary>
         /// Spell-Entry der Basis-Ranged-Auto-Attack (<c>Ranged Attack</c>) aus
         /// <c>spells/_templates.json</c>. Wird im Ranged-Modus statt
-        /// <see cref="k_MeleeAutoAttackSpell"/> gecastet; loest GCD, Shoot-Pose und
+        /// <see cref="k_MeleeAutoAttackSpell"/> gecastet; loest Swing-Timer, Shoot-Pose und
         /// die Bogen-Cast-Visuals (RequiredEquipment 12) ueber die Spell-Pipeline aus.
         /// </summary>
         private const int k_RangedAutoAttackSpell = 82;
-
-        /// <summary>
-        /// Fallback-Reichweite (Meter) fuer den Client-Flug-Endpunkt eines
-        /// Skillshots, wenn der Spell kein gueltiges Range-Feld traegt. Spiegelt
-        /// <c>ServerProjectile.k_FallbackSkillshotRangeMeters</c>, damit Visual
-        /// und server-seitiges Projektil dieselbe Distanz nutzen.
-        /// </summary>
-        private const float k_FallbackSkillshotVisualRangeMeters = 15f;
 
     }
 }

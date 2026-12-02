@@ -1,4 +1,5 @@
 using Riftstorm.Game.Combat;
+using Riftstorm.Game.World;
 using UnityEngine;
 
 namespace Riftstorm.Game.Spells.Projectiles
@@ -22,14 +23,16 @@ namespace Riftstorm.Game.Spells.Projectiles
     /// <para>
     /// Lebenszyklus: per <see cref="Spawn"/> direkt von
     /// <c>SpellExecutor.Execute</c> erzeugt. Folgt dem Ziel ("homing")
-    /// und detoniert, sobald entweder
-    /// <list type="bullet">
-    ///   <item><description>die Ziel-Distanz unterschritten ist (Hit),</description></item>
-    ///   <item><description>oder die maximale Flugzeit ueberschritten ist
-    ///   (Fail-Safe — Ziel ausser Reichweite gerannt).</description></item>
-    /// </list>
-    /// Stirbt das Ziel oder ist <c>null</c> vor dem Impact, wird der
-    /// Projectile-GameObject ohne Hit zerstoert.
+    /// und detoniert, sobald die Ziel-Distanz unterschritten ist (Hit). Ist die
+    /// maximale Flugzeit ueberschritten (Ziel ausser Reichweite gerannt), verfaellt
+    /// es ohne Wirkung. Stirbt das Ziel oder wird das Objekt von Caster oder Ziel
+    /// zerstoert, endet das Projektil ohne Hit.
+    /// </para>
+    /// <para>
+    /// Waende: gegen Hindernisse zaehlt nur der schmale Kern (<see cref="ObstacleRadius"/>, wie der
+    /// Fuss-Kreis einer Einheit), der breite Treffer-Fussabdruck gilt allein fuer Einheiten. Ein
+    /// Projektil stirbt deshalb nicht, weil der Caster neben einer Wand steht, kommt aber nie durch
+    /// eine Wand. Die NPC-AI prueft ihre Schusslinie mit derselben Regel (<see cref="IsFlightPathClear"/>).
     /// </para>
     /// <para>
     /// Kein Pooling — wenige gleichzeitige Projectiles pro Match erwartet
@@ -39,10 +42,15 @@ namespace Riftstorm.Game.Spells.Projectiles
     /// </remarks>
     public sealed class ServerProjectile : MonoBehaviour
     {
-        const float k_HitRadiusMeters = 0.4f;
+        const float k_HitRadiusCells = 0.6f;
         const float k_FallbackFlightSeconds = 5f;
-        const float k_SkillshotHitRadiusMeters = 0.5f;
-        const float k_FallbackSkillshotRangeMeters = 15f;
+        const float k_SkillshotHitRadiusCells = 0.75f;
+        const float k_FallbackSkillshotRangeCells = 20f;
+
+        /// <summary>Radius des Kerns, mit dem ein Projektil an Waenden haengen bleibt (Welt-Units).</summary>
+        public const float ObstacleRadius = Riftstorm.Game.Movement.WorldCollision2D.DefaultFootRadius;
+
+        static readonly Vector2 s_SkillshotHitFootprint = CellDiscFootprint(k_SkillshotHitRadiusCells);
 
         // Reusable Physics-Query-Buffer fuer den Skillshot-Hit-Test —
         // vermeidet Per-Frame-Allocs in OverlapSphereNonAlloc.
@@ -55,25 +63,83 @@ namespace Riftstorm.Game.Spells.Projectiles
         float m_SpeedMps;
         float m_MaxFlightSeconds;
         float m_ElapsedSeconds;
+        float m_LaunchDelaySeconds;
         bool m_Detonated;
 
         // -- Directional / Skillshot-Modus --
         bool m_Directional;
         Vector3 m_Direction;
         Vector3 m_Origin;
-        float m_MaxRangeMeters;
+        float m_MaxRangeCells;
         bool m_WantHostile;
         bool m_WantFriendly;
+
+        /// <summary>
+        /// Reichweite eines Skillshots in Kartenzellen; Fallback, wenn der Spell
+        /// keine verwertbare Range traegt.
+        /// </summary>
+        public static float SkillshotRangeCells(SpellTemplate spell)
+        {
+            float cells = spell != null ? SpellUtils.RangeToCells(spell.Range) : 0f;
+            return cells > 0f ? cells : k_FallbackSkillshotRangeCells;
+        }
+
+        /// <summary>
+        /// Punkt, an dem ein Skillshot ohne Treffer verfaellt: die Reichweite in
+        /// Kartenzellen entlang <paramref name="direction"/> ab <paramref name="origin"/>.
+        /// Der Server begrenzt damit die Flugbahn, die Peers richten ihr Flug-Visual
+        /// darauf aus.
+        /// </summary>
+        public static Vector3 SkillshotEndPoint(Vector3 origin, Vector3 direction, SpellTemplate spell)
+        {
+            Vector2 travel = CellMapSpace.OffsetAlong(direction, SkillshotRangeCells(spell));
+            return origin + (Vector3)travel;
+        }
+
+        /// <summary>
+        /// Groesse der liegenden Physics2D-Kapsel um einen Kreis von
+        /// <paramref name="cells"/> Kartenzellen Radius. Auf dem Bildschirm ist der
+        /// Kreis eine Ellipse; die Kapsel schliesst sie ein und stimmt auf beiden
+        /// Achsen exakt.
+        /// </summary>
+        static Vector2 CellDiscFootprint(float cells)
+        {
+            return new Vector2(
+                2f * cells * CellMapSpace.WorldUnitsPerCellHorizontal,
+                2f * cells * CellMapSpace.WorldUnitsPerCellVertical);
+        }
+
+        /// <summary>
+        /// True, wenn der Kern eines Projektils die gerade Strecke von <paramref name="from"/> nach
+        /// <paramref name="to"/> fliegen kann, ohne auf eine Wand zu treffen. Eine Wand, die der
+        /// Kern am Start nur beruehrt, zaehlt nur, wenn die Strecke in sie hinein fuehrt.
+        /// </summary>
+        public static bool IsFlightPathClear(Vector3 from, Vector3 to)
+        {
+            return Riftstorm.Game.Movement.WorldCollision2D.IsPathClear(from, to, ObstacleRadius);
+        }
+
+        /// <summary>True, wenn die Einheit fehlt oder ihr Unity-Objekt zerstoert wurde (Despawn, Disconnect).</summary>
+        static bool IsGone(ICombatUnit unit)
+        {
+            return unit == null || (unit is Object unityObject && unityObject == null);
+        }
 
         /// <summary>
         /// Erstellt und initialisiert eine neue Projectile-Instanz am Caster.
         /// Server-Only — Aufruf nur aus <see cref="SpellExecutor"/>.
         /// </summary>
+        /// <param name="caster">Schuetze.</param>
+        /// <param name="spell">Spell, dessen Effekte beim Einschlag wirken.</param>
+        /// <param name="target">Verfolgtes Ziel.</param>
+        /// <param name="destination">Boden-Zielpunkt des Casts, falls vorhanden.</param>
+        /// <param name="launchDelaySeconds">Wartezeit bis zum Abflug; das Projektil startet dann an der aktuellen Position des Casters.</param>
         public static ServerProjectile Spawn(
             ICombatUnit caster,
             SpellTemplate spell,
             ICombatUnit target,
-            CastDestination destination)
+            CastDestination destination,
+            float launchDelaySeconds = 0f)
         {
             if (caster == null || spell == null || target == null) { return null; }
 
@@ -83,6 +149,7 @@ namespace Riftstorm.Game.Spells.Projectiles
 
             ServerProjectile p = go.AddComponent<ServerProjectile>();
             p.Initialize(caster, spell, target, destination, origin);
+            p.m_LaunchDelaySeconds = Mathf.Max(0f, launchDelaySeconds);
             return p;
         }
 
@@ -131,14 +198,14 @@ namespace Riftstorm.Game.Spells.Projectiles
 
             m_SpeedMps = SpellUtils.ProjectileSpeedToMps(spell.Speed);
 
-            // Fail-Safe-Flugzeit: maximaler Reichweite-Radius / Speed,
+            // Fail-Safe-Flugzeit: laengste Weltstrecke der Reichweite / Speed,
             // plus 50% Toleranz fuer kite-bewegte Ziele. Bei degeneriertem
             // Speed=0 (sollte ShouldUseProjectile bereits filtern) faellt
             // ein konservativer Default greift.
             if (m_SpeedMps > 0f)
             {
-                float maxRangeM = SpellUtils.RangeToMeters(spell.Range);
-                m_MaxFlightSeconds = maxRangeM > 0f ? (maxRangeM / m_SpeedMps) * 1.5f : k_FallbackFlightSeconds;
+                float maxRangeUnits = CellMapSpace.EnclosingWorldRadius(SpellUtils.RangeToCells(spell.Range));
+                m_MaxFlightSeconds = maxRangeUnits > 0f ? (maxRangeUnits / m_SpeedMps) * 1.5f : k_FallbackFlightSeconds;
             }
             else
             {
@@ -167,8 +234,7 @@ namespace Riftstorm.Game.Spells.Projectiles
 
             m_SpeedMps = SpellUtils.ProjectileSpeedToMps(spell.Speed);
 
-            float maxRangeM = SpellUtils.RangeToMeters(spell.Range);
-            m_MaxRangeMeters = maxRangeM > 0f ? maxRangeM : k_FallbackSkillshotRangeMeters;
+            m_MaxRangeCells = SkillshotRangeCells(spell);
 
             // Faction-Filter aus dem primaeren Effekt-Ziel-Typ ableiten.
             SpellTemplateEffect primary = spell.GetEffect(1);
@@ -186,15 +252,28 @@ namespace Riftstorm.Game.Spells.Projectiles
             // Default: Hostile, falls der Slot keine eindeutige Faction vorgibt.
             if (!m_WantHostile && !m_WantFriendly) { m_WantHostile = true; }
 
-            // Fail-Safe-Flugzeit aus Reichweite + 50% Toleranz.
+            // Fail-Safe-Flugzeit aus der Flugstrecke + 50% Toleranz.
+            float travelUnits = CellMapSpace.OffsetAlong(direction, m_MaxRangeCells).magnitude;
             m_MaxFlightSeconds = m_SpeedMps > 0f
-                ? (m_MaxRangeMeters / m_SpeedMps) * 1.5f
+                ? (travelUnits / m_SpeedMps) * 1.5f
                 : k_FallbackFlightSeconds;
         }
 
         void Update()
         {
             if (m_Detonated) { return; }
+
+            if (IsGone(m_Caster))
+            {
+                Destroy(gameObject);
+                return;
+            }
+            if (m_LaunchDelaySeconds > 0f)
+            {
+                m_LaunchDelaySeconds -= Time.deltaTime;
+                if (m_LaunchDelaySeconds > 0f) { return; }
+                transform.position = m_Caster.Position;
+            }
 
             m_ElapsedSeconds += Time.deltaTime;
 
@@ -205,7 +284,7 @@ namespace Riftstorm.Game.Spells.Projectiles
             }
 
             // Ziel verloren → Projectile verfaellt ohne Hit.
-            if (m_Target == null || m_Target.IsDead)
+            if (IsGone(m_Target) || m_Target.IsDead)
             {
                 Destroy(gameObject);
                 return;
@@ -217,27 +296,25 @@ namespace Riftstorm.Game.Spells.Projectiles
             float distance = toTarget.magnitude;
             float step = m_SpeedMps * Time.deltaTime;
 
-            if (distance > 0.0001f && Physics2D.CircleCast(currentPos, k_HitRadiusMeters,
-                toTarget / distance, Mathf.Min(step, distance), 1 << Riftstorm.Game.Movement.WorldCollision2D.ObstacleLayer).collider != null)
+            if (distance > 0.0001f
+                && !IsFlightPathClear(currentPos, currentPos + toTarget / distance * Mathf.Min(step, distance)))
             {
                 Destroy(gameObject);
                 return;
             }
 
             // Hit-Test: Schritt-Distanz >= Restdistanz, oder bereits in Hit-Radius.
-            if (distance <= k_HitRadiusMeters || step >= distance)
+            if (CellMapSpace.CellDistance(toTarget) <= k_HitRadiusCells || step >= distance)
             {
                 transform.position = targetPos;
                 Detonate();
                 return;
             }
 
-            // Fail-Safe: Maximale Flugzeit ueberschritten → Hit am aktuellen Ziel.
-            // (Konservativ: wer 1.5x Range-Zeit ueberlebt hat, gilt als getroffen,
-            //  damit Spells nicht still ins Nichts fliegen.)
+            // Fail-Safe: Flugzeit ueberschritten → das Ziel ist entkommen, das Projektil verfaellt ohne Wirkung.
             if (m_ElapsedSeconds >= m_MaxFlightSeconds)
             {
-                Detonate();
+                Destroy(gameObject);
                 return;
             }
 
@@ -246,20 +323,22 @@ namespace Riftstorm.Game.Spells.Projectiles
 
         /// <summary>
         /// Geradlinige Skillshot-Simulation: bewegt das Projektil pro Frame in
-        /// <see cref="m_Direction"/>, testet am neuen Punkt auf das erste valide
-        /// Ziel und detoniert dort. Verfaellt ohne Hit bei Ueberschreiten der
-        /// Reichweite oder Fail-Safe-Flugzeit.
+        /// <see cref="m_Direction"/>, hoechstens bis zur Reichweite, testet die Strecke
+        /// auf das erste valide Ziel und detoniert dort. Verfaellt ohne Hit am Ende der
+        /// Reichweite oder der Fail-Safe-Flugzeit.
         /// </summary>
         void UpdateDirectional()
         {
-            if (m_Caster == null)
+            Vector3 currentPos = transform.position;
+            float wantedStep = m_SpeedMps * Time.deltaTime;
+            float step = ProjectileRangeRules.ClampStepToRange(wantedStep,
+                CellMapSpace.CellDistance(currentPos - m_Origin), m_MaxRangeCells, CellMapSpace.CellDistance(m_Direction));
+            if (wantedStep > 0f && step <= 0f)
             {
                 Destroy(gameObject);
                 return;
             }
 
-            float step = m_SpeedMps * Time.deltaTime;
-            Vector3 currentPos = transform.position;
             Vector3 nextPos = currentPos + m_Direction * step;
             ICombatUnit hit = FindFirstHit(currentPos, nextPos, out Vector3 impactPos, out bool blocked);
             if (blocked)
@@ -276,17 +355,17 @@ namespace Riftstorm.Game.Spells.Projectiles
             transform.position = nextPos;
 
             // Reichweite/Flugzeit ueberschritten → ohne Hit verfallen.
-            float traveled = (nextPos - m_Origin).magnitude;
-            if (traveled >= m_MaxRangeMeters || m_ElapsedSeconds >= m_MaxFlightSeconds)
+            if (step < wantedStep || m_ElapsedSeconds >= m_MaxFlightSeconds)
             {
                 Destroy(gameObject);
             }
         }
 
         /// <summary>
-        /// Sucht am Punkt <paramref name="pos"/> das naechstgelegene valide Ziel
-        /// (Faction-gefiltert, lebendig, nicht der Caster). Allokationsfrei ueber
-        /// <see cref="s_SkillshotHitBuffer"/>.
+        /// Sucht auf der Strecke von <paramref name="from"/> nach <paramref name="pos"/> das erste
+        /// valide Ziel (Faction-gefiltert, lebendig, nicht der Caster) im Treffer-Fussabdruck.
+        /// Liegt vor ihm bzw. auf der Strecke eine Wand im Weg des Kerns, ist das Projektil
+        /// blockiert. Allokationsfrei ueber <see cref="s_SkillshotHitBuffer"/>.
         /// </summary>
         ICombatUnit FindFirstHit(Vector3 from, Vector3 pos, out Vector3 impactPos, out bool blocked)
         {
@@ -294,13 +373,16 @@ namespace Riftstorm.Game.Spells.Projectiles
             filter.SetLayerMask(Physics2D.AllLayers);
             filter.useTriggers = true;
             Vector2 displacement = pos - from;
-            int hits = Physics2D.CircleCast(
+            int hits = Physics2D.CapsuleCast(
                 from,
-                k_SkillshotHitRadiusMeters,
+                s_SkillshotHitFootprint,
+                CapsuleDirection2D.Horizontal,
+                0f,
                 displacement.normalized,
                 filter,
                 s_SkillshotHitBuffer,
                 displacement.magnitude);
+            CandidateBufferWarning.ReportIfFull("Skillshot hit test", hits, s_SkillshotHitBuffer.Length);
 
             int casterFaction = m_Caster?.FactionId ?? -1;
             ICombatUnit best = null;
@@ -314,13 +396,6 @@ namespace Riftstorm.Game.Spells.Projectiles
                 Collider2D col = sweep.collider;
                 if (col == null) { continue; }
                 if (sweep.distance >= bestDistance) { continue; }
-                if (col.gameObject.layer == Riftstorm.Game.Movement.WorldCollision2D.ObstacleLayer && !col.isTrigger)
-                {
-                    bestDistance = sweep.distance;
-                    best = null;
-                    blocked = true;
-                    continue;
-                }
 
                 UnitStats stats = col.GetComponentInParent<UnitStats>();
                 if (stats == null) { continue; }
@@ -334,8 +409,12 @@ namespace Riftstorm.Game.Spells.Projectiles
 
                 bestDistance = sweep.distance;
                 best = candidate;
-                blocked = false;
                 impactPos = new Vector3(sweep.centroid.x, sweep.centroid.y, from.z);
+            }
+            if (!IsFlightPathClear(from, impactPos))
+            {
+                blocked = true;
+                return null;
             }
             return best;
         }
@@ -347,7 +426,7 @@ namespace Riftstorm.Game.Spells.Projectiles
         void DetonateDirectional(ICombatUnit hit, Vector3 impactPos)
         {
             m_Detonated = true;
-            if (m_Caster != null && hit != null && !hit.IsDead)
+            if (!IsGone(m_Caster) && hit != null && !hit.IsDead)
             {
                 SpellExecutor.ApplyAllEffectsAtImpact(m_Caster, m_Spell, hit, CastDestination.At(impactPos));
             }
@@ -358,10 +437,7 @@ namespace Riftstorm.Game.Spells.Projectiles
         {
             m_Detonated = true;
 
-            // Nur applyen, wenn Caster noch existiert (z. B. bei
-            // Disconnect/Despawn waehrend des Flugs ist das Cast-
-            // Kontext-Owner-Objekt evtl. weg).
-            if (m_Caster != null && m_Target != null && !m_Target.IsDead)
+            if (!IsGone(m_Caster) && !IsGone(m_Target) && !m_Target.IsDead)
             {
                 SpellExecutor.ApplyAllEffectsAtImpact(m_Caster, m_Spell, m_Target, m_Destination);
             }

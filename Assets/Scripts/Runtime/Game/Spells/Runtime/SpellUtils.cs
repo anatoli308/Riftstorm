@@ -1,4 +1,5 @@
 using Riftstorm.Game.Combat;
+using Riftstorm.Game.World;
 using Riftstorm.Gameplay.Combat;
 using UnityEngine;
 
@@ -11,26 +12,29 @@ namespace Riftstorm.Game.Spells
     /// </summary>
     public static class SpellUtils
     {
-        /// <summary>Konvertiert Source-Pixel-Reichweite in Unity-Meter.</summary>
+        /// <summary>Source-Pixel pro Unity-Weltunit.</summary>
         /// <remarks>
         /// 64 px / m (gleiche Konvention wie <c>NpcController</c>-Movement).
         /// </remarks>
         public const float PixelsPerMeter = 64f;
 
-        /// <summary>Source-Pixel-Range zu Unity-Metern.</summary>
-        public static float RangeToMeters(float rangePixels) => rangePixels / PixelsPerMeter;
+        /// <summary>
+        /// Source-Pixel-Range zu Kartenzellen. Entlang der Bildschirm-Horizontalen
+        /// entspricht die Reichweite weiterhin <c>rangePixels / 64</c> Weltunits.
+        /// </summary>
+        public static float RangeToCells(float rangePixels)
+            => rangePixels / PixelsPerMeter / CellMapSpace.WorldUnitsPerCellHorizontal;
 
         /// <summary>
-        /// Konvertiert FLARE-Tile-Distanz in Unity-Meter. Wird fuer
-        /// Movement-Effekte (KnockBack/PullTo/Charge/SlideFrom/TeleportForward)
-        /// genutzt, deren <c>Data1</c> in der Source-Datentabelle in Tiles
-        /// ausgedrueckt ist (kleine Ganzzahlen 1-4), nicht in Pixeln. 1 Tile
-        /// entspricht im Topdown-Grid 1 Meter.
+        /// Kartenzellen pro FLARE-Tile. Movement-Effekte
+        /// (KnockBack/PullTo/Charge/SlideFrom/TeleportForward) fuehren ihr
+        /// <c>Data1</c> in der Source-Datentabelle in Tiles (kleine Ganzzahlen
+        /// 1-4), nicht in Pixeln. Ein Tile ist eine Kartenzelle.
         /// </summary>
-        public const float MetersPerTile = 1f;
+        public const float CellsPerTile = 1f;
 
-        /// <summary>FLARE-Tile-Distanz zu Unity-Metern (1 Tile = 1 m).</summary>
-        public static float TilesToMeters(float tiles) => tiles * MetersPerTile;
+        /// <summary>FLARE-Tile-Distanz zu Kartenzellen (1 Tile = 1 Zelle).</summary>
+        public static float TilesToCells(float tiles) => tiles * CellsPerTile;
 
         /// <summary>
         /// Logische Source-Engine-Framerate, gegen die Projectile-Speeds
@@ -113,15 +117,17 @@ namespace Riftstorm.Game.Spells
         /// Bestimmt die Mana-Kosten. Wertet <see cref="SpellTemplate.ManaFormula"/>
         /// per <see cref="SpellFormulaEvaluator"/> aus (Variablen <c>clvl</c>,
         /// <c>splvl</c>, plus Caster-Stats falls in der Formel referenziert).
-        /// Addiert anteilige Kosten aus <see cref="SpellTemplate.ManaPct"/>.
+        /// Addiert <see cref="SpellTemplate.ManaPct"/> Prozent des Mana-Maximums. Der
+        /// Grundangriff einer Einheit (<see cref="ICombatUnit.IsFreeBasicAttack"/>) kostet nichts.
         /// </summary>
         public static int CalculateManaCost(SpellTemplate spell, ICombatUnit caster)
         {
             if (spell == null) { return 0; }
+            if (caster != null && caster.IsFreeBasicAttack(spell.Entry)) { return 0; }
             int flat = 0;
             if (!string.IsNullOrEmpty(spell.ManaFormula))
             {
-                flat = SpellFormulaEvaluator.Evaluate(spell.ManaFormula, BuildContext(caster));
+                flat = SpellFormulaEvaluator.Evaluate(spell.ManaFormula, BuildContext(caster, spell.Entry));
             }
             if (spell.ManaPct > 0f && caster != null)
             {
@@ -131,149 +137,47 @@ namespace Riftstorm.Game.Spells
         }
 
         /// <summary>
-        /// Liefert den skalierten Effekt-Wert nach Source-Konvention.
+        /// Lebens-Kosten eines Casts: <see cref="SpellTemplate.HealthCost"/> plus
+        /// <see cref="SpellTemplate.HealthPctCost"/> Prozent des maximalen Lebens.
         /// </summary>
-        /// <remarks>
-        /// <para>
-        /// Source-Aequivalent: <c>SpellUtils::calculateEffectValue</c>
-        /// (<c>source_server/Server/src/Combat/SpellUtils.cpp:193-209</c>).
-        /// </para>
-        /// <para>
-        /// Wenn <see cref="SpellTemplateEffect.ScaleFormula"/> gesetzt ist,
-        /// <b>ersetzt</b> deren Ergebnis den Wert vollstaendig — Data1/Data2
-        /// werden ignoriert, es gibt <b>keinen RNG-Roll</b>. Ohne Formel gilt
-        /// <c>data1 + data2 * clvl</c>. Variance (<c>±10%</c>) wird erst in
-        /// <c>CombatFormulas.CalculateSpellDamage</c> als finaler Schritt addiert,
-        /// genau wie in <c>CombatFormulas::applyDamageVariance</c> der Source.
-        /// </para>
-        /// </remarks>
+        public static int CalculateHealthCost(SpellTemplate spell, ICombatUnit caster)
+        {
+            if (spell == null) { return 0; }
+            int cost = spell.HealthCost;
+            if (spell.HealthPctCost > 0f && caster != null && caster.MaxHealth > 0)
+            {
+                cost += Mathf.RoundToInt(caster.MaxHealth * (spell.HealthPctCost / 100f));
+            }
+            return Mathf.Max(0, cost);
+        }
+
+        /// <summary>
+        /// Wert eines Effekt-Slots fuer <paramref name="caster"/>: Level, Spell-Rang und Attribute
+        /// des Casters gehen in die <c>scale_formula</c> ein. Welches Datenfeld der Grundwert ist
+        /// und was ohne Formel gilt, steht in <see cref="SpellEffectValueRules"/>. Streuung und
+        /// Minderung kommen erst in <c>CombatFormulas</c> dazu.
+        /// </summary>
         public static int CalculateEffectValue(SpellTemplateEffect eff, ICombatUnit caster)
         {
-            return EvaluateEffectFormula(eff, caster);
+            return SpellEffectValueRules.Evaluate(eff, BuildContext(caster, eff.SpellEntry));
         }
 
-        /// <summary>
-        /// Min-Variante fuer Tooltip-Anzeige (<c>$E&lt;N&gt;min</c>). Da Source
-        /// keine Data1/Data2-Range kennt, ist Min == Max == Server-Wert vor
-        /// Variance. Die ±10% Variance ist Damage-Roll-Logik und wird hier
-        /// bewusst nicht reflektiert.
-        /// </summary>
-        public static int CalculateEffectValueMin(SpellTemplateEffect eff, ICombatUnit caster)
-        {
-            return EvaluateEffectFormula(eff, caster);
-        }
-
-        /// <summary>
-        /// Max-Variante fuer Tooltip-Anzeige (<c>$E&lt;N&gt;max</c>). Identisch
-        /// zu <see cref="CalculateEffectValueMin"/> — siehe dort.
-        /// </summary>
-        public static int CalculateEffectValueMax(SpellTemplateEffect eff, ICombatUnit caster)
-        {
-            return EvaluateEffectFormula(eff, caster);
-        }
-
-        /// <summary>
-        /// Liefert fuer Aura-Effekte den semantischen Misc-Wert (z. B.
-        /// School/Mechanic/Stat-Maske). Periodische Payload-Auren lesen ihren
-        /// Betrag aus <c>data2</c> und schieben das optionale Misc-Feld nach
-        /// <c>data3</c>; klassische Modifier-Auren bleiben bei
-        /// <c>data2=misc</c>, <c>data3=value</c>.
-        /// </summary>
-        public static long GetAuraMiscValue(SpellTemplateEffect eff)
-        {
-            if (!IsApplyAura(eff.Effect))
-            {
-                return eff.Data2;
-            }
-
-            AuraType auraType = (AuraType)eff.Data1;
-            return AuraValueLivesInData2(auraType) ? eff.Data3 : eff.Data2;
-        }
-
-        /// <summary>
-        /// Einheitliche Effekt-Wert-Berechnung: Formel ersetzt, sonst
-        /// <c>data1 + data2 * clvl</c>. FLARE-kanonische Semantik (volle
-        /// Formel-Unterstuetzung mit allen Tokens, nicht die abgespeckte
-        /// cpp-Port-Variante, die nur <c>clvl</c> kennt).
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// <b>Effekt-spezifischer <c>value</c>-Seed</b>: In den JSON-Templates
-        /// ist die Bedeutung des Tokens <c>value</c> in <c>scale_formula</c>
-        /// effektabhaengig:
-        /// </para>
-        /// <list type="bullet">
-        /// <item><description>
-        ///   Damage- / Movement-Effekte (z.B.
-        ///   <see cref="SpellEffect.WeaponDamage"/>, <see cref="SpellEffect.SchoolDamage"/>):
-        ///   <c>value = data2</c> (Basisbetrag, z.B. Aimed Shot data2=115 =
-        ///   115% Waffenschaden).
-        /// </description></item>
-        /// <item><description>
-        ///   Prozentuale Heal-/Mana-Effekte (<see cref="SpellEffect.HealPct"/>,
-        ///   <see cref="SpellEffect.RestoreManaPct"/>): <c>value = data1</c>
-        ///   (z.B. Desperate Prayer data1=38 = 38% Leben) — abweichend von den
-        ///   Damage-Effekten, konsistent mit dem data1-Fallback.
-        /// </description></item>
-        /// <item><description>
-        ///   Aura-Effekte (<see cref="SpellEffect.ApplyAura"/>,
-        ///   <see cref="SpellEffect.ApplyAreaAura"/>): die Magnitude liegt je
-        ///   nach <see cref="AuraType"/> entweder in <c>data2</c>
-        ///   (Periodic Damage/Heal/Mana) oder in <c>data3</c>
-        ///   (Modifier/Stat/Mechanic-Auren). Die Zuordnung wird zentral in
-        ///   <see cref="GetAuraBaseValueSeed(SpellTemplateEffect)"/> gekapselt.
-        /// </description></item>
-        /// </list>
-        /// </remarks>
-        static int EvaluateEffectFormula(SpellTemplateEffect eff, ICombatUnit caster)
-        {
-            int baseValueSeed;
-            if (IsApplyAura(eff.Effect))
-            {
-                baseValueSeed = GetAuraBaseValueSeed(eff);
-            }
-            else if (eff.Effect == SpellEffect.HealPct || eff.Effect == SpellEffect.RestoreManaPct)
-            {
-                // Prozentuale Heal-/Mana-Restore-Effekte tragen ihren Basisbetrag
-                // in data1 (z. B. Desperate Prayer data1=38 = 38% Leben,
-                // Touch of Salvation data1=100 = 100%), NICHT in data2 wie die
-                // Damage-Effekte. Ohne scale_formula liefert der data1-Fallback
-                // unten denselben Wert; mit Formel (z. B. "value+(splvl*2)")
-                // muss der value-Token daher ebenfalls aus data1 geseedet werden.
-                baseValueSeed = (int)eff.Data1;
-            }
-            else
-            {
-                baseValueSeed = (int)eff.Data2;
-            }
-
-            if (!string.IsNullOrEmpty(eff.ScaleFormula))
-            {
-                int evaluated = SpellFormulaEvaluator.Evaluate(eff.ScaleFormula, BuildContext(caster, baseValueSeed));
-                return ClampPeriodicAuraMagnitude(eff, evaluated, baseValueSeed);
-            }
-
-            if (IsApplyAura(eff.Effect))
-            {
-                return ClampPeriodicAuraMagnitude(eff, baseValueSeed, baseValueSeed);
-            }
-
-            int clvl = caster?.Level ?? 1;
-            return (int)eff.Data1 + (int)eff.Data2 * clvl;
-        }
+        /// <summary>Misc-Wert eines Aura-Effekts, siehe <see cref="SpellEffectValueRules.AuraMiscValue"/>.</summary>
+        public static long GetAuraMiscValue(SpellTemplateEffect eff) => SpellEffectValueRules.AuraMiscValue(eff);
 
         /// <summary>
         /// Liefert die Aura-/Effekt-Dauer in Millisekunden. Bevorzugt
-        /// <see cref="SpellTemplate.DurationFormula"/> (mit Caster-Kontext);
-        /// faellt sonst auf den statischen <see cref="SpellTemplate.Duration"/>
-        /// zurueck. Rueckgabe <c>0</c> bedeutet permanent (kein Ablauf).
+        /// <see cref="SpellTemplate.DurationFormula"/> (mit Caster-Kontext, <c>value</c> =
+        /// <see cref="SpellTemplate.Duration"/>); faellt sonst auf den statischen
+        /// <see cref="SpellTemplate.Duration"/> zurueck. Rueckgabe <c>0</c> bedeutet permanent (kein Ablauf).
         /// </summary>
         public static int CalculateDuration(SpellTemplate spell, ICombatUnit caster)
         {
             if (spell == null) { return 0; }
             if (!string.IsNullOrEmpty(spell.DurationFormula))
             {
-                int evaluated = SpellFormulaEvaluator.Evaluate(spell.DurationFormula, BuildContext(caster));
+                int evaluated = SpellFormulaEvaluator.Evaluate(
+                    spell.DurationFormula, BuildContext(caster, spell.Entry, Mathf.Max(0, spell.Duration)));
                 if (evaluated > 0) { return evaluated; }
             }
             return Mathf.Max(0, spell.Duration);
@@ -282,25 +186,22 @@ namespace Riftstorm.Game.Spells
         // ---------------------------------------------------------------------
 
         /// <summary>
-        /// Baut den Formel-Kontext aus dem Caster. Fehlende Stats (z.B. INT/WIL/CUR
-        /// vor Phase-3-Stats-Ausbau) bleiben <c>0</c> — der Evaluator behandelt
-        /// fehlende Variablen ebenfalls als <c>0</c>.
+        /// Baut den Formel-Kontext aus dem Caster: Level, Rang von <paramref name="spellEntry"/>
+        /// und Attribute. Ohne Caster gelten Level 0, <see cref="SpellRankRules.DefaultRank"/> und
+        /// Attribute 0.
         /// </summary>
-        static SpellFormulaContext BuildContext(ICombatUnit caster, int value = 0)
+        internal static SpellFormulaContext BuildContext(ICombatUnit caster, int spellEntry, int value = 0)
         {
-            if (caster == null) { return new SpellFormulaContext(0, 0, value); }
+            if (caster == null) { return new SpellFormulaContext(0, SpellRankRules.DefaultRank, value); }
             IUnitStats s = caster.Stats;
             int str = s?.Strength ?? 0;
             int intStat = s?.Intelligence ?? 0;
             int wil = s?.Willpower ?? 0;
-            // CUR (Source 'Cunning') wird auf das Riftstorm-Attribut Courage
-            // (CRG) abgebildet — das ist im Stat-Modell vorhanden und bereits
-            // kampfrelevant (z. B. Parry via CRG/30). Damit skalieren Source-
-            // Formeln wie Holy Wraths DoT '(CUR+INT)*…' korrekt statt auf 0.
+            // Das Formel-Token CUR ist das Attribut Courage.
             int cur = s?.Courage ?? 0;
             return new SpellFormulaContext(
                 clvl: caster.Level,
-                splvl: 0,
+                splvl: SpellRankRules.Clamp(caster.GetSpellRank(spellEntry)),
                 value: value,
                 str: str,
                 intStat: intStat,
@@ -312,55 +213,6 @@ namespace Riftstorm.Game.Spells
 
         static bool IsApplyAura(SpellEffect e)
             => e == SpellEffect.ApplyAura || e == SpellEffect.ApplyAreaAura;
-
-        /// <summary>
-        /// Liefert das semantische Betragsfeld fuer einen Aura-Effekt-Slot.
-        /// Periodische Payload-Auren tragen ihren Tick-Wert in <c>data2</c>,
-        /// klassische Modifier/Mechanics in <c>data3</c>.
-        /// </summary>
-        static int GetAuraBaseValueSeed(SpellTemplateEffect eff)
-        {
-            AuraType auraType = (AuraType)eff.Data1;
-            return AuraValueLivesInData2(auraType) ? (int)eff.Data2 : (int)eff.Data3;
-        }
-
-        /// <summary>
-        /// Verhindert stumme Nicht-Ticks bei periodischen Payload-Auren, wenn die
-        /// DB einen positiven Basiswert liefert, die Formel aber durch
-        /// Integer-Division oder Offsets (z. B. Holy Wraths '…-3') auf 0 oder
-        /// negativ faellt. In diesem Fall wird der Tick-Wert auf den Minimalwert
-        /// 1 angehoben, damit der DoT/HoT garantiert tickt.
-        /// </summary>
-        static int ClampPeriodicAuraMagnitude(SpellTemplateEffect eff, int evaluated, int baseValueSeed)
-        {
-            if (evaluated > 0 || baseValueSeed <= 0 || !IsApplyAura(eff.Effect))
-            {
-                return evaluated;
-            }
-
-            AuraType auraType = (AuraType)eff.Data1;
-            return IsPeriodicPayloadAura(auraType) ? 1 : evaluated;
-        }
-
-        /// <summary>
-        /// True, wenn die Aura-Konvention den eigentlichen Payload-Wert in
-        /// <c>data2</c> und ein optionales Misc-Feld in <c>data3</c> speichert.
-        /// </summary>
-        static bool AuraValueLivesInData2(AuraType auraType)
-            => IsPeriodicPayloadAura(auraType);
-
-        /// <summary>
-        /// True fuer periodische Aura-Typen, die einen numerischen Tick-Wert
-        /// transportieren (DoT/HoT/Mana-over-time).
-        /// </summary>
-        static bool IsPeriodicPayloadAura(AuraType auraType)
-            => auraType == AuraType.PeriodicDamage
-                || auraType == AuraType.PeriodicHeal
-                || auraType == AuraType.PeriodicMeleeDamage
-                || auraType == AuraType.PeriodicHealPct
-                || auraType == AuraType.PeriodicRestoreMana
-                || auraType == AuraType.PeriodicBurnMana
-                || auraType == AuraType.PeriodicRestoreManaPct;
 
         static bool AllActiveTargetsAre(SpellTemplate spell, SpellTargetType type)
         {

@@ -28,7 +28,9 @@ Quellen: [manifest.json](Packages/manifest.json),
 
 1. Das Projekt mit der angegebenen Unity-Version öffnen und Pakete auflösen lassen.
 2. Über [Boot](Assets/Scenes/Boot.unity) starten. Boot hält die langlebigen Manager;
-	Clients wechseln ins Metagame, Server laden Game über den vorhandenen NGO-Fluss.
+	Clients wechseln ins Metagame und erstellen dort einen Charakter (Name, Körper,
+	Klasse), Server laden Game über den vorhandenen NGO-Fluss. Charaktere werden
+	nicht gespeichert; jede Sitzung beginnt auf Stufe 1.
 3. Den bestehenden Server-/Client-Workflow verwenden. Host ist derzeit nicht
 	offiziell unterstützt; Play Mode in Game allein ersetzt den Bootstrap nicht.
 4. Karten sind Prefabs unter Assets/Prefabs/Maps und stehen in
@@ -46,7 +48,11 @@ Quellen: [manifest.json](Packages/manifest.json),
   reconciliieren, Remote-Clients interpolieren.
 - Gameplay verwendet XY/Physics2D. Z und Isometric Z As Y dienen der Darstellung.
 
-Details: [Architektur](docs/ARCHITECTURE.md) und [aktueller Status](docs/PROJECT_STATUS.md).
+Details: [Architektur](docs/ARCHITECTURE.md), [Kampf](docs/COMBAT.md),
+[Progression und Items](docs/PROGRESSION_AND_ITEMS.md) und
+[aktueller Status](docs/PROJECT_STATUS.md). Kampfregeln, NPC-KI, Progression, Loot
+und Charaktererstellung sind seit dem 2026-12-02 implementiert, aber noch nicht
+im laufenden Spiel geprüft.
 
 ## Release Veröffentlichen
 
@@ -70,9 +76,6 @@ Einrichtung, Zugangsdaten, Host und nginx: [Distribution](docs/DISTRIBUTION.md).
 
 Die Schadensformeln der früheren README stehen unverändert als historische Notiz
 in [Legacy-Formeln](docs/LEGACY_STATS.md); sie sind kein heutiger Komplettaudit.
-
-Reviewed: 2026-12-02 (Karten); 2026-11-30 (Release veröffentlichen; übrige Abschnitte 2026-11-01)
-
 
 ## Ablauf pro Release
 In Unity unter Project Settings > Player die Version erhöhen.
@@ -105,8 +108,4 @@ Dasselbe gilt für `set_version.py --version X --deploy`. Beim zweiten Deploy vo
 - **Offene Tabs:** Sie haben noch den alten Client und bekommen beim Verbinden „Version mismatch“, bis die Seite neu geladen wird.
 - **Absturz:** Stürzt der Server zwischendurch ab, startet systemd ihn nach 5 Sekunden von selbst neu, ebenso nach einem Reboot des Hosts.
 
-Die öffentliche Adresse habe ich gerade von außen geprüft: HTTPS antwortet mit 200 und gültigem Zertifikat, `build_info.json` zeigt 0.1.0, und der WebSocket-Handshake auf `/ws` ergibt 101. Im Browser gespielt habe ich darüber nicht. Den Nachweis habe ich in `PROJECT_STATUS.md` nachgetragen.
-
-Ob `http2` an der `listen 443`-Zeile schon aktiv ist, konnte ich mit meinem curl nicht feststellen; falls du es noch nicht ergänzt hast, lohnt es sich wegen der vielen kleinen Dateien.
-
-Made changes.
+Reviewed: 2026-12-02 (Einstieg, Architektur-Verweise und Dokumentationsliste; die Abschnitte ab „Ablauf pro Release“ sind ungeprüfte Notizen)

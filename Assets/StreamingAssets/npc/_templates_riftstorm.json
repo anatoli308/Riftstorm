@@ -1,0 +1,155 @@
+{
+  "10": {
+    "spell_1_id": 1010,
+    "spell_1_chance": 15,
+    "spell_1_interval": 1500,
+    "spell_1_cooldown": 12000
+  },
+  "11": {
+    "spell_1_id": 1010,
+    "spell_1_chance": 15,
+    "spell_1_interval": 1500,
+    "spell_1_cooldown": 12000
+  },
+  "12": {
+    "spell_1_id": 1010,
+    "spell_1_chance": 30,
+    "spell_1_interval": 1500,
+    "spell_1_cooldown": 12000
+  },
+  "19": {
+    "spell_1_id": 1009,
+    "spell_1_chance": 30,
+    "spell_1_interval": 1500,
+    "spell_1_cooldown": 6000
+  },
+  "20": {
+    "spell_1_id": 1005,
+    "spell_1_chance": 30,
+    "spell_1_interval": 1500,
+    "spell_1_cooldown": 8000
+  },
+  "21": {
+    "ai_type": 2,
+    "spell_primary": 276,
+    "ranged_speed": 3000
+  },
+  "22": {
+    "ai_type": 2,
+    "spell_primary": 276,
+    "ranged_speed": 3000
+  },
+  "23": {
+    "spell_1_id": 1009,
+    "spell_1_chance": 30,
+    "spell_1_interval": 1500,
+    "spell_1_cooldown": 6000
+  },
+  "24": {
+    "spell_1_id": 1007,
+    "spell_1_chance": 40,
+    "spell_1_interval": 1500,
+    "spell_1_cooldown": 8000
+  },
+  "78": {
+    "ai_type": 1,
+    "spell_primary": 1006
+  },
+  "79": {
+    "ai_type": 1,
+    "spell_primary": 1004
+  },
+  "82": {
+    "ai_type": 1,
+    "spell_primary": 1006,
+    "spell_1_id": 1004,
+    "spell_1_chance": 30,
+    "spell_1_interval": 1500,
+    "spell_1_cooldown": 8000,
+    "spell_2_id": 1019,
+    "spell_2_chance": 15,
+    "spell_2_interval": 1500,
+    "spell_2_cooldown": 20000
+  },
+  "83": {
+    "spell_1_id": 1007,
+    "spell_1_chance": 40,
+    "spell_1_interval": 1500,
+    "spell_1_cooldown": 8000
+  },
+  "84": {
+    "spell_1_id": 1010,
+    "spell_1_chance": 15,
+    "spell_1_interval": 1500,
+    "spell_1_cooldown": 12000
+  },
+  "85": {
+    "spell_1_id": 1010,
+    "spell_1_chance": 30,
+    "spell_1_interval": 1500,
+    "spell_1_cooldown": 12000
+  },
+  "86": {
+    "spell_1_id": 1010,
+    "spell_1_chance": 15,
+    "spell_1_interval": 1500,
+    "spell_1_cooldown": 12000
+  },
+  "88": {
+    "spell_1_id": 1007,
+    "spell_1_chance": 40,
+    "spell_1_interval": 1500,
+    "spell_1_cooldown": 8000
+  },
+  "91": {
+    "spell_1_id": 1015,
+    "spell_1_chance": 30,
+    "spell_1_interval": 1500,
+    "spell_1_cooldown": 8000,
+    "spell_2_id": 1008,
+    "spell_2_chance": 15,
+    "spell_2_interval": 1500,
+    "spell_2_cooldown": 15000
+  },
+  "97": {
+    "spell_1_id": 1010,
+    "spell_1_chance": 30,
+    "spell_1_interval": 1500,
+    "spell_1_cooldown": 12000
+  },
+  "243": {
+    "spell_1_id": 1016,
+    "spell_1_chance": 15,
+    "spell_1_interval": 1500,
+    "spell_1_cooldown": 15000
+  },
+  "269": {
+    "spell_1_id": 1007,
+    "spell_1_chance": 40,
+    "spell_1_interval": 1500,
+    "spell_1_cooldown": 8000
+  },
+  "271": {
+    "spell_1_id": 1009,
+    "spell_1_chance": 30,
+    "spell_1_interval": 1500,
+    "spell_1_cooldown": 6000
+  },
+  "272": {
+    "ai_type": 2,
+    "spell_primary": 276,
+    "ranged_speed": 3000
+  },
+  "277": {
+    "spell_1_id": 1010,
+    "spell_1_chance": 15,
+    "spell_1_interval": 1500,
+    "spell_1_cooldown": 12000
+  },
+  "278": {
+    "spell_1_id": 1010,
+    "spell_1_chance": 15,
+    "spell_1_interval": 1500,
+    "spell_1_cooldown": 12000
+  }
+}

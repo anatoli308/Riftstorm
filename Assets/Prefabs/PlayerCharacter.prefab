@@ -32,6 +32,10 @@ GameObject:
   - component: {fileID: -6804158110703384957}
   - component: {fileID: 2328077880605191063}
   - component: {fileID: 2519556778441823616}
+  - component: {fileID: 7676666576846129033}
+  - component: {fileID: 965823479810274998}
+  - component: {fileID: 3597126677334675372}
+  - component: {fileID: 2556026917351517007}
   m_Layer: 6
   m_Name: PlayerCharacter
   m_TagString: Untagged
@@ -94,16 +98,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Riftstorm.Game::Riftstorm.Game.Bootstrap.GamePlayerBootstrap
   ShowTopMostFoldoutHeaderGroup: 1
-  m_StreamingSubFolder: player_male
-  m_TextureSubFolder: Art/player_male
   m_LayerAtlases:
   - default_legs
   - default_feet
   - default_chest
   - default_hands
-  - head_short
-  - longsword
-  - buckler
   m_InitialAnimation: stance
   m_AutoCreateCamera: 1
 --- !u!114 &3229784933833492351
@@ -171,9 +170,6 @@ MonoBehaviour:
   m_Stats: {fileID: 5708302143726135351}
   m_Movement: {fileID: 5172720370931407651}
   m_MoveCommands: {fileID: 0}
-  m_DefaultWeaponId: longsword
-  m_DefaultOffhandId: buckler
-  m_DefaultRangedId: 
   m_RespawnDelaySeconds: 3
 --- !u!114 &-2700015800232922021
 MonoBehaviour:
@@ -230,6 +226,8 @@ MonoBehaviour:
   m_BlockChance: 0
   m_BlockChanceBonus: 0
   m_ShieldSkill: 0
+  m_MeleeSkill: 0
+  m_RangedSkill: 0
   m_MechanicImmuneMask: 0
   m_ResistFire: 0
   m_ResistFrost: 0
@@ -307,7 +305,7 @@ MonoBehaviour:
   m_TargetMask:
     serializedVersion: 2
     m_Bits: 4294967295
-  m_TabTargetRange: 30
+  m_TabTargetRangeCells: 40
 --- !u!114 &7442777768799961031
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -366,13 +364,14 @@ MonoBehaviour:
   m_TargetSelection: {fileID: 4317724205577696828}
   m_SelfStats: {fileID: 5708302143726135351}
   m_Combat: {fileID: -525944449724255899}
+  m_SpellInput: {fileID: 0}
   m_Camera: {fileID: 0}
   m_MaxRayDistance: 200
   m_RaycastMask:
     serializedVersion: 2
     m_Bits: 4294967295
   m_ArrivalRadius: 0.15
-  m_FollowStopRadius: 1.5
+  m_FollowStopCells: 2
 --- !u!114 &2270049582356626853
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -439,10 +438,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Riftstorm.Game::Riftstorm.Game.Items.PlayerEquipment
   ShowTopMostFoldoutHeaderGroup: 1
-  m_DefaultMainHandTemplate: 1018
-  m_DefaultMainHandRarity: 2
-  m_DefaultOffhandTemplate: 17
-  m_DefaultOffhandRarity: 0
 --- !u!114 &-2832614196279754095
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -521,6 +516,57 @@ Rigidbody2D:
   m_SleepingMode: 1
   m_CollisionDetection: 0
   m_Constraints: 4
+--- !u!114 &7676666576846129033
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2550141141547264444}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 49a46ce1112a1324883a757ad97749ca, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Riftstorm.Game::Riftstorm.Game.Combat.UnitAuraVisuals
+--- !u!114 &965823479810274998
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2550141141547264444}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 40857598e1551d0499dfa86b4585183f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Riftstorm.Game::Riftstorm.Game.Progression.PlayerProgression
+  ShowTopMostFoldoutHeaderGroup: 1
+--- !u!114 &3597126677334675372
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2550141141547264444}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8d69a18acc593a746b958c22db26179b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Riftstorm.Game::Riftstorm.Game.Items.PlayerWallet
+  ShowTopMostFoldoutHeaderGroup: 1
+--- !u!114 &2556026917351517007
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2550141141547264444}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c1bdc4de807912946a0d169228efb38c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Riftstorm.Game::Riftstorm.Game.Items.PlayerItemActions
+  ShowTopMostFoldoutHeaderGroup: 1
 --- !u!1 &2863245749116129191
 GameObject:
   m_ObjectHideFlags: 0

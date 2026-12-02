@@ -97123,7 +97123,7 @@ Transform:
   - {fileID: 382842147498516080}
   - {fileID: 230615893189023596}
   - {fileID: 1412190813082599899}
-  - {fileID: 1703672699119791799}
+  - {fileID: 5309305354382203426}
   - {fileID: 4534134922831519910}
   - {fileID: 232353879544925106}
   - {fileID: 5171351498019752270}
@@ -97141,6 +97141,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4885456899672189646}
     m_Modifications:
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_RespawnSeconds
+      value: 90000
+      objectReference: {fileID: 0}
     - target: {fileID: -5619055656797204899, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -97219,6 +97223,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4885456899672189646}
     m_Modifications:
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_WanderCells
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_RespawnSeconds
+      value: 900000
+      objectReference: {fileID: 0}
     - target: {fileID: -5619055656797204899, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -97297,6 +97309,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4885456899672189646}
     m_Modifications:
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_WanderCells
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_RespawnSeconds
+      value: 90000
+      objectReference: {fileID: 0}
     - target: {fileID: -5619055656797204899, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -97371,6 +97391,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4885456899672189646}
     m_Modifications:
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_RespawnSeconds
+      value: 900000
+      objectReference: {fileID: 0}
     - target: {fileID: -5619055656797204899, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -97449,6 +97473,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4885456899672189646}
     m_Modifications:
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_WanderCells
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_RespawnSeconds
+      value: 900000
+      objectReference: {fileID: 0}
     - target: {fileID: -5619055656797204899, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -97523,6 +97555,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4885456899672189646}
     m_Modifications:
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_RespawnSeconds
+      value: 90000
+      objectReference: {fileID: 0}
     - target: {fileID: -5619055656797204899, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -97588,7 +97624,7 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
---- !u!4 &1703672699119791799 stripped
+--- !u!4 &5309305354382203426 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 6776466479393485972, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
   m_PrefabInstance: {fileID: 1703672699119791798}
@@ -97601,6 +97637,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4885456899672189646}
     m_Modifications:
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_RespawnSeconds
+      value: 900000
+      objectReference: {fileID: 0}
     - target: {fileID: -5619055656797204899, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -97679,6 +97719,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4885456899672189646}
     m_Modifications:
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_WanderCells
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_RespawnSeconds
+      value: 900000
+      objectReference: {fileID: 0}
     - target: {fileID: -5619055656797204899, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -97757,6 +97805,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4885456899672189646}
     m_Modifications:
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_RespawnSeconds
+      value: 90000
+      objectReference: {fileID: 0}
     - target: {fileID: -5619055656797204899, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -97835,6 +97887,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4885456899672189646}
     m_Modifications:
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_RespawnSeconds
+      value: 900000
+      objectReference: {fileID: 0}
     - target: {fileID: -5619055656797204899, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -97909,6 +97965,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4885456899672189646}
     m_Modifications:
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_WanderCells
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_RespawnSeconds
+      value: 90000
+      objectReference: {fileID: 0}
     - target: {fileID: -5619055656797204899, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -97983,6 +98047,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4885456899672189646}
     m_Modifications:
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_WanderCells
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_RespawnSeconds
+      value: 900000
+      objectReference: {fileID: 0}
     - target: {fileID: -5619055656797204899, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -98057,6 +98129,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4885456899672189646}
     m_Modifications:
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_WanderCells
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_RespawnSeconds
+      value: 900000
+      objectReference: {fileID: 0}
     - target: {fileID: -5619055656797204899, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -98131,6 +98211,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4885456899672189646}
     m_Modifications:
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_RespawnSeconds
+      value: 900000
+      objectReference: {fileID: 0}
     - target: {fileID: -5619055656797204899, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -98205,6 +98289,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4885456899672189646}
     m_Modifications:
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_WanderCells
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_RespawnSeconds
+      value: 90000
+      objectReference: {fileID: 0}
     - target: {fileID: -5619055656797204899, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -98279,6 +98371,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4885456899672189646}
     m_Modifications:
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_RespawnSeconds
+      value: 900000
+      objectReference: {fileID: 0}
     - target: {fileID: -5619055656797204899, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -98357,6 +98453,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4885456899672189646}
     m_Modifications:
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_WanderCells
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_RespawnSeconds
+      value: 90000
+      objectReference: {fileID: 0}
     - target: {fileID: -5619055656797204899, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -98431,6 +98535,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4885456899672189646}
     m_Modifications:
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_RespawnSeconds
+      value: 900000
+      objectReference: {fileID: 0}
     - target: {fileID: -5619055656797204899, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -98505,6 +98613,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4885456899672189646}
     m_Modifications:
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_RespawnSeconds
+      value: 90000
+      objectReference: {fileID: 0}
     - target: {fileID: -5619055656797204899, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -98583,6 +98695,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4885456899672189646}
     m_Modifications:
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_RespawnSeconds
+      value: 900000
+      objectReference: {fileID: 0}
     - target: {fileID: -5619055656797204899, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -98661,6 +98777,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4885456899672189646}
     m_Modifications:
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_RespawnSeconds
+      value: 900000
+      objectReference: {fileID: 0}
     - target: {fileID: -5619055656797204899, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -98739,6 +98859,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4885456899672189646}
     m_Modifications:
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_WanderCells
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_RespawnSeconds
+      value: 900000
+      objectReference: {fileID: 0}
     - target: {fileID: -5619055656797204899, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -98813,6 +98941,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4885456899672189646}
     m_Modifications:
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_RespawnSeconds
+      value: 900000
+      objectReference: {fileID: 0}
     - target: {fileID: -5619055656797204899, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
       propertyPath: m_Enabled
       value: 0

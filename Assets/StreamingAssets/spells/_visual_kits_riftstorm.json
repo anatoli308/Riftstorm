@@ -1,0 +1,323 @@
+{
+  "1001": {
+    "id": 1001,
+    "spranim": "power:fireball",
+    "psystem": "fireball.psi",
+    "psystem_y": -20,
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "magic_fire_point_fire.wav",
+    "ground_glow_color": 4278190335
+  },
+  "1002": {
+    "id": 1002,
+    "spranim": "power:spark_orange",
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "skill_explosivearrow.wav",
+    "ground_glow_color": 4278190335,
+    "unit_glow_color": 4294901887
+  },
+  "1003": {
+    "id": 1003,
+    "spranim": "power:quake",
+    "power_scale": 0.6,
+    "below_units": 1,
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "skill_bleeding_shot.wav",
+    "ground_glow_color": 4294967295
+  },
+  "1004": {
+    "id": 1004,
+    "spranim": "power:shield",
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1
+  },
+  "1005": {
+    "id": 1005,
+    "spranim": "power:runes_blue",
+    "below_units": 1,
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "skill_divineprotect_l.ogg"
+  },
+  "1006": {
+    "id": 1006,
+    "spranim": "power:icicle",
+    "psystem": "frostbolt.psi",
+    "psystem_y": -20,
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "magic_fire01.ogg",
+    "ground_glow_color": 16777087
+  },
+  "1007": {
+    "id": 1007,
+    "spranim": "power:spark_blue",
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "magic_fire03.ogg",
+    "ground_glow_color": 16777087,
+    "unit_glow_color": 16777023
+  },
+  "1008": {
+    "id": 1008,
+    "spranim": "power:lightning",
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "ground_glow_color": 4294967167
+  },
+  "1009": {
+    "id": 1009,
+    "spranim": "power:spark_blue",
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "thunder4.ogg",
+    "ground_glow_color": 4294967167,
+    "unit_glow_color": 4294967167
+  },
+  "1010": {
+    "id": 1010,
+    "spranim": "power:plasmaball",
+    "psystem": "shadowbolt.psi",
+    "psystem_y": -15,
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "effect_layer05s.ogg"
+  },
+  "1011": {
+    "id": 1011,
+    "spranim": "power:spark_red",
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "skill_snakebite.wav",
+    "ground_glow_color": 4278255615,
+    "unit_glow_color": 65407
+  },
+  "1012": {
+    "id": 1012,
+    "spranim": "power:spear",
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "common_monster_swish_06_high.wav"
+  },
+  "1013": {
+    "id": 1013,
+    "spranim": "power:throw_axe",
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "common_monster_swish_06_high.wav"
+  },
+  "1014": {
+    "id": 1014,
+    "spranim": "power:throw_knife",
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "swish_2weapon_02.ogg"
+  },
+  "1015": {
+    "id": 1015,
+    "spranim": "power:spit",
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "arrow_storm01.ogg"
+  },
+  "1016": {
+    "id": 1016,
+    "spranim": "power:spark_green",
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "e3_attack_woodhit05.ogg"
+  },
+  "1017": {
+    "id": 1017,
+    "spranim": "power:spark_green_loop",
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1
+  },
+  "1018": {
+    "id": 1018,
+    "spranim": "power:stone",
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "swish_2weapon_02.ogg"
+  },
+  "1019": {
+    "id": 1019,
+    "spranim": "power:bolas",
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "swish_2weapon_02.ogg"
+  },
+  "1020": {
+    "id": 1020,
+    "spranim": "power:thunderstrike",
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "thunder4.ogg",
+    "ground_glow_color": 4294967167
+  },
+  "1021": {
+    "id": 1021,
+    "spranim": "power:blast",
+    "power_scale": 0.4,
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "dp_fire1.ogg",
+    "ground_glow_color": 4278190335
+  },
+  "1022": {
+    "id": 1022,
+    "spranim": "power:cleave",
+    "power_scale": 0.5,
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "item_att_big_sword.ogg"
+  },
+  "1023": {
+    "id": 1023,
+    "spranim": "power:rupture",
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "skill_bleeding_shot.ogg"
+  },
+  "1024": {
+    "id": 1024,
+    "spranim": "power:spark_red_loop",
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1
+  },
+  "1025": {
+    "id": 1025,
+    "spranim": "power:spikes",
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "crash_huge1.ogg"
+  },
+  "1026": {
+    "id": 1026,
+    "spranim": "power:dark_mist",
+    "power_scale": 0.7,
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "skill_fear.wav"
+  },
+  "1027": {
+    "id": 1027,
+    "spranim": "power:freeze",
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "skill_iceshard.wav",
+    "unit_glow_color": 16777215
+  },
+  "1028": {
+    "id": 1028,
+    "spranim": "power:status_freeze",
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1
+  },
+  "1029": {
+    "id": 1029,
+    "spranim": "power:heal",
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "skill_heal.wav",
+    "ground_glow_color": 16777023,
+    "unit_glow_color": 16776991
+  },
+  "1030": {
+    "id": 1030,
+    "spranim": "power:immunity",
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "skill_iceshield.wav"
+  },
+  "1031": {
+    "id": 1031,
+    "spranim": "power:shield_orange",
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "spell03-2.ogg"
+  },
+  "1032": {
+    "id": 1032,
+    "spranim": "power:runes",
+    "below_units": 1,
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1,
+    "sound": "skill_holyarmor.wav"
+  },
+  "1033": {
+    "id": 1033,
+    "spranim": "power:sparkle",
+    "sprcolor": -1,
+    "spranim_blend": -1,
+    "sprcolor_2": -1,
+    "spranim2_blend": -1
+  }
+}

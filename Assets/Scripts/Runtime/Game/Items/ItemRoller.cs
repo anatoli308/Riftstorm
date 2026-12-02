@@ -148,7 +148,10 @@ namespace Riftstorm.Game.Items
         {
             if (ItemCatalogLoader.TryGetTemplate(templateId, out ItemTemplate template) && template != null)
             {
-                return template.ItemLevel > 0 ? template.ItemLevel : FallbackItemLevel;
+                // Generierte Ausruestung traegt kein item_level; ihr required_level bestimmt das Affix-Band.
+                return template.ItemLevel > 0 ? template.ItemLevel
+                    : template.RequiredLevel > 0 ? template.RequiredLevel
+                    : FallbackItemLevel;
             }
             return FallbackItemLevel;
         }

@@ -1,6 +1,9 @@
 using Riftstorm.Management.FontManagement;
 using Riftstorm.Game.Combat;
+using Riftstorm.Game.Items;
+using Riftstorm.Game.Progression;
 using Riftstorm.Game.Spells;
+using Riftstorm.Gameplay.Progression;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -15,6 +18,9 @@ namespace Riftstorm.Game.UI
     /// <see cref="CastResultStrings.Get"/> auf den deutschen UI-String (z. B.
     /// "Spell auf Cooldown.", "Ziel ist zu weit weg.", "Ziel ist verb&uuml;ndet.",
     /// "Nicht genug Mana.") und blendet ihn kurz oberhalb der ActionBar ein.
+    /// Derselbe Toast zeigt abgelehnte Progressions-Anfragen
+    /// (<see cref="PlayerProgression.RequestRefused"/>); ein Level-Up des lokalen Spielers
+    /// (<see cref="PlayerProgression.LeveledUp"/>) erscheint als <see cref="LevelUpBanner"/>.
     ///
     /// <para>
     /// Bind-Pattern und Visual-Tree-Aufbau analog zu <see cref="CastBarHUD"/>:
@@ -38,11 +44,12 @@ namespace Riftstorm.Game.UI
         private UIDocument m_Document;
         private VisualElement m_Root;
         private Label m_Label;
-        private IVisualElementScheduledItem m_HideTick;
-        private IVisualElementScheduledItem m_FadeTick;
-        private float m_FadeStartUnscaled;
+        private FadingMessage m_Toast;
+        private LevelUpBanner m_Banner;
 
         private PlayerCombat m_BoundCombat;
+        private PlayerProgression m_BoundProgression;
+        private PlayerItemActions m_BoundItemActions;
 
         private void Awake()
         {
@@ -104,11 +111,12 @@ namespace Riftstorm.Game.UI
             });
             UIFonts.Apply(m_Label, UIFonts.Body);
 
-            // Initial unsichtbar &#8212; wird nur eingeblendet, wenn ein Fehler kommt.
-            m_Label.style.opacity = 0f;
+            // Initial unsichtbar (FadingMessage) &#8212; wird nur eingeblendet, wenn ein Fehler kommt.
             m_Label.pickingMode = PickingMode.Ignore;
 
             m_Root.Add(m_Label);
+            m_Toast = new FadingMessage(m_Label, VisibleDurationSeconds, FadeDurationSeconds);
+            m_Banner = new LevelUpBanner(m_Root, HudConfigLoader.Load());
         }
 
         // -------------------------------------------------------------------------
@@ -133,6 +141,17 @@ namespace Riftstorm.Game.UI
             }
             m_BoundCombat = combat;
             m_BoundCombat.OwnerCastFailed += OnOwnerCastFailed;
+            if (po.TryGetComponent(out PlayerProgression progression))
+            {
+                m_BoundProgression = progression;
+                m_BoundProgression.RequestRefused += OnRequestRefused;
+                m_BoundProgression.LeveledUp += OnLeveledUp;
+            }
+            if (po.TryGetComponent(out PlayerItemActions itemActions))
+            {
+                m_BoundItemActions = itemActions;
+                m_BoundItemActions.MessageReceived += OnItemMessage;
+            }
         }
 
         private void DetachFromLocalPlayer()
@@ -142,10 +161,19 @@ namespace Riftstorm.Game.UI
                 m_BoundCombat.OwnerCastFailed -= OnOwnerCastFailed;
                 m_BoundCombat = null;
             }
-            m_HideTick?.Pause();
-            m_HideTick = null;
-            m_FadeTick?.Pause();
-            m_FadeTick = null;
+            if (m_BoundProgression != null)
+            {
+                m_BoundProgression.RequestRefused -= OnRequestRefused;
+                m_BoundProgression.LeveledUp -= OnLeveledUp;
+                m_BoundProgression = null;
+            }
+            if (m_BoundItemActions != null)
+            {
+                m_BoundItemActions.MessageReceived -= OnItemMessage;
+                m_BoundItemActions = null;
+            }
+            m_Toast?.Stop();
+            m_Banner?.Stop();
         }
 
         // -------------------------------------------------------------------------
@@ -154,39 +182,34 @@ namespace Riftstorm.Game.UI
 
         private void OnOwnerCastFailed(CastResult result)
         {
-            if (m_Label == null || result == CastResult.Success)
+            if (m_Toast == null || result == CastResult.Success)
             {
                 return;
             }
 
-            m_Label.text = CastResultStrings.Get(result);
-            m_Label.style.opacity = 1f;
-
-            // Vorherige Timer canceln, falls ein neuer Fehler waehrend des
-            // Fade-Outs eintrifft (Spam-Klicker bei Cooldown).
-            m_HideTick?.Pause();
-            m_FadeTick?.Pause();
-
-            m_HideTick = m_Label.schedule.Execute(StartFadeOut)
-                .StartingIn((long)(VisibleDurationSeconds * 1000f));
+            SpellTemplate failedSpell = m_BoundCombat != null
+                ? SpellCatalogLoader.GetTemplateOrNull(m_BoundCombat.LastFailedCastSpellEntry)
+                : null;
+            // Ein neuer Fehler waehrend des Fade-Outs startet den Toast neu (Spam-Klicker bei Cooldown).
+            m_Toast.Show(CastResultStrings.Get(result, failedSpell));
         }
 
-        private void StartFadeOut()
+        /// <summary>Abgelehnte Stat-/Lern-/Rang-Anfrage: Grund im selben Toast wie fehlgeschlagene Casts.</summary>
+        private void OnRequestRefused(ProgressionResult result)
         {
-            m_FadeStartUnscaled = Time.unscaledTime;
-            m_FadeTick = m_Label.schedule.Execute(TickFade).Every(16);
+            m_Toast?.Show(ProgressionResultStrings.Get(result));
         }
 
-        private void TickFade()
+        /// <summary>Abgelehnte Item-Anfrage (Aufheben, Benutzen, Anlegen): Text im selben Toast.</summary>
+        private void OnItemMessage(string message)
         {
-            float elapsed = Time.unscaledTime - m_FadeStartUnscaled;
-            float t = Mathf.Clamp01(elapsed / FadeDurationSeconds);
-            m_Label.style.opacity = 1f - t;
-            if (t >= 1f)
-            {
-                m_FadeTick?.Pause();
-                m_FadeTick = null;
-            }
+            m_Toast?.Show(message);
+        }
+
+        /// <summary>Level-Up des lokalen Spielers: zentrierter Banner mit Level und Rang-Titel.</summary>
+        private void OnLeveledUp(int level)
+        {
+            m_Banner?.Show(level);
         }
     }
 }

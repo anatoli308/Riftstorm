@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using Newtonsoft.Json;
 using Riftstorm.Core.Content;
+using Riftstorm.Gameplay.Combat.Spells;
 using UnityEngine;
 
 namespace Riftstorm.Game.Npc
@@ -10,7 +11,8 @@ namespace Riftstorm.Game.Npc
     /// Synchroner Lade-Utility fuer NPC-Templates und NPC-Models aus
     /// <c>StreamingAssets/npc/_templates.json</c> und
     /// <c>StreamingAssets/npc/_models.json</c>. Cached prozessweit
-    /// (Lazy-Static-Cache), damit jeder Spawner ohne IO arbeitet.
+    /// (Lazy-Static-Cache), damit jeder Spawner ohne IO arbeitet. Ueber den Templates liegt
+    /// das optionale Overlay <c>_templates_riftstorm.json</c> (<see cref="NpcTemplateOverlay"/>).
     /// </summary>
     /// <remarks>
     /// Bewusst static und ohne ServiceLocator-Registrierung (KISS): die
@@ -101,7 +103,33 @@ namespace Riftstorm.Game.Npc
             s_TemplatesLoadAttempted = true;
 
             string path = Path.Combine(Application.streamingAssetsPath, SubFolder, TemplatesFileName);
-            s_Templates = LoadDictionary<NpcTemplate>(path, "NpcCatalogLoader/Templates");
+            s_Templates = LoadTemplates(path, "NpcCatalogLoader/Templates");
+        }
+
+        /// <summary>
+        /// Liest die Template-Tabelle samt Overlay. Ein kaputtes Overlay wird gemeldet und
+        /// ausgelassen; fehlt die Tabelle oder ist sie kaputt, bleibt der Katalog leer.
+        /// </summary>
+        private static Dictionary<int, NpcTemplate> LoadTemplates(string path, string logTag)
+        {
+            string overlayPath = SpellDataOverlay.OverlayPath(path);
+            if (!RuntimeContent.FileExists(path) || !RuntimeContent.FileExists(overlayPath))
+            {
+                return LoadDictionary<NpcTemplate>(path, logTag);
+            }
+
+            try
+            {
+                Dictionary<int, NpcTemplate> result = NpcTemplateOverlay.ParseMerged(
+                    RuntimeContent.ReadAllText(path), RuntimeContent.ReadAllText(overlayPath));
+                Debug.Log($"[{logTag}] {result.Count} Eintraege geladen aus {path} mit Overlay {overlayPath}");
+                return result;
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogError($"[{logTag}] Fehler beim Laden von {path} mit Overlay {overlayPath}: {ex.Message}");
+                return LoadDictionary<NpcTemplate>(path, logTag);
+            }
         }
 
         private static void EnsureModelsLoaded()

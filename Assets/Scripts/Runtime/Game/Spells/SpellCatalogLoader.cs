@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using Newtonsoft.Json;
 using Riftstorm.Core.Content;
+using Riftstorm.Gameplay.Combat.Spells;
 using UnityEngine;
 
 namespace Riftstorm.Game.Spells
@@ -9,7 +10,8 @@ namespace Riftstorm.Game.Spells
     /// <summary>
     /// Synchroner Lade-Utility fuer Spell-Templates aus
     /// <c>StreamingAssets/spells/_templates.json</c>. Cached prozessweit
-    /// (Lazy-Static-Cache), damit jeder Caster ohne IO arbeitet.
+    /// (Lazy-Static-Cache), damit jeder Caster ohne IO arbeitet. Die optionale Datei
+    /// <c>_templates_riftstorm.json</c> wird darueber gelegt (<see cref="SpellDataOverlay"/>).
     /// </summary>
     /// <remarks>
     /// Pattern identisch zu <see cref="Npc.NpcCatalogLoader"/>:
@@ -119,6 +121,13 @@ namespace Riftstorm.Game.Spells
                     }
                     s_Templates[kvp.Key] = kvp.Value;
                 }
+            }
+
+            // Riftstorm-eigene Spells kommen hinzu oder ersetzen einen Export-Eintrag.
+            string overlayPath = SpellDataOverlay.OverlayPath(Path.Combine(folder, TemplatesFileName));
+            if (RuntimeContent.FileExists(overlayPath))
+            {
+                SpellDataOverlay.Merge(s_Templates, LoadDictionary(overlayPath));
             }
         }
 

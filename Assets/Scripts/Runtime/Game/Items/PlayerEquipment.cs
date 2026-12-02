@@ -1,5 +1,6 @@
 using System;
 using Riftstorm.Game.Combat;
+using Riftstorm.Game.Progression;
 using Riftstorm.Gameplay.Combat;
 using Tolik.Riftstorm.Runtime.ApplicationLifecycle;
 using Unity.Netcode;
@@ -7,89 +8,6 @@ using UnityEngine;
 
 namespace Riftstorm.Game.Items
 {
-    /// <summary>
-    /// Item-<b>Kategorie</b> aus dem JSON-Feld <c>equip_type</c>. 1:1-Port von
-    /// <c>ItemDefines::EquipType</c> aus der Source. Beschreibt, <i>welche Art</i>
-    /// von Ausruestung ein Item ist (Helm, Waffe, Ring, ...) — NICHT den
-    /// physischen Paperdoll-Slot. Die Abbildung auf den tragenden Slot leistet
-    /// <see cref="EquipTypeExtensions.ToEquipSlot"/>.
-    /// <para>
-    /// Bewusst getrennt vom <see cref="EquipSlot"/>: EquipType ist die
-    /// Item-Eigenschaft (aus den Item-Daten), EquipSlot die Slot-Position am
-    /// Charakter. Die Zahlenwerte 1..11 sind absichtlich deckungsgleich mit
-    /// <see cref="EquipSlot"/> (Source-Parity), was das Mapping zu einem
-    /// direkten Cast macht.
-    /// </para>
-    /// </summary>
-    public enum EquipType
-    {
-        /// <summary>Kein Equipment — Consumable, Quest-Item, Reagent.</summary>
-        None = 0,
-        Helm = 1,
-        Necklace = 2,
-        Chest = 3,
-        Belt = 4,
-        Legs = 5,
-        Feet = 6,
-        Hands = 7,
-        Ring = 8,
-        Weapon = 9,
-        Shield = 10,
-        Ranged = 11,
-    }
-
-    /// <summary>Hilfsmethoden zur Abbildung von <see cref="EquipType"/> auf <see cref="EquipSlot"/>.</summary>
-    public static class EquipTypeExtensions
-    {
-        /// <summary>
-        /// Bildet die Item-Kategorie <see cref="EquipType"/> auf den physischen
-        /// <see cref="EquipSlot"/> ab. Die Werte 1..11 sind per Source-Parity
-        /// deckungsgleich, daher ein direkter Cast. Das Ring-Routing
-        /// (<see cref="EquipSlot.Ring1"/>/<see cref="EquipSlot.Ring2"/>) bleibt
-        /// bewusst im Equip-Pfad, weil es vom Belegungszustand abhaengt und
-        /// nicht rein aus dem EquipType ableitbar ist. <see cref="EquipType.None"/>
-        /// ergibt <see cref="EquipSlot.None"/>.
-        /// </summary>
-        public static EquipSlot ToEquipSlot(this EquipType type) => (EquipSlot)(int)type;
-    }
-
-    /// <summary>
-    /// Physische Equip-<b>Slots</b> am Charakter (Paperdoll-Position). Die Zahlen
-    /// 1..11 sind 1:1 deckungsgleich mit <see cref="EquipType"/> (Source-Parity)
-    /// und duerfen nicht renumeriert werden — sie indexieren die
-    /// server-replizierte <see cref="NetworkList{T}"/> und wuerden sonst
-    /// serialisierte Equip-Daten invalidieren. Die Namen folgen der UI-Sprache:
-    /// <c>Amulet</c> statt <c>Necklace</c>, <c>Boots</c> statt <c>Feet</c>,
-    /// <c>MainHand/Offhand</c> statt <c>Weapon/Shield</c>.
-    /// <para>
-    /// <see cref="Ring2"/> ist ein UI-/Gameplay-Extra ohne Source-Parity:
-    /// Source kennt nur eine Ring-Kategorie (<see cref="EquipType.Ring"/> = 8);
-    /// Items mit <c>equip_type=8</c> werden vom Equip-Pfad zuerst in
-    /// <see cref="Ring1"/> und dann in <see cref="Ring2"/> einsortiert.
-    /// </para>
-    /// <para>
-    /// Geplante Erweiterungen (Trinket1/2, Bracers, Shoulders, Back) wuerden
-    /// ab Index 13 angehaengt — bestehende Indizes 1..12 bleiben stabil.
-    /// </para>
-    /// </summary>
-    public enum EquipSlot
-    {
-        /// <summary>Kein Slot — Consumable, Quest-Item, Reagent.</summary>
-        None = 0,
-        Helm = 1,
-        Amulet = 2, //Necklace
-        Chest = 3,
-        Belt = 4,
-        Legs = 5, // Pants
-        Boots = 6, // Feet
-        Hands = 7, // Gloves
-        Ring1 = 8,
-        MainHand = 9, // Weapon1
-        Offhand = 10,
-        Ranged = 11,
-        /// <summary>UI-/Gameplay-Extra ohne Source-Parity; gleicher EquipType=8 wie <see cref="Ring1"/>.</summary>
-        Ring2 = 12,
-    }
 [DisallowMultipleComponent]
 
     /// <summary>
@@ -157,25 +75,10 @@ namespace Riftstorm.Game.Items
             readPerm: NetworkVariableReadPermission.Everyone,
             writePerm: NetworkVariableWritePermission.Server);
 
-        [Header("Default-Loadout")]
-        [Tooltip("Item-Template, das der Server jedem neu gespawnten Spieler in MainHand legt " +
-                 "(0 = leer). Default: 1018 = 'Vincent's Old Sword' (Longsword).")]
-        [SerializeField] private int m_DefaultMainHandTemplate = 1018;
-
-        [Tooltip("Rarity, mit der die Default-MainHand gerollt wird. Steuert Affix-Anzahl " +
-                 "(siehe RarityRules). Default: Rare (2 Affixe) — End-to-End-Proof fuer Phase 18.")]
-        [SerializeField] private ItemRarity m_DefaultMainHandRarity = ItemRarity.Rare;
-
-        [Tooltip("Item-Template, das der Server jedem neu gespawnten Spieler in Offhand legt " +
-                 "(0 = leer). Ignoriert, falls die Default-MainHand ein Zweihaender ist. " +
-                 "Default: 17 = 'Barricade' (Buckler).")]
-        [SerializeField] private int m_DefaultOffhandTemplate = 17;
-
-        [Tooltip("Rarity fuer die Default-Offhand. Default: Common (0 Affixe).")]
-        [SerializeField] private ItemRarity m_DefaultOffhandRarity = ItemRarity.Common;
-
         private PlayerInventory m_Inventory;
         private PlayerCombat m_Combat;
+        private PlayerProgression m_Progression;
+        private PlayerItemActions m_Actions;
         private WeaponCatalogLoader m_WeaponCatalogLoader;
 
         /// <summary>
@@ -231,6 +134,8 @@ namespace Riftstorm.Game.Items
             // liegen, sonst kann Netcode sie nicht synchron spawnen.
             m_Inventory = GetComponent<PlayerInventory>();
             m_Combat = GetComponent<PlayerCombat>();
+            m_Progression = GetComponent<PlayerProgression>();
+            m_Actions = GetComponent<PlayerItemActions>();
         }
 
         /// <inheritdoc/>
@@ -250,16 +155,7 @@ namespace Riftstorm.Game.Items
 
             m_EquippedTemplates.OnListChanged += HandleListChanged;
 
-            // Default-Loadout NACH dem Subscriben setzen, damit
-            // HandleListChanged + ApplyServerSideBridge feuern und
-            // PlayerCombat.m_CurrentWeaponId/m_CurrentOffhandId
-            // sowie EquipChanged-Konsumenten (CharacterHUD, PlayerStats)
-            // automatisch in Sync gehen.
-            if (IsServer)
-            {
-                SeedDefaultLoadoutServer();
-            }
-            else
+            if (!IsServer)
             {
                 // Client: NGO synchronisiert die NetworkList VOR OnNetworkSpawn,
                 // OnListChanged feuert daher fuer die Initial-Sync nicht.
@@ -364,38 +260,39 @@ namespace Riftstorm.Game.Items
                 return false;
             }
 
-            EquipSlot target = template.EquipType.ToEquipSlot();
-            if (target == EquipSlot.None || (int)target > SlotCount)
+            EquipSlot target = ResolveTargetSlot(template);
+            if (target == EquipSlot.None)
             {
                 Debug.LogWarning($"[PlayerEquipment] Equip: Template {invItem.TemplateId} hat ungueltigen EquipType={template.EquipType}.");
                 return false;
             }
 
-            // Ring-Routing: Source kennt nur eine Ring-EquipType (8). Wenn
-            // Ring1 belegt aber Ring2 frei ist, leiten wir den Equip nach Ring2
-            // um. Sind beide belegt, fuellt der normale Swap-Pfad unten Ring1.
-            if (target == EquipSlot.Ring1
-                && m_EquippedTemplates[(int)EquipSlot.Ring1] > 0
-                && m_EquippedTemplates[(int)EquipSlot.Ring2] == 0)
+            ItemRequirementResult requirement = ItemRequirementRules.Check(template, CharacterLevel, CharacterClassId);
+            if (requirement != ItemRequirementResult.Ok)
             {
-                target = EquipSlot.Ring2;
+                Notify(ItemRequirementRules.Message(requirement, template));
+                return false;
+            }
+            if (m_Combat != null && !m_Combat.ServerAcceptsEquipment(target, template))
+            {
+                Notify(EquipRules.CannotUseMessage);
+                return false;
             }
 
             int targetIndex = (int)target;
             int previouslyEquipped = m_EquippedTemplates[targetIndex];
             ItemInstance previousInstance = m_EquipInstances[targetIndex];
 
-            // Source-Parity: Zweihaender belegt MainHand + raeumt Offhand/Ranged.
-            // Wir tauschen die Offhand zuerst zurueck ins Inventar; passt sie
-            // nicht, bricht der ganze Equip-Versuch ab — sonst wuerde der
-            // Offhand-Stack verloren gehen.
+            // Source-Parity: Zweihaender belegt MainHand + raeumt Offhand/Ranged. Alles oder nichts:
+            // passt nicht beides ins Inventar, bleibt die Ausruestung unveraendert.
             bool isTwoHandedWeapon = target == EquipSlot.MainHand && ResolveIsTwoHanded(template);
             if (isTwoHandedWeapon)
             {
-                if (!StashEquippedToInventoryIfPresent(EquipSlot.Offhand)
-                    || !StashEquippedToInventoryIfPresent(EquipSlot.Ranged))
+                int toStash = (IsEquipped(EquipSlot.Offhand) ? 1 : 0) + (IsEquipped(EquipSlot.Ranged) ? 1 : 0);
+                bool sourceSlotBecomesFree = previouslyEquipped <= 0 && invItem.Count == 1;
+                if (!EquipRules.TwoHandedStashFits(toStash, m_Inventory.CountEmptySlots(), sourceSlotBecomesFree))
                 {
-                    Debug.LogWarning("[PlayerEquipment] Equip Zweihaender abgebrochen: Inventar konnte Offhand/Ranged nicht aufnehmen.");
+                    Notify(EquipRules.NoRoomMessage);
                     return false;
                 }
             }
@@ -406,28 +303,88 @@ namespace Riftstorm.Game.Items
                 return false;
             }
 
-            // 2) Vorher ausgeruestetes Item 1:1 in den jetzt leeren Inventory-Slot.
-            //    Phase 19: wir schreiben die vollstaendige ItemInstance zurueck,
-            //    damit Affixe beim spaeteren Re-Equip nicht verloren gehen.
-            //    Equipment-Items sind nicht stackable -> direkter Slot-Write ist sicher.
+            // 2) Vorher ausgeruestetes Item samt Affixen 1:1 in den jetzt leeren Inventory-Slot.
             if (previouslyEquipped > 0)
             {
                 m_Inventory.TrySetSlotServer(inventoryIndex, new InventoryItem(previousInstance, 1));
             }
+            if (isTwoHandedWeapon)
+            {
+                StashEquippedToInventoryIfPresent(EquipSlot.Offhand);
+                StashEquippedToInventoryIfPresent(EquipSlot.Ranged);
+            }
 
-            // 3) Neues Item in Equip-Slot schreiben — triggert OnListChanged → Bridge.
-            //    Phase 19: Wenn der Inventory-Slot bereits eine echte Instanz
-            //    (Rarity + Affixe aus Loot/Unequip) traegt, nehmen wir die
-            //    direkt; nur Legacy-Slots ohne Roll-Daten erzeugen einen
-            //    Common-Roll als Fallback.
+            // 3) Neues Item in Equip-Slot schreiben — triggert OnListChanged → Bridge. Slots ohne
+            //    Roll-Daten bekommen eine Instanz nach Template-Quality.
             ItemInstance equipInstance = invItem.Instance;
             if (equipInstance.IsEmpty || equipInstance.TemplateId != invItem.TemplateId)
             {
                 ulong seed = ItemRoller.MakeSeed(OwnerClientId, (ulong)invItem.TemplateId, (ulong)targetIndex);
-                equipInstance = ItemRoller.Roll(invItem.TemplateId, ItemRarity.Common, seed);
+                equipInstance = ItemFactory.Create(invItem.TemplateId, seed);
             }
             SetSlotServer(targetIndex, equipInstance);
             return true;
+        }
+
+        /// <summary>
+        /// Server: legt eine neue Instanz direkt an, wenn ihr Slot frei ist und Level, Klasse und
+        /// Combat sie zulassen (Startausruestung). Das Inventar bleibt unberuehrt.
+        /// </summary>
+        /// <param name="instance">Fertige Instanz eines anlegbaren Items.</param>
+        /// <returns><c>true</c>, wenn das Item jetzt ausgeruestet ist.</returns>
+        public bool TryEquipNewServer(ItemInstance instance)
+        {
+            if (!IsServer || instance.IsEmpty
+                || !ItemCatalogLoader.TryGetTemplate(instance.TemplateId, out ItemTemplate template) || template == null)
+            {
+                return false;
+            }
+            EquipSlot target = ResolveTargetSlot(template);
+            if (target == EquipSlot.None || IsEquipped(target)
+                || ItemRequirementRules.Check(template, CharacterLevel, CharacterClassId) != ItemRequirementResult.Ok)
+            {
+                return false;
+            }
+            bool blockedTwoHander = target == EquipSlot.MainHand && ResolveIsTwoHanded(template)
+                && (IsEquipped(EquipSlot.Offhand) || IsEquipped(EquipSlot.Ranged));
+            if (blockedTwoHander || (m_Combat != null && !m_Combat.ServerAcceptsEquipment(target, template)))
+            {
+                return false;
+            }
+            SetSlotServer((int)target, instance);
+            return true;
+        }
+
+        /// <summary>
+        /// Slot, in den ein Template gehoert; <see cref="EquipSlot.None"/>, wenn es nicht anlegbar ist.
+        /// Ringe gehen in <see cref="EquipSlot.Ring2"/>, solange nur <see cref="EquipSlot.Ring1"/> belegt ist.
+        /// </summary>
+        private EquipSlot ResolveTargetSlot(ItemTemplate template)
+        {
+            EquipSlot target = template.IsEquippable ? template.EquipType.ToEquipSlot() : EquipSlot.None;
+            if (target == EquipSlot.None || (int)target > SlotCount)
+            {
+                return EquipSlot.None;
+            }
+            if (target == EquipSlot.Ring1
+                && m_EquippedTemplates[(int)EquipSlot.Ring1] > 0
+                && m_EquippedTemplates[(int)EquipSlot.Ring2] == 0)
+            {
+                target = EquipSlot.Ring2;
+            }
+            return target;
+        }
+
+        private int CharacterLevel => m_Progression != null ? m_Progression.Level : int.MaxValue;
+
+        private int CharacterClassId => m_Progression != null ? m_Progression.ClassId : 0;
+
+        private void Notify(string message)
+        {
+            if (m_Actions != null)
+            {
+                m_Actions.ServerNotify(message);
+            }
         }
 
         /// <summary>
@@ -472,45 +429,6 @@ namespace Riftstorm.Game.Items
         // -------------------------------------------------------------------------
 
         /// <summary>
-        /// Seedet beim ersten Spawn auf dem Server die im Inspector
-        /// konfigurierten Default-Templates (z. B. Longsword + Buckler) direkt
-        /// in MainHand/Offhand. Loopt bewusst durch den NetworkList-Setter,
-        /// damit <see cref="HandleListChanged"/> + <see cref="ApplyServerSideBridge"/>
-        /// feuern und PlayerCombat sowie alle <see cref="EquipChanged"/>-
-        /// Konsumenten (CharacterHUD, PlayerStats) automatisch in Sync gehen.
-        /// Ueberspringt Slots, in denen schon ein Item liegt — damit Respawn
-        /// oder spaeterer Loadout-Restore das Equipment nicht ueberschreibt.
-        /// </summary>
-        private void SeedDefaultLoadoutServer()
-        {
-            if (m_DefaultMainHandTemplate > 0
-                && m_EquippedTemplates[(int)EquipSlot.MainHand] == 0
-                && IsTemplateEquippableInSlot(m_DefaultMainHandTemplate, EquipSlot.MainHand))
-            {
-                ulong seed = ItemRoller.MakeSeed(OwnerClientId, (ulong)m_DefaultMainHandTemplate, (ulong)EquipSlot.MainHand);
-                ItemInstance rolled = ItemRoller.Roll(m_DefaultMainHandTemplate, m_DefaultMainHandRarity, seed);
-                SetSlotServer((int)EquipSlot.MainHand, rolled);
-                Debug.Log($"[PlayerEquipment] Default-Loadout: Template {m_DefaultMainHandTemplate} -> MainHand " +
-                          $"(Rarity={rolled.Rarity}, Affix1={rolled.Affix1Id}@{rolled.Affix1Score}, " +
-                          $"Affix2={rolled.Affix2Id}@{rolled.Affix2Score}).");
-            }
-
-            // Offhand nur wenn MainHand nicht Zweihaender ist — Source-Parity.
-            bool mainIsTwoHanded = ResolveIsTwoHandedByTemplateId(m_EquippedTemplates[(int)EquipSlot.MainHand]);
-            if (!mainIsTwoHanded
-                && m_DefaultOffhandTemplate > 0
-                && m_EquippedTemplates[(int)EquipSlot.Offhand] == 0
-                && IsTemplateEquippableInSlot(m_DefaultOffhandTemplate, EquipSlot.Offhand))
-            {
-                ulong seed = ItemRoller.MakeSeed(OwnerClientId, (ulong)m_DefaultOffhandTemplate, (ulong)EquipSlot.Offhand);
-                ItemInstance rolled = ItemRoller.Roll(m_DefaultOffhandTemplate, m_DefaultOffhandRarity, seed);
-                SetSlotServer((int)EquipSlot.Offhand, rolled);
-                Debug.Log($"[PlayerEquipment] Default-Loadout: Template {m_DefaultOffhandTemplate} -> Offhand " +
-                          $"(Rarity={rolled.Rarity}).");
-            }
-        }
-
-        /// <summary>
         /// Atomare Schreib-Operation auf einen Equip-Slot: aktualisiert beide
         /// parallelen NetworkLists. <paramref name="instance"/> muss bereits
         /// die finale Roll-Information enthalten; die Template-Id wird aus
@@ -528,49 +446,6 @@ namespace Riftstorm.Game.Items
         {
             m_EquipInstances[idx] = ItemInstance.Empty;
             m_EquippedTemplates[idx] = 0;
-        }
-
-        /// <summary>
-        /// Validiert, ob ein Template existiert, equippable ist und in den
-        /// erwarteten Slot gehoert. Verhindert, dass z. B. ein Ring als
-        /// Default-MainHand durchrutscht.
-        /// </summary>
-        private static bool IsTemplateEquippableInSlot(int templateId, EquipSlot expected)
-        {
-            if (!ItemCatalogLoader.TryGetTemplate(templateId, out ItemTemplate template) || template == null)
-            {
-                Debug.LogWarning($"[PlayerEquipment] Default-Loadout: Template {templateId} nicht im Catalog.");
-                return false;
-            }
-            if (!template.IsEquippable)
-            {
-                Debug.LogWarning($"[PlayerEquipment] Default-Loadout: Template {templateId} ist nicht equippable.");
-                return false;
-            }
-            if (template.EquipType.ToEquipSlot() != expected)
-            {
-                Debug.LogWarning($"[PlayerEquipment] Default-Loadout: Template {templateId} EquipType={template.EquipType}, erwartet {expected}.");
-                return false;
-            }
-            return true;
-        }
-
-        /// <summary>
-        /// Wie <see cref="ResolveIsTwoHanded(ItemTemplate)"/>, aber direkt
-        /// ueber die Template-Id. Liefert <c>false</c> bei leerem Slot oder
-        /// unbekanntem Template.
-        /// </summary>
-        private bool ResolveIsTwoHandedByTemplateId(int templateId)
-        {
-            if (templateId <= 0)
-            {
-                return false;
-            }
-            if (!ItemCatalogLoader.TryGetTemplate(templateId, out ItemTemplate template) || template == null)
-            {
-                return false;
-            }
-            return ResolveIsTwoHanded(template);
         }
 
         /// <summary>

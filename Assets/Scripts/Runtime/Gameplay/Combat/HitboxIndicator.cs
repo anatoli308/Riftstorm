@@ -15,9 +15,8 @@ namespace Tolik.Riftstorm.Runtime.Gameplay.Combat
     ///
     /// <para>
     /// Der Radius kommt ausschliesslich aus <see cref="IUnitStats.HitRadius"/>
-    /// des Parent-<c>UnitStats</c> — derselbe Wert, gegen den der Server in
-    /// <c>ServerResolveMeleeHit</c> prueft. Dadurch ist der Ring optisch
-    /// 1:1 die echte Server-Hitbox; einen separaten Indicator-Radius gibt es
+    /// des Parent-<c>UnitStats</c> — derselbe Wert, den die NPC-AI in ihre
+    /// Reichweiten-Pruefung einrechnet. Einen separaten Indicator-Radius gibt es
     /// bewusst nicht (Single Source of Truth).
     /// </para>
     /// </summary>

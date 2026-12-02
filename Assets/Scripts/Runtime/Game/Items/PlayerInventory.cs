@@ -1,4 +1,6 @@
 using System;
+using Riftstorm.Game.Player;
+using Riftstorm.Game.UI.Console;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -29,18 +31,21 @@ namespace Riftstorm.Game.Items
         /// <summary>Slot-Anzahl (Source-Parity: <c>PlayerDefines::Inventory::NumSlots = 49</c>).</summary>
         public const int Capacity = 49;
 
+        // Nur Server und Owner lesen das Inventar; Ausruestung bleibt fuer die Visuals oeffentlich.
         private readonly NetworkList<InventoryItem> m_Slots = new(
-            readPerm: NetworkVariableReadPermission.Everyone,
+            readPerm: NetworkVariableReadPermission.Owner,
             writePerm: NetworkVariableWritePermission.Server);
 
+        private readonly InventoryItem[] m_Scratch = new InventoryItem[Capacity];
+
         /// <summary>
-        /// Feuert auf jedem Peer, sobald sich ein Slot aendert. Payload:
+        /// Feuert auf Server und Owner, sobald sich ein Slot aendert. Payload:
         /// <c>(slotIndex, newValue)</c>. HUDs/Inventory-Views koennen damit
         /// gezielt eine Zelle redrawn, ohne den ganzen Container zu re-rendern.
         /// </summary>
         public event Action<int, InventoryItem> SlotChanged;
 
-        /// <summary>Gesamtanzahl der Slots (immer <see cref="Capacity"/>, sobald gespawned).</summary>
+        /// <summary>Gesamtanzahl der Slots (<see cref="Capacity"/> auf Server und Owner, 0 auf fremden Clients).</summary>
         public int Count => m_Slots.Count;
 
         /// <summary>Lesezugriff auf einen Slot. Out-of-range gibt <see cref="InventoryItem.Empty"/> zurueck.</summary>
@@ -101,20 +106,32 @@ namespace Riftstorm.Game.Items
         /// Owner-Client-Einstieg fuer <c>/give</c>. Schickt eine ServerRpc, der
         /// Server validiert das Template und versucht das Item in die Slot-Liste
         /// zu legen. Antwort kommt implizit ueber die NetworkList-Aenderung.
+        /// Entwickler-Kommando: der Server fuehrt es nur im Editor oder in einem
+        /// Development-Build aus (<see cref="DevCommandGate"/>).
         /// </summary>
         [ServerRpc]
         public void RequestGiveServerRpc(int templateId, int count, ServerRpcParams rpc = default)
         {
+            if (!DevCommandGate.IsAllowed)
+            {
+                ClientRpcParams ownerOnly = new()
+                {
+                    Send = new ClientRpcSendParams { TargetClientIds = new[] { rpc.Receive.SenderClientId } },
+                };
+                DevCommandRefusedClientRpc(ownerOnly);
+                return;
+            }
             if (count <= 0)
             {
                 return;
             }
-            if (!ItemCatalogLoader.TryGetTemplate(templateId, out ItemTemplate template) || template == null)
-            {
-                Debug.LogWarning($"[PlayerInventory] /give: unbekanntes Template {templateId}");
-                return;
-            }
-            TryAddItemServer(templateId, count, template);
+            TryAddItemServer(templateId, count);
+        }
+
+        [ClientRpc]
+        private void DevCommandRefusedClientRpc(ClientRpcParams rpcParams = default)
+        {
+            ConsoleLog.Warning(DevCommandGate.RefusedMessage);
         }
 
         /// <summary>
@@ -147,57 +164,52 @@ namespace Riftstorm.Game.Items
         }
 
         /// <summary>
-        /// Server-seitiges Adden. Erst stacken (falls stackable und Template
-        /// schon im Inventar), dann ersten leeren Slot suchen. Restmenge geht
-        /// verloren — kein Ground-Drop in v1 (TODO Session B mit Loot-System).
+        /// Server-API: legt <paramref name="count"/> Stueck von <paramref name="instance"/> ab
+        /// (<see cref="InventoryStacking"/>: erst gleiche Stapel auffuellen, dann leere Slots).
         /// </summary>
-        private bool TryAddItemServer(int templateId, int count, ItemTemplate template)
+        /// <param name="instance">Fertige Instanz inklusive Rarity und Affixen.</param>
+        /// <param name="count">Stueckzahl.</param>
+        /// <returns>Untergebrachte Stueckzahl; kleiner als <paramref name="count"/>, wenn das Inventar voll ist.</returns>
+        public int AddServer(ItemInstance instance, int count)
         {
-            if (!IsServer || count <= 0)
+            if (!IsServer || instance.IsEmpty || count <= 0)
             {
-                return false;
+                return 0;
             }
-
-            int remaining = count;
-
-            // 1) Stacken auf bestehende Slots, wenn stackable.
-            if (template.IsStackable)
+            ItemTemplate template = ItemCatalogLoader.GetTemplateOrNull(instance.TemplateId);
+            if (template == null)
             {
-                int stackMax = template.StackCount > 0 ? template.StackCount : int.MaxValue;
-                for (int i = 0; i < m_Slots.Count && remaining > 0; i++)
+                Debug.LogWarning($"[PlayerInventory] AddServer: unbekanntes Template {instance.TemplateId}");
+                return 0;
+            }
+            int slotCount = m_Slots.Count;
+            for (int i = 0; i < slotCount; i++)
+            {
+                m_Scratch[i] = m_Slots[i];
+            }
+            int added = InventoryStacking.Add(m_Scratch, slotCount, instance, count, template.IsStackable ? template.StackCount : 1);
+            for (int i = 0; i < slotCount; i++)
+            {
+                if (!m_Scratch[i].Equals(m_Slots[i]))
                 {
-                    InventoryItem cur = m_Slots[i];
-                    if (cur.TemplateId != templateId || cur.Count >= stackMax)
-                    {
-                        continue;
-                    }
-                    int free = stackMax - cur.Count;
-                    int add = remaining < free ? remaining : free;
-                    m_Slots[i] = new InventoryItem(templateId, cur.Count + add);
-                    remaining -= add;
+                    m_Slots[i] = m_Scratch[i];
                 }
             }
+            return added;
+        }
 
-            // 2) Leere Slots fuellen.
-            int perSlot = template.IsStackable
-                ? (template.StackCount > 0 ? template.StackCount : remaining)
-                : 1;
-            for (int i = 0; i < m_Slots.Count && remaining > 0; i++)
+        /// <summary>Server-API: Anzahl leerer Slots.</summary>
+        public int CountEmptySlots()
+        {
+            int empty = 0;
+            for (int i = 0; i < m_Slots.Count; i++)
             {
-                if (!m_Slots[i].IsEmpty)
+                if (m_Slots[i].IsEmpty)
                 {
-                    continue;
+                    empty++;
                 }
-                int add = remaining < perSlot ? remaining : perSlot;
-                m_Slots[i] = new InventoryItem(templateId, add);
-                remaining -= add;
             }
-
-            if (remaining > 0)
-            {
-                Debug.LogWarning($"[PlayerInventory] Inventar voll — {remaining}/{count} Stueck von Template {templateId} verworfen.");
-            }
-            return remaining < count;
+            return empty;
         }
 
         // -------------------------------------------------------------------------
@@ -205,11 +217,10 @@ namespace Riftstorm.Game.Items
         // -------------------------------------------------------------------------
 
         /// <summary>
-        /// Server-API-Wrapper fuer Equipment-Unequip: legt ein Item ueber den
-        /// regulaeren Add-Pfad (Stack-First, dann erster leerer Slot) zurueck
-        /// ins Inventar. Templates werden ueber <see cref="ItemCatalogLoader"/>
-        /// aufgeloest. Gibt <c>true</c> zurueck, sobald mindestens 1 Stueck
-        /// untergebracht werden konnte.
+        /// Server-API: erzeugt <paramref name="count"/> Stueck des Templates (Rarity folgt der
+        /// Template-Quality, anlegbare Items rollen je Stueck ihre Affixe) und legt sie ueber
+        /// <see cref="AddServer"/> ab. Gibt <c>true</c> zurueck, sobald mindestens 1 Stueck
+        /// untergebracht werden konnte; der Rest verfaellt.
         /// </summary>
         public bool TryAddItemServer(int templateId, int count)
         {
@@ -222,7 +233,16 @@ namespace Riftstorm.Game.Items
                 Debug.LogWarning($"[PlayerInventory] TryAddItemServer: unbekanntes Template {templateId}");
                 return false;
             }
-            return TryAddItemServer(templateId, count, template);
+            if (template.IsStackable)
+            {
+                return AddServer(ItemFactory.CreateNew(templateId), count) > 0;
+            }
+            int added = 0;
+            for (int i = 0; i < count && AddServer(ItemFactory.CreateNew(templateId), 1) > 0; i++)
+            {
+                added++;
+            }
+            return added > 0;
         }
 
         /// <summary>

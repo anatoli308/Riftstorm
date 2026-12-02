@@ -14,80 +14,17 @@ namespace Riftstorm.Gameplay.Combat
     /// <see cref="UnityEngine.Random"/> (server-only, kein Determinismus
     /// erforderlich für Phase 4).
     /// </para>
+    /// <para>
+    /// Die Struktur der Formeln steht hier, alle Koeffizienten kommen aus
+    /// <see cref="CombatTuning.Current"/> (<c>StreamingAssets/combat/formulas.json</c>).
+    /// Die Zahlen in den Kommentaren sind die Standardwerte.
+    /// </para>
     /// </summary>
     public static class CombatFormulas
     {
-        // ---------------------------------------------------------------------
-        // Config-Konstanten (1:1 aus C++ CombatFormulas::Config übernommen)
-        // ---------------------------------------------------------------------
+        private const int k_PercentMax = 100;
 
-        /// <summary>Schaden-Multiplikator bei Crit (C++: <c>CRIT_MULTIPLIER</c>).</summary>
-        public const float CritMultiplier = 2f;
-
-        /// <summary>Schaden-Multiplikator bei Glancing Blow (C++: <c>GLANCING_MULTIPLIER</c>).</summary>
-        public const float GlancingMultiplier = 0.7f;
-
-        /// <summary>± Streuung um den Grundschaden (C++: <c>DAMAGE_VARIANCE</c>).</summary>
-        public const float DamageVariance = 0.10f;
-
-        /// <summary>Konstante in der Armor-Reduktionsformel (C++: <c>ARMOR_CONSTANT</c>).</summary>
-        public const float ArmorConstant = 400f;
-
-        /// <summary>Obergrenze für Armor-Schadensreduktion in Prozent.</summary>
-        public const int MaxArmorReductionPercent = 75;
-
-        /// <summary>Basis-Trefferchance in Prozent (C++: <c>BASE_HIT_CHANCE</c>).</summary>
-        public const int BaseHitChance = 95;
-
-        /// <summary>Basis-Crit-Chance in Prozent (C++: <c>BASE_CRIT_CHANCE</c>).</summary>
-        public const int BaseCritChance = 5;
-
-        /// <summary>Basis-Dodge-Chance in Prozent (C++: <c>BASE_DODGE_CHANCE</c>).</summary>
-        public const int BaseDodgeChance = 5;
-
-        /// <summary>Basis-Parry-Chance in Prozent (C++: <c>BASE_PARRY_CHANCE</c>,
-        /// <c>CombatFormulas.h</c> L95). Wird in <see cref="GetParryChance"/>
-        /// nur addiert, wenn der Verteidiger überhaupt eine Waffe trägt.</summary>
-        public const int BaseParryChance = 5;
-
-        /// <summary>Cap fuer Parry- bzw. Block-Chance (Source: <c>clamp(0, 75)</c>).</summary>
-        public const int MaxAvoidanceChance = 75;
-
-        /// <summary>Maximale Level-Differenz, die Hit/Crit/Resist beeinflusst (C++: <c>MAX_LEVEL_DIFF</c>).</summary>
-        public const int MaxLevelDiff = 10;
-
-        /// <summary>Trefferchance-Malus pro Level Rueckstand des Angreifers (C++: <c>MISS_PER_LEVEL</c>).</summary>
-        public const int MissPerLevel = 5;
-
-        /// <summary>Crit-Malus pro Level Rueckstand des Angreifers (C++: <c>getCritChance</c>).</summary>
-        public const int CritPenaltyPerLevel = 2;
-
-        /// <summary>Resist-Chance pro Level Rueckstand des Casters (C++: <c>RESIST_PER_LEVEL</c>).</summary>
-        public const int ResistPerLevel = 3;
-
-        /// <summary>Resistenz-Punkte pro 1 % Resist-Chance (C++: <c>resistance / 10</c>).</summary>
-        public const int ResistancePerResistPercent = 10;
-
-        /// <summary>Schaden-Multiplikator bei Block (C++: <c>0.7f</c>, also 30 % weniger Schaden).</summary>
-        public const float BlockMultiplier = 0.7f;
-
-        /// <summary>Schaden-Multiplikator bei teilweisem Resist (C++: die Haelfte wird resistet).</summary>
-        public const float PartialResistMultiplier = 0.5f;
-
-        /// <summary>
-        /// Skill-Punkte pro 1 % Trefferchance-Bonus (Riftstorm-Erweiterung). Die
-        /// NPC-Templates fuehren <c>melee_skill</c>/<c>ranged_skill</c> (5..125), die
-        /// im Original-Server zwar geladen, aber nie in die Hit-Formel verrechnet
-        /// wurden (<c>// TODO: Add hit rating</c>). Mit Faktor 25 ergibt sich ein
-        /// moderater Bonus von 0..5 %, der exakt in den Headroom bis zum 100 %-Cap
-        /// passt und vor allem den Level-Malus gegen hoehere Ziele abfedert.
-        /// Einheiten liefern den fertigen Bonus ueber
-        /// <see cref="IUnitStats.MeleeHitBonus"/>/<see cref="IUnitStats.RangedHitBonus"/>.
-        /// </summary>
-        public const int SkillPerHitPercent = 25;
-
-        /// <summary>Schadens-Untergrenze (C++: <c>MIN_DAMAGE</c>).</summary>
-        public const int MinDamage = 1;
+        private static CombatTuning Tuning => CombatTuning.Current;
 
         // ---------------------------------------------------------------------
         // Hit-Resolution
@@ -95,79 +32,99 @@ namespace Riftstorm.Gameplay.Combat
 
         /// <summary>
         /// Level-Rueckstand des Angreifers auf das Ziel, begrenzt auf
-        /// <see cref="MaxLevelDiff"/>. 0, wenn der Angreifer gleichauf oder hoeher
+        /// <see cref="CombatTuning.MaxCountedLevelDeficit"/>. 0, wenn der Angreifer gleichauf oder hoeher
         /// ist: wie im C++-Vorbild bestraft nur ein Rueckstand, ein Vorsprung
         /// bringt keinen Bonus.
         /// </summary>
         public static int GetLevelDeficit(IUnitStats attacker, IUnitStats victim)
         {
             if (attacker == null || victim == null) { return 0; }
-            return Mathf.Clamp(victim.Level - attacker.Level, 0, MaxLevelDiff);
+            return Mathf.Clamp(victim.Level - attacker.Level, 0, Tuning.MaxCountedLevelDeficit);
         }
 
         /// <summary>
         /// Trefferchance in Prozent (C++: <c>getHitChance</c>):
-        /// <see cref="BaseHitChance"/> minus <see cref="MissPerLevel"/> pro Level
+        /// <see cref="CombatTuning.HitBaseChancePercent"/> minus
+        /// <see cref="CombatTuning.HitMissPercentPerLevelDeficit"/> pro Level
         /// Rueckstand, plus <paramref name="hitBonus"/> (Riftstorm-Erweiterung aus
-        /// Waffen-Skill). Immer mindestens 1 %.
+        /// Waffen-Skill). Immer mindestens <see cref="CombatTuning.HitMinChancePercent"/>.
         /// </summary>
         public static int GetHitChance(IUnitStats attacker, IUnitStats victim, int hitBonus = 0)
         {
-            int chance = BaseHitChance
-                         - (GetLevelDeficit(attacker, victim) * MissPerLevel)
+            CombatTuning tuning = Tuning;
+            int chance = tuning.HitBaseChancePercent
+                         - (GetLevelDeficit(attacker, victim) * tuning.HitMissPercentPerLevelDeficit)
                          + Mathf.Max(0, hitBonus);
-            return Mathf.Clamp(chance, 1, 100);
+            return Mathf.Clamp(chance, tuning.HitMinChancePercent, tuning.HitMaxChancePercent);
+        }
+
+        /// <summary>
+        /// Trefferbonus in Prozent aus einem Waffen-Skill (Riftstorm-Erweiterung): 1 % je
+        /// <see cref="CombatTuning.HitWeaponSkillPerPercent"/> Punkte. Die NPC-Templates fuehren
+        /// <c>melee_skill</c>/<c>ranged_skill</c> (5..125); mit 25 ergibt das 0..5 %.
+        /// </summary>
+        /// <param name="weaponSkill">Skill der gefuehrten Waffenart.</param>
+        public static int GetHitBonusFromSkill(int weaponSkill)
+        {
+            return weaponSkill / Tuning.HitWeaponSkillPerPercent;
         }
 
         /// <summary>
         /// Crit-Chance in Prozent (C++: <c>getCritChance</c>):
-        /// <see cref="BaseCritChance"/> plus <paramref name="critRating"/> der
-        /// passenden Schule, minus <see cref="CritPenaltyPerLevel"/> pro Level Rueckstand.
+        /// <see cref="CombatTuning.CritBaseChancePercent"/> plus <paramref name="critRating"/> der
+        /// passenden Schule, minus <see cref="CombatTuning.CritPenaltyPercentPerLevelDeficit"/> pro Level Rueckstand.
         /// </summary>
         public static int GetCritChance(IUnitStats attacker, IUnitStats victim, int critRating)
         {
-            int chance = BaseCritChance
+            CombatTuning tuning = Tuning;
+            int chance = tuning.CritBaseChancePercent
                          + critRating
-                         - (GetLevelDeficit(attacker, victim) * CritPenaltyPerLevel);
-            return Mathf.Clamp(chance, 0, 100);
+                         - (GetLevelDeficit(attacker, victim) * tuning.CritPenaltyPercentPerLevelDeficit);
+            return Mathf.Clamp(chance, 0, k_PercentMax);
         }
 
         /// <summary>
         /// Dodge-Chance in Prozent (C++: <c>getDodgeChance</c>):
-        /// <see cref="BaseDodgeChance"/> + <c>AGI/20</c> + DodgeRating +
-        /// DodgeChanceBonus, Cap <see cref="MaxAvoidanceChance"/>.
+        /// <see cref="CombatTuning.DodgeBaseChancePercent"/> + <c>AGI/20</c> + DodgeRating +
+        /// DodgeChanceBonus, Cap <see cref="CombatTuning.DodgeMaxChancePercent"/>.
         /// </summary>
         public static int GetDodgeChance(IUnitStats victim)
         {
             if (victim == null) { return 0; }
-            int raw = BaseDodgeChance
-                      + (victim.Agility / 20)
+            CombatTuning tuning = Tuning;
+            int raw = tuning.DodgeBaseChancePercent
+                      + (victim.Agility / tuning.DodgeAgilityPerPercent)
                       + victim.DodgeChance
                       + victim.DodgeChanceBonus;
-            return Mathf.Clamp(raw, 0, MaxAvoidanceChance);
+            return Mathf.Clamp(raw, 0, tuning.DodgeMaxChancePercent);
         }
 
         /// <summary>
         /// Chance in Prozent, dass ein magischer Treffer teilweise resistet wird
-        /// (C++: <c>getResistChance</c>): <see cref="ResistPerLevel"/> pro Level
-        /// Rueckstand plus 1 % je <see cref="ResistancePerResistPercent"/> Punkte
-        /// Schul-Resistenz, Cap <see cref="MaxAvoidanceChance"/>.
+        /// (C++: <c>getResistChance</c>): <see cref="CombatTuning.ResistChancePercentPerLevelDeficit"/> pro Level
+        /// Rueckstand plus 1 % je <see cref="CombatTuning.ResistResistancePerChancePercent"/> Punkte
+        /// Schul-Resistenz, Cap <see cref="CombatTuning.ResistMaxChancePercent"/>.
         /// </summary>
         public static int GetResistChance(IUnitStats attacker, IUnitStats victim, int resistValue)
         {
-            int raw = (GetLevelDeficit(attacker, victim) * ResistPerLevel)
-                      + (Mathf.Max(0, resistValue) / ResistancePerResistPercent);
-            return Mathf.Clamp(raw, 0, MaxAvoidanceChance);
+            CombatTuning tuning = Tuning;
+            int raw = (GetLevelDeficit(attacker, victim) * tuning.ResistChancePercentPerLevelDeficit)
+                      + (Mathf.Max(0, resistValue) / tuning.ResistResistancePerChancePercent);
+            return Mathf.Clamp(raw, 0, tuning.ResistMaxChancePercent);
         }
 
         /// <summary>
-        /// Crit-Chance eines Heals in Prozent: <see cref="BaseCritChance"/> +
+        /// Crit-Chance eines Heals in Prozent: <see cref="CombatTuning.CritBaseChancePercent"/> +
         /// SpellCrit + <c>WIL/40</c> (Riftstorm-Erweiterung, nur im Heal-Pfad).
         /// </summary>
         public static int GetHealCritChance(IUnitStats caster)
         {
             if (caster == null) { return 0; }
-            return Mathf.Clamp(BaseCritChance + caster.SpellCritChance + (caster.Willpower / 40), 0, 100);
+            CombatTuning tuning = Tuning;
+            int raw = tuning.CritBaseChancePercent
+                      + caster.SpellCritChance
+                      + (caster.Willpower / tuning.WillpowerPerHealCritPercent);
+            return Mathf.Clamp(raw, 0, k_PercentMax);
         }
 
         /// <summary>
@@ -209,7 +166,7 @@ namespace Riftstorm.Gameplay.Combat
             // Block erfordert ein Schild — siehe Source <c>hasShieldEquipped</c> bzw.
             // <c>ShieldSkill > 0</c> für NPCs. Aggregat aus BlockRating+Bonus+SLD/5+FRT/30,
             // Cap 75 %. Block setzt den Angriff nicht ab, reduziert ihn aber um
-            // <see cref="BlockMultiplier"/>.
+            // den Block-Multiplikator.
             int blockChance = (flags & AttackFlags.CantBlock) == 0 ? GetBlockChance(victim, victim.HasShield) : 0;
             if (blockChance > 0 && Roll100() < blockChance)
             {
@@ -219,9 +176,10 @@ namespace Riftstorm.Gameplay.Combat
             // Glancing Blow: gegen Ziele, die 3+ Level ueber dem Angreifer liegen,
             // streift der Schlag nur. Source-Parity zu CombatFormulas.cpp:
             // 10 % pro Level jenseits der ersten 2. Der Schaden sinkt dann auf
-            // GlancingMultiplier.
+            // den Glancing-Multiplikator.
             int levelDeficit = GetLevelDeficit(attacker, victim);
-            if (levelDeficit > 2 && Roll100() < (levelDeficit - 2) * 10)
+            int glancingLevels = levelDeficit - Tuning.GlancingFreeLevelDeficit;
+            if (glancingLevels > 0 && Roll100() < glancingLevels * Tuning.GlancingChancePercentPerLevel)
             {
                 return HitResult.GlancingBlow;
             }
@@ -256,11 +214,12 @@ namespace Riftstorm.Gameplay.Combat
         public static int GetParryChance(IUnitStats victim, bool hasWeapon)
         {
             if (victim == null || !hasWeapon) { return 0; }
-            int raw = BaseParryChance
+            CombatTuning tuning = Tuning;
+            int raw = tuning.ParryBaseChancePercent
                       + victim.ParryRating
                       + victim.ParryChanceBonus
-                      + (victim.Courage / 30);
-            return Mathf.Clamp(raw, 0, MaxAvoidanceChance);
+                      + (victim.Courage / tuning.ParryCouragePerPercent);
+            return Mathf.Clamp(raw, 0, tuning.ParryMaxChancePercent);
         }
 
         /// <summary>
@@ -278,11 +237,12 @@ namespace Riftstorm.Gameplay.Combat
         public static int GetBlockChance(IUnitStats victim, bool hasShield)
         {
             if (victim == null || !hasShield) { return 0; }
+            CombatTuning tuning = Tuning;
             int raw = victim.BlockRating
                       + victim.BlockChanceBonus
-                      + (victim.ShieldSkill / 5)
-                      + (victim.Fortitude / 30);
-            return Mathf.Clamp(raw, 0, MaxAvoidanceChance);
+                      + (victim.ShieldSkill / tuning.BlockShieldSkillPerPercent)
+                      + (victim.Fortitude / tuning.BlockFortitudePerPercent);
+            return Mathf.Clamp(raw, 0, tuning.BlockMaxChancePercent);
         }
 
         // ---------------------------------------------------------------------
@@ -290,74 +250,9 @@ namespace Riftstorm.Gameplay.Combat
         // ---------------------------------------------------------------------
 
         /// <summary>
-        /// Berechnet kompletten Melee-Schaden inkl. Hit-Roll, Strength-Skalierung,
-        /// Variance, Armor-Reduktion und Crit-Bonus.
-        /// </summary>
-        /// <param name="attacker">Angreifer.</param>
-        /// <param name="victim">Verteidiger.</param>
-        /// <param name="weapon">Transiente Waffen-Definition (Base-Damage/Range).</param>
-        public static DamageInfo CalculateMeleeDamage(IUnitStats attacker, IUnitStats victim, Riftstorm.Gameplay.Combat.WeaponDefinition weapon)
-        {
-            HitResult hit = RollPhysicalHit(attacker, victim, weapon.IsRanged);
-
-            // Bei Miss/Dodge/Parry/Resist/Immune → kein Schaden.
-            if (hit is HitResult.Miss or HitResult.Dodge or HitResult.Parry or HitResult.Resist or HitResult.Immune)
-            {
-                return new DamageInfo
-                {
-                    HitResult = hit,
-                    BaseDamage = 0,
-                    FinalDamage = 0,
-                    Absorbed = 0,
-                };
-            }
-
-            // 1) Grundschaden: Waffe + WeaponDamage-Bonus aus Item-Stats
-            //    (Original 'WeaponValue' / StatId.WeaponValue, Phase 16C) +
-            //    halber Strength-Bonus (vereinfachte Source-Parity-Formel).
-            //    <see cref="IUnitStats.WeaponDamage"/> wird bei Spielern aus
-            //    <c>PlayerStats.GetTotal(StatId.WeaponValue)</c> aggregiert
-            //    (UnitStats-Routing) — damit fliessen Waffen- und Ruestungs-
-            //    Item-Boni hier in den Melee-Schaden.
-            int baseDamage = weapon.BaseDamage + attacker.WeaponDamage + (attacker.Strength / 2);
-
-            // 2) Variance (± DamageVariance).
-            float varianceMul = 1f + Random.Range(-DamageVariance, DamageVariance);
-            int afterVariance = Mathf.RoundToInt(baseDamage * varianceMul);
-
-            // 3) Armor-Reduktion.
-            int afterArmor = ApplyArmorReduction(afterVariance, victim.Armor, victim.Level);
-            int absorbedByArmor = Mathf.Max(0, afterVariance - afterArmor);
-
-            // 4) Crit-/Glancing-Multiplier.
-            int finalDamage = hit switch
-            {
-                HitResult.Crit => Mathf.RoundToInt(afterArmor * CritMultiplier),
-                HitResult.GlancingBlow => Mathf.RoundToInt(afterArmor * GlancingMultiplier),
-                HitResult.Block => Mathf.RoundToInt(afterArmor * BlockMultiplier),
-                _ => afterArmor,
-            };
-
-            // 4b) Aura-Modifier (ModifyDamageDealtPct / ModifyDamageReceivedPct).
-            //     Melee ist immer physisch (Schul-Index 0).
-            finalDamage = ApplyDamageAuraModifiers(finalDamage, attacker, victim, 0);
-
-            // 5) Floor.
-            finalDamage = Mathf.Max(MinDamage, finalDamage);
-
-            return new DamageInfo
-            {
-                HitResult = hit,
-                BaseDamage = baseDamage,
-                FinalDamage = finalDamage,
-                Absorbed = absorbedByArmor,
-            };
-        }
-
-        /// <summary>
         /// Reduziert Schaden anhand Armor und Opfer-Level. Formel:
-        /// <c>reduction = armor / (armor + ArmorConstant * level)</c>, capped auf
-        /// <see cref="MaxArmorReductionPercent"/>.
+        /// <c>reduction = armor / (armor + ArmorConstantPerLevel * level)</c>, capped auf
+        /// <see cref="CombatTuning.MaxArmorReductionPercent"/>.
         /// </summary>
         public static int ApplyArmorReduction(int damage, int armor, int level)
         {
@@ -366,8 +261,8 @@ namespace Riftstorm.Gameplay.Combat
                 return damage;
             }
             float effectiveLevel = Mathf.Max(1, level);
-            float reduction = armor / (armor + ArmorConstant * effectiveLevel);
-            float cap = MaxArmorReductionPercent / 100f;
+            float reduction = armor / (armor + Tuning.ArmorConstantPerLevel * effectiveLevel);
+            float cap = Tuning.MaxArmorReductionPercent / 100f;
             if (reduction > cap)
             {
                 reduction = cap;
@@ -389,23 +284,12 @@ namespace Riftstorm.Gameplay.Combat
         // Spell-Hit / Spell-Damage / Spell-Heal
         // ---------------------------------------------------------------------
 
-        /// <summary>± Streuung um den Heal-Grundwert.</summary>
-        public const float HealVariance = 0.05f;
-
-        /// <summary>
-        /// Konstante in der Resist-Reduktionsformel (C++: <c>resistConstant = 100</c>).
-        /// Bewusst nicht level-skaliert: 100 Resistenz halbieren den Schaden.
-        /// </summary>
-        public const float ResistConstant = 100f;
-
-        /// <summary>Obergrenze fuer Resist-Schadensreduktion in Prozent.</summary>
-        public const int MaxResistReductionPercent = 75;
-
         /// <summary>
         /// Reduziert magischen Schaden anhand der Schul-Resistenz des Opfers
         /// (C++: <c>calculateResistReduction</c>):
         /// <c>reduction = resist / (resist + ResistConstant)</c>, capped auf
-        /// <see cref="MaxResistReductionPercent"/>.
+        /// <see cref="CombatTuning.MaxResistReductionPercent"/>. Bewusst nicht level-skaliert:
+        /// 100 Resistenz halbieren den Schaden.
         /// </summary>
         public static int ApplyResistReduction(int damage, int resist)
         {
@@ -413,8 +297,8 @@ namespace Riftstorm.Gameplay.Combat
             {
                 return damage;
             }
-            float reduction = resist / (resist + ResistConstant);
-            float cap = MaxResistReductionPercent / 100f;
+            float reduction = resist / (resist + Tuning.ResistConstant);
+            float cap = Tuning.MaxResistReductionPercent / 100f;
             if (reduction > cap)
             {
                 reduction = cap;
@@ -427,7 +311,7 @@ namespace Riftstorm.Gameplay.Combat
         /// C++-Vorbild (<c>rollToHit</c>): Miss → Resist → Crit → Hit. Kein
         /// Dodge/Parry/Block — die gelten nur fuer physische Angriffe
         /// (<see cref="RollPhysicalHit"/>). <see cref="HitResult.Resist"/> ist ein
-        /// teilweiser Resist (<see cref="PartialResistMultiplier"/>), kein Fehlschlag.
+        /// teilweiser Resist (<see cref="CombatTuning.PartialResistMultiplier"/>), kein Fehlschlag.
         /// </summary>
         /// <param name="attacker">Caster.</param>
         /// <param name="victim">Ziel.</param>
@@ -456,29 +340,16 @@ namespace Riftstorm.Gameplay.Combat
         }
 
         /// <summary>
-        /// Berechnet Spell-Schaden. <paramref name="effectValue"/> ist der bereits
-        /// per <c>ScaleFormula</c> evaluierte Effekt-Wert (Source-Datentabelle).
-        /// <paramref name="isMagical"/> entscheidet zwischen Intelligence-Bonus +
-        /// Resist-Reduktion (magisch) und Strength-Bonus + Armor-Reduktion
-        /// (physikalisch, z.B. <c>WeaponDamage</c>-Effekt). <paramref name="resistValue"/>
-        /// ist die schul-spezifische Resistenz des Opfers (z.B. <c>ResistFire</c>).
-        /// <paramref name="weaponPercent"/> aktiviert die FLARE-kanonische
-        /// <c>WeaponDamage</c>-Semantik: <paramref name="effectValue"/> ist dann
-        /// ein <b>Prozent-Multiplier</b> auf den effektiven Waffenschaden
-        /// (<c>weapon.BaseDamage + WeaponValue-Stat</c>), nicht ein flacher Bonus.
-        /// <paramref name="useRangedWeapon"/> kennzeichnet einen Fernkampf-Angriff:
-        /// die Ranged-Waffe (Bow/Crossbow/Gun) skaliert den Schaden (Aimed Shot
-        /// vs. Sinister Strike), und Trefferbonus sowie Crit kommen aus den
-        /// Ranged-Werten.
-        /// <para>
-        /// Die Schule bestimmt den Hit-Roll wie im Source (<c>rollToHit</c>):
-        /// physische Angriffe — Auto-Attacks genauso wie physische Fähigkeiten —
-        /// koennen ausgewichen, pariert, geblockt und gestreift werden
-        /// (<see cref="RollPhysicalHit"/>); magische koennen teilweise resistet
-        /// werden (<see cref="RollSpellHit"/>).
-        /// </para>
-        /// <paramref name="flags"/> traegt die Einschraenkungen aus den
-        /// Spell-Attributen (nicht ausweichbar, ignoriert Ruestung usw.).
+        /// Berechnet Spell-Schaden aus dem bereits evaluierten <paramref name="effectValue"/>.
+        /// <paramref name="isMagical"/> waehlt Resistenz (<paramref name="resistValue"/>) statt
+        /// Ruestung als Minderung. Mit <paramref name="weaponPercent"/> ist der Wert ein Prozentsatz
+        /// des Waffenschadens (<paramref name="useRangedWeapon"/>: der Fernkampfwaffe); so ein
+        /// Waffenschlag wird immer wie ein physischer Angriff gewuerfelt (<see cref="RollPhysicalHit"/>),
+        /// auch wenn sein Schaden einer magischen Schule gehoert. Alle uebrigen magischen Treffer
+        /// wuerfeln ueber <see cref="RollSpellHit"/>. <paramref name="flags"/> traegt die
+        /// Einschraenkungen aus den Spell-Attributen, <paramref name="variance"/> die Streuung um
+        /// den Grundschaden (Anteil, z. B. 0.08); ohne Angabe gilt
+        /// <see cref="CombatTuning.DamageVarianceFraction"/>.
         /// </summary>
         public static DamageInfo CalculateSpellDamage(
             IUnitStats attacker,
@@ -489,14 +360,16 @@ namespace Riftstorm.Gameplay.Combat
             bool weaponPercent = false,
             bool useRangedWeapon = false,
             int damageSchoolIndex = 0,
-            AttackFlags flags = AttackFlags.None)
+            AttackFlags flags = AttackFlags.None,
+            float? variance = null)
         {
+            CombatTuning tuning = Tuning;
             if ((flags & AttackFlags.IgnoreResistances) != 0)
             {
                 resistValue = 0;
             }
 
-            HitResult hit = isMagical
+            HitResult hit = isMagical && !weaponPercent
                 ? RollSpellHit(attacker, victim, resistValue, flags)
                 : RollPhysicalHit(attacker, victim, useRangedWeapon, flags);
 
@@ -511,38 +384,28 @@ namespace Riftstorm.Gameplay.Combat
                 };
             }
 
-            // 1) Grundschaden.
-            //    a) WeaponDamage-Spell (weaponPercent=true): effectValue ist %
-            //       auf den effektiven Waffenschaden (BaseDamage des Items +
-            //       WeaponValue/RangedWeaponValue-Stat), plus halbierter
-            //       STR-Bonus (Skill-Anteil).
-            //    b) Magic-Spell:        flat effectValue + INT/20.
-            //    c) Phys-Flat-Spell:    flat effectValue + STR/10 + Waffenschaden.
+            // 1) Grundschaden: Prozent des Waffenschadens oder flacher Wert, je plus Attribut-Bonus.
             int baseDamage;
-            if (weaponPercent && !isMagical)
+            if (weaponPercent)
             {
                 int weaponBase = useRangedWeapon ? attacker.BaseRangedWeaponDamage : attacker.BaseWeaponDamage;
                 int weaponStat = useRangedWeapon ? attacker.RangedWeaponDamage : attacker.WeaponDamage;
                 int totalWeapon = weaponBase + weaponStat;
                 int weaponContribution = (int)((long)totalWeapon * effectValue / 100);
-                // Skill-Bonus: Melee skaliert mit STR/10 (Original CombatFormulas.cpp L417),
-                // Ranged mit AGI/14 (Riftstorm-Erweiterung, Classic-Hunter-RAP-Faktor).
-                // Im Source-Original gab es keinen Ranged-eigenen Stat-Pfad — Bogenschuetzen
-                // skalierten ueber dieselbe STR-Formel. Wir trennen das hier bewusst, damit
-                // AGI-Builds mechanisch sinnvoll sind.
-                int skillBonus = useRangedWeapon ? (attacker.Agility / 14) : (attacker.Strength / 10);
+                // Melee skaliert mit STR/10, Ranged mit AGI/14.
+                int skillBonus = useRangedWeapon
+                    ? (attacker.Agility / tuning.AgilityPerRangedDamagePoint)
+                    : (attacker.Strength / tuning.StrengthPerPhysicalDamagePoint);
                 baseDamage = Mathf.Max(0, weaponContribution + skillBonus);
             }
             else
             {
-                int attributeBonus = isMagical
-                    ? (attacker.Intelligence / 20)
-                    : (attacker.Strength / 10) + attacker.WeaponDamage;
-                baseDamage = Mathf.Max(0, effectValue + attributeBonus);
+                baseDamage = GetSpellDamageBase(attacker, effectValue, isMagical);
             }
 
-            // 2) Variance (± DamageVariance).
-            float varianceMul = 1f + Random.Range(-DamageVariance, DamageVariance);
+            // 2) Variance.
+            float spread = variance ?? tuning.DamageVarianceFraction;
+            float varianceMul = 1f + Random.Range(-spread, spread);
             int afterVariance = Mathf.RoundToInt(baseDamage * varianceMul);
 
             // 3) Mitigation (Armor fuer phys, Resist fuer magisch).
@@ -555,10 +418,10 @@ namespace Riftstorm.Gameplay.Combat
             // 4) Hit-Mods.
             int finalDamage = hit switch
             {
-                HitResult.Crit => Mathf.RoundToInt(afterMitigation * CritMultiplier),
-                HitResult.GlancingBlow => Mathf.RoundToInt(afterMitigation * GlancingMultiplier),
-                HitResult.Block => Mathf.RoundToInt(afterMitigation * BlockMultiplier),
-                HitResult.Resist => Mathf.RoundToInt(afterMitigation * PartialResistMultiplier),
+                HitResult.Crit => Mathf.RoundToInt(afterMitigation * tuning.CritMultiplier),
+                HitResult.GlancingBlow => Mathf.RoundToInt(afterMitigation * tuning.GlancingMultiplier),
+                HitResult.Block => Mathf.RoundToInt(afterMitigation * tuning.BlockMultiplier),
+                HitResult.Resist => Mathf.RoundToInt(afterMitigation * tuning.PartialResistMultiplier),
                 _ => afterMitigation,
             };
 
@@ -566,7 +429,7 @@ namespace Riftstorm.Gameplay.Combat
             finalDamage = ApplyDamageAuraModifiers(finalDamage, attacker, victim, damageSchoolIndex);
 
             // 5) Floor.
-            finalDamage = Mathf.Max(MinDamage, finalDamage);
+            finalDamage = Mathf.Max(tuning.MinDamage, finalDamage);
 
             return new DamageInfo
             {
@@ -578,28 +441,58 @@ namespace Riftstorm.Gameplay.Combat
         }
 
         /// <summary>
+        /// Grundschaden eines Spells mit flachem Wert vor Streuung und Minderung:
+        /// <paramref name="effectValue"/> plus <c>INT/20</c> (magisch) bzw. <c>STR/10</c> + Waffenwert
+        /// (physisch). Der Tooltip rechnet damit dieselbe Zahl wie der Server.
+        /// </summary>
+        public static int GetSpellDamageBase(IUnitStats attacker, int effectValue, bool isMagical)
+        {
+            int attributeBonus = isMagical
+                ? (attacker.Intelligence / Tuning.IntelligencePerSpellDamagePoint)
+                : (attacker.Strength / Tuning.StrengthPerPhysicalDamagePoint) + attacker.WeaponDamage;
+            return Mathf.Max(0, effectValue + attributeBonus);
+        }
+
+        /// <summary>Grundwert eines Heals vor Streuung und Crit: <paramref name="effectValue"/> plus <c>WIL/15</c> + <c>INT/30</c>.</summary>
+        public static int GetSpellHealBase(IUnitStats caster, int effectValue)
+        {
+            return Mathf.Max(0, effectValue
+                + (caster.Willpower / Tuning.WillpowerPerHealingPoint)
+                + (caster.Intelligence / Tuning.IntelligencePerHealingPoint));
+        }
+
+        /// <summary>Kleinster und groesster Wert, den ein Wurf mit <paramref name="variance"/> um <paramref name="baseValue"/> ergibt.</summary>
+        public static void VarianceBounds(int baseValue, float variance, out int min, out int max)
+        {
+            min = Mathf.RoundToInt(baseValue * (1f - variance));
+            max = Mathf.RoundToInt(baseValue * (1f + variance));
+        }
+
+        /// <summary>
         /// Berechnet Heal-Betrag. <paramref name="effectValue"/> ist der bereits
         /// per <c>ScaleFormula</c> evaluierte Effekt-Wert. Skaliert mit Willpower
         /// (haupt) und Intelligence (sekundaer), rollt Crit
         /// (<c>SpellCritChance</c> inkl. <c>INT/30</c> + <c>WIL/40</c> aus diesem
         /// Heal-Pfad — Heal-only, damit WIL nicht auf Spell-Damage-Crit leakt),
-        /// addiert Variance. <paramref name="victim"/> wird nur fuer
+        /// addiert <paramref name="variance"/> (ohne Angabe
+        /// <see cref="CombatTuning.HealVarianceFraction"/>). <paramref name="victim"/> wird nur fuer
         /// <c>ModifyHealingRecvPct</c>-Auren benoetigt — darf <c>null</c> sein
         /// (Self-Heal, Tests). Overheal-Cap erfolgt im Caller (<c>Heal</c>-Pfad).
         /// </summary>
-        public static int CalculateSpellHeal(IUnitStats caster, IUnitStats victim, int effectValue)
+        public static int CalculateSpellHeal(
+            IUnitStats caster, IUnitStats victim, int effectValue, float? variance = null)
         {
             if (effectValue <= 0) { return 0; }
 
-            int attributeBonus = (caster.Willpower / 15) + (caster.Intelligence / 30);
-            int baseHeal = Mathf.Max(0, effectValue + attributeBonus);
+            int baseHeal = GetSpellHealBase(caster, effectValue);
 
-            float varianceMul = 1f + Random.Range(-HealVariance, HealVariance);
+            float spread = variance ?? Tuning.HealVarianceFraction;
+            float varianceMul = 1f + Random.Range(-spread, spread);
             int afterVariance = Mathf.RoundToInt(baseHeal * varianceMul);
 
             if (Roll100() < GetHealCritChance(caster))
             {
-                afterVariance = Mathf.RoundToInt(afterVariance * CritMultiplier);
+                afterVariance = Mathf.RoundToInt(afterVariance * Tuning.CritMultiplier);
             }
 
             // Aura-Modifier (ModifyHealingDealtPct / ModifyHealingRecvPct).
@@ -611,19 +504,15 @@ namespace Riftstorm.Gameplay.Combat
         /// <summary>
         /// Wendet <c>ModifyDamageDealtPct</c> (Caster) und
         /// <c>ModifyDamageReceivedPct</c> (Opfer) multiplikativ an. Beide
-        /// Modifier sind ganzzahlige Prozentwerte (z.B. <c>+25</c> = +25 %).
-        /// Stacking ist <em>multiplikativ</em> (Caster-Mod × Opfer-Mod), wie
-        /// im C++-Vorbild (<c>AuraSystem::getAuraModifier</c>). Der
-        /// <paramref name="damageSchoolIndex"/> filtert die
-        /// <c>ModifyDamageReceivedPct</c>-Auren des Opfers schul-genau (0 =
-        /// Physical), damit z. B. Fortification (Maske 1) nur physischen Schaden
-        /// reduziert.
+        /// Modifier sind ganzzahlige Prozentwerte (z.B. <c>+25</c> = +25 %) und nach
+        /// <paramref name="damageSchoolIndex"/> gefiltert (0 oder 1 = Physical), damit z. B.
+        /// Fortification (Maske 1) nur physischen Schaden mindert und Warmth nur Feuerschaden erhoeht.
         /// </summary>
         public static int ApplyDamageAuraModifiers(int damage, IUnitStats attacker, IUnitStats victim, int damageSchoolIndex)
         {
             if (damage <= 0) { return damage; }
             float mul = 1f;
-            if (attacker != null) { mul *= 1f + (attacker.DamageDealtPctMod / 100f); }
+            if (attacker != null) { mul *= 1f + (attacker.GetDamageDealtPctMod(damageSchoolIndex) / 100f); }
             if (victim != null) { mul *= 1f + (victim.GetDamageReceivedPctMod(damageSchoolIndex) / 100f); }
             if (mul < 0f) { mul = 0f; }
             return Mathf.RoundToInt(damage * mul);

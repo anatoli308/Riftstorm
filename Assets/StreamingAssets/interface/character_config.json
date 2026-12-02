@@ -10,6 +10,7 @@
   "slotPressTexture": "interface/icons/gameicon40_press",
   "slotSize": 48,
   "itemIconKeyPrefix": "item_icons/",
+  "qualityBorderWidth": 2,
 
   "slots": [
     { "slot": "Helm",     "x": 48,  "y": 178 },
@@ -32,6 +33,14 @@
   "statsLineHeight": 20,
   "statsFontSize": 15,
   "statsWidth": 268,
+  "statsBlockSpacing": 15,
+  "statButtonLeft": 120,
+  "statButtonSize": 16,
+
+  "progressionLeft": 110,
+  "progressionTop": 552,
+  "progressionWidth": 222,
+  "progressionFontSize": 15,
 
   "previewEnabled": true,
   "previewLeft": 110,

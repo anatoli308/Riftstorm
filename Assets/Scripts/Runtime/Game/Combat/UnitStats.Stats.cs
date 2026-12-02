@@ -184,13 +184,13 @@ namespace Riftstorm.Game.Combat
         public int Courage => GetEffectiveStat(StatId.Courage);
 
         /// <summary>
-        /// HP-Regeneration (Original 'Regeneration'). Reines Display: es gibt noch
-        /// kein Regenerations-System, das den Wert auswertet.
+        /// Basiswert der HP-Regeneration (Original 'Regeneration') ohne Ausruestung und Auren.
+        /// Die Regeneration selbst rechnet mit dem effektiven Stat (<see cref="ServerTickRegeneration"/>).
         /// </summary>
         public int HpRegen => m_HpRegen;
 
         /// <summary>
-        /// Mana-Regeneration (Original 'Meditate'). Reines Display, siehe <see cref="HpRegen"/>.
+        /// Basiswert der Mana-Regeneration (Original 'Meditate'), siehe <see cref="HpRegen"/>.
         /// </summary>
         public int ManaRegen => m_ManaRegen;
 
@@ -199,7 +199,8 @@ namespace Riftstorm.Game.Combat
         /// Rating (Basis + Gear + Auren) plus STR-Skill-Bonus (+1 % pro 20 STR,
         /// WoW-Classic-Faktor).
         /// </remarks>
-        public int MeleeCritChance => GetEffectiveStat(StatId.MeleeCritical) + (Strength / 20);
+        public int MeleeCritChance =>
+            GetEffectiveStat(StatId.MeleeCritical) + (Strength / CombatTuning.Current.StrengthPerMeleeCritPercent);
 
         /// <inheritdoc/>
         /// <remarks>
@@ -207,7 +208,8 @@ namespace Riftstorm.Game.Combat
         /// Classic-Hunter-Faktor). Gilt fuer Ranged-Auto-Attacks und Ranged-
         /// Waffen-Spells (<see cref="CombatFormulas.RollPhysicalHit"/>).
         /// </remarks>
-        public int RangedCritChance => GetEffectiveStat(StatId.RangedCritical) + (Agility / 53);
+        public int RangedCritChance =>
+            GetEffectiveStat(StatId.RangedCritical) + (Agility / CombatTuning.Current.AgilityPerRangedCritPercent);
 
         /// <inheritdoc/>
         /// <remarks>
@@ -217,13 +219,14 @@ namespace Riftstorm.Game.Combat
         /// <see cref="CombatFormulas.GetHealCritChance"/> verrechnet, nicht über
         /// diese Property (sonst würde WIL auf Spell-Damage-Crit "leaken").
         /// </remarks>
-        public int SpellCritChance => GetEffectiveStat(StatId.SpellCritical) + (Intelligence / 30);
+        public int SpellCritChance =>
+            GetEffectiveStat(StatId.SpellCritical) + (Intelligence / CombatTuning.Current.IntelligencePerSpellCritPercent);
 
         /// <inheritdoc/>
-        public int MeleeHitBonus => GetWeaponSkill(ranged: false) / CombatFormulas.SkillPerHitPercent;
+        public int MeleeHitBonus => CombatFormulas.GetHitBonusFromSkill(GetWeaponSkill(ranged: false));
 
         /// <inheritdoc/>
-        public int RangedHitBonus => GetWeaponSkill(ranged: true) / CombatFormulas.SkillPerHitPercent;
+        public int RangedHitBonus => CombatFormulas.GetHitBonusFromSkill(GetWeaponSkill(ranged: true));
 
         /// <summary>
         /// Skill fuer den Trefferbonus. NPCs: <c>melee_skill</c>/<c>ranged_skill</c>
@@ -296,8 +299,12 @@ namespace Riftstorm.Game.Combat
         public int BlockChance => CombatFormulas.GetBlockChance(this, HasShield);
 
         /// <inheritdoc/>
-        /// <remarks>Inklusive Auren, z. B. <c>Shield Block</c> (ModifyStat auf BlockRating).</remarks>
-        public int BlockRating => GetEffectiveStat(StatId.BlockRating);
+        /// <remarks>
+        /// Inklusive Auren, z. B. <c>Shield Block</c> (ModifyStat auf BlockRating), plus
+        /// der Block-Chance des ausgeruesteten Schilds (<see cref="ShieldRules.EquipmentBlockRating"/>).
+        /// </remarks>
+        public int BlockRating =>
+            GetEffectiveStat(StatId.BlockRating) + ShieldRules.EquipmentBlockRating(EquippedOffhand);
 
         /// <inheritdoc/>
         public int BlockChanceBonus => GetEffectiveStat(StatId.BlockChanceBonus);
@@ -316,13 +323,14 @@ namespace Riftstorm.Game.Combat
 
         /// <inheritdoc/>
         /// <remarks>
-        /// Proxy via <see cref="ShieldSkill"/> &gt; 0 — gilt für Spieler
-        /// (Schild-Items granten Shield-Skill als Item-Bonus) und NPCs
-        /// (Source: <c>getStatValue(victim, ShieldSkill) == 0 ⇒ kein Block</c>,
-        /// <c>CombatFormulas.cpp</c> L208-209). Sobald ein dedizierter
-        /// Offhand-Shield-Typ existiert, kann das hier verfeinert werden.
+        /// Spieler: blockfaehige Offhand im Offhand-Slot (<see cref="PlayerCombat.CurrentOffhand"/>,
+        /// repliziert und damit auch auf Clients gueltig). NPCs: <see cref="ShieldSkill"/> &gt; 0
+        /// (Source: <c>getStatValue(victim, ShieldSkill) == 0 ⇒ kein Block</c>).
         /// </remarks>
-        public bool HasShield => ShieldSkill > 0;
+        public bool HasShield => ShieldRules.HasShield(m_IsPlayer, EquippedOffhand, ShieldSkill);
+
+        /// <summary>Offhand eines Spielers; <c>null</c> fuer NPCs und vor dem Netcode-Spawn.</summary>
+        private OffhandDefinition EquippedOffhand => m_PlayerCombat != null ? m_PlayerCombat.CurrentOffhand : null;
 
         /// <inheritdoc/>
         public int ResistFire => GetEffectiveStat(StatId.ResistFire);
@@ -346,20 +354,18 @@ namespace Riftstorm.Game.Combat
         public int DamageDealtPctMod => GetAuraPctMod(AuraType.ModifyDamageDealtPct);
 
         /// <inheritdoc/>
+        public int GetDamageDealtPctMod(int schoolIndex)
+        {
+            return GetSchoolAuraPctMod(AuraType.ModifyDamageDealtPct, SpellSchools.FromIndex(schoolIndex));
+        }
+
+        /// <inheritdoc/>
         public int DamageReceivedPctMod => GetAuraPctMod(AuraType.ModifyDamageReceivedPct);
 
         /// <inheritdoc/>
         public int GetDamageReceivedPctMod(int schoolIndex)
         {
-            // Server: schul-gefilterte Summe (z. B. Fortification Aura mit
-            // Maske 1 = nur Physical). Client: fallback auf die schul-agnostische
-            // Gesamtsumme — Schaden ist ohnehin server-autoritativ, der Client-
-            // Wert dient nur der Prediction/Anzeige.
-            if (IsServer && m_Auras != null)
-            {
-                return m_Auras.GetDamageReceivedPctMod((SpellSchool)schoolIndex);
-            }
-            return DamageReceivedPctMod;
+            return GetSchoolAuraPctMod(AuraType.ModifyDamageReceivedPct, SpellSchools.FromIndex(schoolIndex));
         }
 
         /// <inheritdoc/>

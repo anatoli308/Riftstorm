@@ -75,7 +75,7 @@ namespace Riftstorm.Game.Sprites
             FlareAtlasDef def;
             try
             {
-                def = JsonConvert.DeserializeObject<FlareAtlasDef>(jsonText);
+                def = FlareAtlasDef.FromJson(jsonText);
             }
             catch (JsonException ex)
             {

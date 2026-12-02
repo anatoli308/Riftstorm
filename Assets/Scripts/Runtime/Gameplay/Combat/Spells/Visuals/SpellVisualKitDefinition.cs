@@ -1,4 +1,3 @@
-using System;
 using Newtonsoft.Json;
 
 namespace Riftstorm.Gameplay.Combat.Spells.Visuals
@@ -13,17 +12,17 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
     /// <remarks>
     /// <para>
     /// <b>Spranim</b>: Dateiname inklusive <c>.sa</c>-Endung
-    /// (z. B. <c>"magic_008d.sa"</c>). Riftstorms
+    /// (z. B. <c>"magic_008d.sa"</c>) oder ein FLARE-Power-Sheet als
+    /// <c>"power:&lt;sheet&gt;"</c> (<see cref="SpellAnimationNames.PowerSheetPrefix"/>); dasselbe gilt fuer
+    /// <c>spranim_2</c> und <c>directional_spranim</c>. Riftstorms
     /// <see cref="SpellAnimationCatalog"/> indexiert die portierten Animationen
     /// ohne Endung; deshalb in den Resolver-Helpern <see cref="PrimaryAnimationName"/>
     /// bzw. <see cref="SecondaryAnimationName"/> verwenden.
     /// </para>
     /// <para>
-    /// <b>Y-Offsets</b>: <c>spranim_y</c> / <c>spranim_y_2</c> koennen sowohl
-    /// Integer-Pixel als auch nicht-numerische Tags wie <c>"-heightp"</c> (=
-    /// negative Sprite-Hoehe) enthalten. Daher als String gehalten — Konsumenten
-    /// werten sie ueber <see cref="TryGetPrimaryY"/> / <see cref="TryGetSecondaryY"/>
-    /// aus und behandeln den Fallback selbst.
+    /// <b>Y-Offsets</b>: <c>spranim_y</c> / <c>spranim_y_2</c> / <c>psystem_y</c> sind
+    /// Pixel-Zahlen oder Ausdruecke wie <c>"-height/2+16"</c> und daher als String
+    /// gehalten; ausgewertet werden sie von <see cref="SpellOffsetExpression"/>.
     /// </para>
     /// <para>
     /// <b>Glow-Farben</b>: 32-Bit ARGB im DB-Original; hier <see cref="long"/>,
@@ -44,7 +43,7 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
         /// <summary>X-Offset des primaeren Layers in Pixeln (Source-Koordinaten).</summary>
         [JsonProperty("spranim_x")] public int SpranimX { get; set; }
 
-        /// <summary>Y-Offset des primaeren Layers; String, weil Tags wie <c>"-heightp"</c> erlaubt sind.</summary>
+        /// <summary>Y-Offset des primaeren Layers; String, weil Ausdruecke wie <c>"-height/2"</c> erlaubt sind.</summary>
         [JsonProperty("spranim_y")] public string SpranimY { get; set; }
 
         /// <summary>Tint-Color (Source-Index) des primaeren Layers. <c>-1</c> = unveraendert.</summary>
@@ -73,10 +72,27 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
         /// <summary>0/1: ob der sekundaere Layer ueber dem primaeren liegt.</summary>
         [JsonProperty("spranim2_topmost")] public int Spranim2TopmostInt { get; set; }
 
+        // ---- Richtungs-Sprite (optional) -------------------------------
+
+        /// <summary>Sprite-Animation mit Richtungs-Platzhalter (<c>"arrow_$d.sa"</c>), gewaehlt nach Flugrichtung.</summary>
+        [JsonProperty("directional_spranim")] public string DirectionalSpranim { get; set; }
+
+        /// <summary>X-Offset des Richtungs-Sprites in Pixeln.</summary>
+        [JsonProperty("directional_spranim_x")] public int DirectionalSpranimX { get; set; }
+
+        /// <summary>Y-Offset des Richtungs-Sprites (String, vgl. <see cref="SpranimY"/>).</summary>
+        [JsonProperty("directional_spranim_y")] public string DirectionalSpranimY { get; set; }
+
         // ---- Partikel / Sound / Glow ----------------------------------
 
-        /// <summary>Optionaler Partikel-System-Bezeichner (Source-Format). Aktuell ungenutzt im Riftstorm-Renderer.</summary>
+        /// <summary>Optionaler Partikel-System-Bezeichner (Dateiname mit <c>.psi</c>).</summary>
         [JsonProperty("psystem")] public string Psystem { get; set; }
+
+        /// <summary>X-Offset des Partikelsystems in Pixeln.</summary>
+        [JsonProperty("psystem_x")] public int PsystemX { get; set; }
+
+        /// <summary>Y-Offset des Partikelsystems (String, vgl. <see cref="SpranimY"/>).</summary>
+        [JsonProperty("psystem_y")] public string PsystemY { get; set; }
 
         /// <summary>Sound-Dateiname (relativ zum Sound-Verzeichnis), der beim Trigger des Kits gespielt wird.</summary>
         [JsonProperty("sound")] public string Sound { get; set; }
@@ -86,6 +102,14 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
 
         /// <summary>Unit-Glow-Farbe (ARGB als unsigned). <c>0</c> = kein Glow.</summary>
         [JsonProperty("unit_glow_color")] public long UnitGlowColor { get; set; }
+
+        // ---- Riftstorm-Zusaetze (nicht in der Source-Tabelle) ----------
+
+        /// <summary>Massstab der Power-Sheets dieses Kits; <c>0</c> = der gemeinsame Massstab aus <c>powers/_settings.json</c>.</summary>
+        [JsonProperty("power_scale")] public float PowerScale { get; set; }
+
+        /// <summary>0/1: die Sprite-Layer des Kits liegen unter allen Einheiten auf dem Boden, egal in welcher Phase.</summary>
+        [JsonProperty("below_units")] public int BelowUnitsInt { get; set; }
 
         // ---- Helper ----------------------------------------------------
 
@@ -99,33 +123,12 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
         public bool HasSecondary => !string.IsNullOrEmpty(Spranim2);
 
         /// <summary>Primaerer Animations-Name ohne <c>.sa</c>-Endung (zum Lookup im <see cref="SpellAnimationCatalog"/>).</summary>
-        public string PrimaryAnimationName => StripSa(Spranim);
+        public string PrimaryAnimationName => SpellAnimationNames.Normalize(Spranim);
 
         /// <summary>Sekundaerer Animations-Name ohne <c>.sa</c>-Endung.</summary>
-        public string SecondaryAnimationName => StripSa(Spranim2);
+        public string SecondaryAnimationName => SpellAnimationNames.Normalize(Spranim2);
 
-        /// <summary>Versucht, den primaeren Y-Offset als Pixel-Integer zu interpretieren. <c>false</c> bei Tags wie <c>"-heightp"</c>.</summary>
-        public bool TryGetPrimaryY(out int pixels) => TryParsePixel(SpranimY, out pixels);
-
-        /// <summary>Versucht, den sekundaeren Y-Offset als Pixel-Integer zu interpretieren.</summary>
-        public bool TryGetSecondaryY(out int pixels) => TryParsePixel(Spranim2Y, out pixels);
-
-        /// <summary>Strippt eine <c>.sa</c>-Endung (case-insensitive). Liefert Eingabe unveraendert ohne Endung zurueck.</summary>
-        public static string StripSa(string spranim)
-        {
-            if (string.IsNullOrEmpty(spranim)) { return string.Empty; }
-            if (spranim.EndsWith(".sa", StringComparison.OrdinalIgnoreCase))
-            {
-                return spranim.Substring(0, spranim.Length - 3);
-            }
-            return spranim;
-        }
-
-        private static bool TryParsePixel(string raw, out int pixels)
-        {
-            pixels = 0;
-            if (string.IsNullOrEmpty(raw)) { return false; }
-            return int.TryParse(raw, out pixels);
-        }
+        /// <summary>Name des Richtungs-Sprites ohne <c>.sa</c>-Endung, mit Platzhalter.</summary>
+        public string DirectionalAnimationName => SpellAnimationNames.Normalize(DirectionalSpranim);
     }
 }

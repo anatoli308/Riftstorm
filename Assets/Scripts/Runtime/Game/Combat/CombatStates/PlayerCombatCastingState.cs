@@ -30,12 +30,17 @@ namespace Riftstorm.Game.Combat.CombatStates
         private CastDestination m_PendingDestination;
 
         /// <summary>
-        /// Aktuell laufender Cast-Spell. <c>null</c>, sobald der State verlassen
-        /// wird. Wird von <see cref="PlayerCombat.CurrentCastSpell"/> exponiert,
-        /// damit das Movement-Gate das <see cref="SpellAttributes.CanMoveWhileCasting"/>
-        /// Flag pruefen kann, bevor ein Move-Input den Cast abbricht.
+        /// Aktuell laufender, noch unterbrechbarer Cast-Spell. <c>null</c>, sobald die
+        /// Cast-Zeit um ist oder der State verlassen wird. Wird von <see cref="PlayerCombat.CurrentCastSpell"/> exponiert;
+        /// seine Flags entscheiden ueber Abbruch durch Bewegung, Schaden und Mechaniken.
         /// </summary>
         internal SpellTemplate CurrentSpell => m_PendingSpell;
+
+        /// <summary>
+        /// True, solange der Cast keine Bewegung des Casters zulaesst: waehrend der Cast-Zeit
+        /// laut <see cref="CastInterruptRules.HoldsCasterInPlace"/>, danach bis zum Verlassen des States.
+        /// </summary>
+        internal bool LocksMovement => m_PendingSpell == null || CastInterruptRules.HoldsCasterInPlace(m_PendingSpell);
 
         /// <summary>
         /// Wird von <see cref="PlayerCombat.BeginCast"/> vor <see cref="ChangeState"/>
@@ -122,6 +127,8 @@ namespace Riftstorm.Game.Combat.CombatStates
             // Nur fertigstellen, wenn wir noch der aktive State sind und auf dem Server laufen.
             if (Manager.IsServer && Manager.IsCurrentState(this))
             {
+                // Die Cast-Zeit ist um: Effekte des eigenen Spells brechen ihn nicht mehr ab.
+                m_PendingSpell = null;
                 Manager.ServerCompleteCast(spellEntry, spell, targetNetId, primaryTarget, destination);
             }
 

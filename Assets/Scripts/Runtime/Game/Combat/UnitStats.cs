@@ -123,10 +123,9 @@ namespace Riftstorm.Game.Combat
         [SerializeField, Min(0)] private int m_ResistHoly = 0;
 
         [Header("Hitbox")]
-        [Tooltip("Radius der Einheits-Hitbox in Metern. Wird vom Server-seitigen Hit-Resolve " +
-                 "als 'Reichweiten-Erweiterung' benutzt: distance(angreifer, opfer) <= " +
-                 "weapon.Range + opfer.HitRadius. Damit fühlt sich der LoL-Style Range-Indicator " +
-                 "konsistent an — sobald der Ring die Körperhülle des Ziels touchiert, landet der Schlag.")]
+        [Tooltip("Radius der Einheits-Hitbox in Metern. Die NPC-AI rechnet ihn in ihre " +
+                 "Reichweiten-Pruefung ein (meleeRange + eigener + Ziel-HitRadius); der " +
+                 "Selection-Ring zeichnet ihn.")]
         [SerializeField, Min(0f)] private float m_HitRadius = 0.2f;
 
         [Tooltip("Radius des Maus-Pick-Volumens in Metern (LoL-'selectionRadius'). Sollte etwas " +
@@ -206,7 +205,8 @@ namespace Riftstorm.Game.Combat
 
         /// <summary>
         /// CC-Flags (Bitmaske) &#8212; replizierte Sicht der AuraManager-CC-States.
-        /// Bit 0 = Immobilized (Stun ODER Root), Bit 1 = Silenced. Wird vom Server
+        /// Bit 0 = Immobilized (Stun/Sleep/Incapacitated/Polymorph ODER Root), Bit 1 = Silenced,
+        /// Bit 2 = Stealthed. Wird vom Server
         /// in <see cref="ServerOnAurasChanged"/> aus dem AuraManager rekomponiert,
         /// damit Owner-Client und Remote-Clients ohne Aura-Snapshot-Auswertung
         /// wissen, ob sie bewegen / casten duerfen (Prediction-Konsistenz).
@@ -228,9 +228,19 @@ namespace Riftstorm.Game.Combat
             readPerm: NetworkVariableReadPermission.Everyone,
             writePerm: NetworkVariableWritePermission.Server);
 
+        /// <summary>
+        /// Kampf-Zustand eines Spielers fuer seinen eigenen Client (siehe <see cref="IsInCombat"/>).
+        /// Der Server schreibt nur bei Wechsel; NPCs schreiben den Wert nie.
+        /// </summary>
+        private readonly NetworkVariable<bool> m_OwnerInCombat = new(
+            value: false,
+            readPerm: NetworkVariableReadPermission.Owner,
+            writePerm: NetworkVariableWritePermission.Server);
+
         // CC-Flag-Bitmaske &#8212; intern, damit beide Seiten dieselben Bits verwenden.
         private const byte k_CcFlagImmobilized = 1 << 0;
         private const byte k_CcFlagSilenced = 1 << 1;
+        private const byte k_CcFlagStealthed = 1 << 2;
 
         // -------------------------------------------------------------------------
         // Spells-Pipeline (Server-only — Auren/Cooldowns existieren nur auf dem Server,
@@ -444,6 +454,10 @@ namespace Riftstorm.Game.Combat
             // Initialwerte einmal feuern, damit UI-Schichten korrekt initialisieren.
             HpChanged?.Invoke(m_CurrentHp.Value, MaxHp);
             ManaChanged?.Invoke(m_CurrentMana.Value, MaxMana);
+            if (!IsServer)
+            {
+                RequestAuraSnapshotServerRpc();
+            }
         }
 
         /// <summary>
@@ -500,7 +514,8 @@ namespace Riftstorm.Game.Combat
         private float m_LastTickTime;
 
         /// <summary>
-        /// Server-Tick: treibt den <see cref="AuraManager"/> (DoT/HoT/Duration-Decay).
+        /// Server-Tick: treibt den <see cref="AuraManager"/> (DoT/HoT/Duration-Decay)
+        /// und laesst das Kampf-Fenster ablaufen.
         /// FixedUpdate, damit Aura-Ticks deterministisch zur Sim-Frequenz laufen und
         /// nicht vom Render-FPS abhängen.
         /// </summary>
@@ -517,6 +532,8 @@ namespace Riftstorm.Game.Combat
             {
                 m_Auras.Update(deltaMs);
             }
+            ServerTickCombatState();
+            ServerTickRegeneration(now);
         }
 
         /// <inheritdoc/>
@@ -536,6 +553,10 @@ namespace Riftstorm.Game.Combat
             {
                 m_PlayerStats.StatsChanged -= ClientOnStatsChanged;
             }
+            if (!IsServer)
+            {
+                ClientClearAuras();
+            }
             base.OnNetworkDespawn();
         }
 
@@ -548,10 +569,5 @@ namespace Riftstorm.Game.Combat
         {
             ManaChanged?.Invoke(current, MaxMana);
         }
-
-        // -------------------------------------------------------------------------
-        // Server-Helpers
-        // -------------------------------------------------------------------------
-
     }
 }

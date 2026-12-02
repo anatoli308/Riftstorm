@@ -17,6 +17,8 @@
 
   "nameTop": -2,
   "nameFontSize": 18,
+  "playerClassTop": 80,
+  "playerClassFontSize": 12,
 
   "levelBadgeOffsetXRatio": 0.15,
   "levelBadgeOffsetYRatio": 0.5,
@@ -61,6 +63,8 @@
   "actionBarBottomXpInsetBottom": 6,
   "actionBarBottomXpInsetX": 110,
   "actionBarBottomMargin": 0,
+  "experienceHintGap": 6,
+  "experienceHintFontSize": 11,
 
   "actionBarRightWidth": 69,
   "actionBarRightHeight": 861,
@@ -83,5 +87,10 @@
   "castBarBackgroundTexture": "interface/castbar",
   "castBarFillTexture": "interface/castbar_fill",
   "castBarNameFontSize": 13,
-  "castBarPercentFontSize": 12
+  "castBarPercentFontSize": 12,
+
+  "levelUpBannerTop": 240,
+  "levelUpBannerFontSize": 40,
+  "levelUpBannerVisibleSeconds": 3,
+  "levelUpBannerFadeSeconds": 1
 }

@@ -18,18 +18,10 @@ namespace Riftstorm.Game.Combat.CombatStates
         public override void Exit() { }
 
         /// <summary>
-        /// Wird auf dem Server aufgerufen, sobald der Owner via ServerRpc eine
-        /// Attacke anfragt. States entscheiden, ob die Anfrage akzeptiert wird
-        /// (Idle → Attacking) oder verworfen (Attacking/Dead).
-        /// </summary>
-        /// <param name="weapon">Aktuell ausgerüstete Waffe (server-seitig aufgelöst).</param>
-        public virtual void OnAttackRequested(WeaponDefinition weapon) { }
-
-        /// <summary>
         /// Wird auf dem Server aufgerufen, sobald der Owner via ServerRpc einen
-        /// Spell-Cast anfragt. States entscheiden, ob der Cast akzeptiert wird
-        /// (Idle → Casting / sofortige Ausführung) oder verworfen (Attacking,
-        /// Casting, Dead). Default ist no-op = verwerfen.
+        /// Spell-Cast anfragt (auch der Auto-Attack ist ein Cast). States entscheiden,
+        /// ob der Cast akzeptiert wird (Idle → Casting / sofortige Ausführung) oder
+        /// verworfen (Casting, Dead). Default ist no-op = verwerfen.
         /// </summary>
         /// <param name="spellEntry">Numerischer Spell-Entry (z. B. 133).</param>
         /// <param name="spell">Vorgeladenes Template aus <see cref="SpellCatalogLoader"/>.</param>

@@ -1,0 +1,63 @@
+{
+  "image": "freeze.png",
+  "animations": {
+    "power": {
+      "frames_count": 3,
+      "duration_ms": 900,
+      "type": "looped",
+      "frames": [
+        [
+          {
+            "x": 0,
+            "y": 129,
+            "w": 118,
+            "h": 133,
+            "ox": 69,
+            "oy": 103
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          {
+            "x": 127,
+            "y": 105,
+            "w": 118,
+            "h": 101,
+            "ox": 56,
+            "oy": 81
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          {
+            "x": 0,
+            "y": 0,
+            "w": 127,
+            "h": 129,
+            "ox": 59,
+            "oy": 111
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ]
+    }
+  }
+}

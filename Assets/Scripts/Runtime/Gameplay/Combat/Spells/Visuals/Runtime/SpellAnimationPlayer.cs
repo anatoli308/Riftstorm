@@ -6,65 +6,90 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
     /// Spielt eine <see cref="SpellAnimationDefinition"/> auf einem
     /// <see cref="SpriteRenderer"/> ab. Tickt frame-genau im <c>Update</c>
     /// per akkumuliertem Zeitdelta (kein Polling, keine Coroutines).
-    /// Bietet One-Shot- und Loop-Wiedergabe (<c>loop_start..loop_end</c>).
-    /// Beendet sich bei One-Shot mit <see cref="OnFinished"/>.
+    /// Bietet One-Shot- und Loop-Wiedergabe (<see cref="SpellAnimationLoop"/>);
+    /// das Ende einer Wiedergabe meldet <see cref="IsFinished"/>.
     /// </summary>
     /// <remarks>
-    /// Kennt selbst keinerlei Spell-Logik — wird vom <see cref="WorldSpellAnimation"/>
+    /// Kennt selbst keinerlei Spell-Logik — wird vom <see cref="SpellKitPlayback"/>
     /// instanziiert und gesteuert. So bleibt der Player wiederverwendbar für
-    /// jede Phase (Casting/Travel/Impact).
+    /// jede Phase (Casting/Travel/Impact/Aura).
     /// </remarks>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(SpriteRenderer))]
-    public sealed class SpellAnimationPlayer : MonoBehaviour
+    public sealed class SpellAnimationPlayer : SpellLayerPlayer
     {
         private SpriteRenderer m_Renderer;
         private SpellAnimationDefinition m_Anim;
         private bool m_Loop;
+        private int m_LoopStart;
+        private int m_LoopEnd;
         private float m_FrameDuration;
         private float m_Accumulator;
         private int m_FrameIndex;
-        private bool m_Finished;
+        private bool m_Finished = true;
 
-        /// <summary>True, wenn die letzte One-Shot-Wiedergabe komplett ist.</summary>
-        public bool IsFinished => m_Finished;
+        /// <inheritdoc/>
+        public override bool IsFinished => m_Finished;
+
+        /// <inheritdoc/>
+        public override bool IsShowing => m_Anim != null;
 
         /// <summary>Aktuell laufende Animationsdefinition (oder <c>null</c>).</summary>
         public SpellAnimationDefinition CurrentAnim => m_Anim;
 
-        /// <summary>Wird einmalig nach dem letzten Frame einer One-Shot-Wiedergabe gefeuert.</summary>
-        public System.Action OnFinished;
+        /// <inheritdoc/>
+        public override SpriteRenderer Renderer
+        {
+            get
+            {
+                EnsureRenderer();
+                return m_Renderer;
+            }
+        }
 
         /// <summary>
         /// Startet die Wiedergabe von <paramref name="anim"/>. Setzt Frame 0 sofort.
         /// </summary>
         /// <param name="anim">Animationsdefinition; bei <c>null</c> beendet sich der Player sofort.</param>
-        /// <param name="loop">Wenn <c>true</c> und <c>anim.HasLoop</c>, wird nach Erreichen von
-        ///   <c>loop_end</c> zurück auf <c>loop_start</c> gesprungen. Sonst One-Shot.</param>
-        public void Play(SpellAnimationDefinition anim, bool loop)
+        /// <param name="loop">Wiederholungs-Art.</param>
+        public void Play(SpellAnimationDefinition anim, SpellAnimationLoop loop)
         {
             EnsureRenderer();
             m_Anim = anim;
-            m_Loop = loop && anim != null && anim.HasLoop;
             m_FrameIndex = 0;
             m_Accumulator = 0f;
             m_Finished = false;
 
             if (anim == null || anim.FramesCount <= 0)
             {
-                m_Finished = true;
-                m_Renderer.sprite = null;
-                OnFinished?.Invoke();
+                Stop();
                 return;
             }
 
+            ConfigureLoop(anim, loop);
             m_FrameDuration = Mathf.Max(anim.DelayMs, 1) / 1000f;
-            transform.localScale = Vector3.one * Mathf.Max(anim.Scale, 0.0001f);
             ApplyFrame(0);
         }
 
-        /// <summary>Stoppt die Wiedergabe und macht den Renderer leer.</summary>
-        public void Stop()
+        /// <inheritdoc/>
+        public override void StopLooping()
+        {
+            m_Loop = false;
+        }
+
+        /// <inheritdoc/>
+        public override bool ResumeLooping(SpellAnimationLoop loop)
+        {
+            if (m_Finished || m_Anim == null)
+            {
+                return false;
+            }
+            ConfigureLoop(m_Anim, loop);
+            return true;
+        }
+
+        /// <inheritdoc/>
+        public override void Stop()
         {
             m_Anim = null;
             m_Finished = true;
@@ -81,7 +106,8 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
 
         void Update()
         {
-            if (m_Finished || m_Anim == null)
+            // Ein einzelner wiederholter Frame aendert sich nie.
+            if (m_Finished || m_Anim == null || (m_Loop && m_LoopEnd == m_LoopStart && m_FrameIndex == m_LoopStart))
             {
                 return;
             }
@@ -98,19 +124,33 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
             }
         }
 
+        private void ConfigureLoop(SpellAnimationDefinition anim, SpellAnimationLoop loop)
+        {
+            int lastFrame = anim.FramesCount - 1;
+            if (anim.HasLoop)
+            {
+                m_LoopStart = Mathf.Clamp(anim.LoopStart, 0, lastFrame);
+                m_LoopEnd = Mathf.Clamp(anim.LoopEnd, m_LoopStart, lastFrame);
+                m_Loop = loop != SpellAnimationLoop.Once;
+                return;
+            }
+            m_LoopStart = 0;
+            m_LoopEnd = lastFrame;
+            m_Loop = loop == SpellAnimationLoop.Whole;
+        }
+
         private void AdvanceFrame()
         {
             int next = m_FrameIndex + 1;
 
-            if (m_Loop && next > m_Anim.LoopEnd)
+            if (m_Loop && next > m_LoopEnd)
             {
-                next = Mathf.Max(0, m_Anim.LoopStart);
+                next = m_LoopStart;
             }
             else if (next >= m_Anim.FramesCount)
             {
                 // Letzten Frame stehen lassen, fertig melden.
                 m_Finished = true;
-                OnFinished?.Invoke();
                 return;
             }
 

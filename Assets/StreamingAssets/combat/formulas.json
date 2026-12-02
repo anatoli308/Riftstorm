@@ -1,0 +1,112 @@
+{
+  "_comment": [
+    "Coefficients of the combat rules. The formulas themselves live in CombatFormulas.cs,",
+    "SwingTimerRules.cs and CombatStateTimer.cs; only the numbers are tuned here.",
+    "Every value below is the default that is also compiled into CombatTuning.cs.",
+    "Keys that start with an underscore are comments. A missing, unknown or invalid key",
+    "logs one warning at startup and the default stays active.",
+    "'x_per_y' always reads: this many points of x give one y (whole numbers, rounded down)."
+  ],
+
+  "level_difference": {
+    "_comment": "Only a level deficit of the attacker counts; being above the target gives no bonus.",
+    "max_counted_level_deficit": 10
+  },
+
+  "hit": {
+    "_comment": "chance = base - deficit * miss_per_level + weapon_skill / skill_per_percent, kept inside min..max.",
+    "base_chance_percent": 95,
+    "miss_percent_per_level_deficit": 5,
+    "weapon_skill_per_hit_percent": 25,
+    "min_chance_percent": 1,
+    "max_chance_percent": 100
+  },
+
+  "critical": {
+    "_comment": "chance = base + crit rating + attribute / attribute_per_percent - deficit * penalty. base also starts heal crits.",
+    "base_chance_percent": 5,
+    "penalty_percent_per_level_deficit": 2,
+    "strength_per_melee_crit_percent": 20,
+    "agility_per_ranged_crit_percent": 53,
+    "intelligence_per_spell_crit_percent": 30
+  },
+
+  "dodge": {
+    "_comment": "chance = base + agility / agility_per_percent + dodge rating + aura bonus, capped.",
+    "base_chance_percent": 5,
+    "agility_per_dodge_percent": 20,
+    "max_chance_percent": 75
+  },
+
+  "parry": {
+    "_comment": "Needs a weapon. chance = base + parry rating + aura bonus + courage / courage_per_percent, capped.",
+    "base_chance_percent": 5,
+    "courage_per_parry_percent": 30,
+    "max_chance_percent": 75
+  },
+
+  "block": {
+    "_comment": "Needs a shield, has no base. chance = block rating + aura bonus + shield skill / .. + fortitude / .., capped.",
+    "shield_skill_per_block_percent": 5,
+    "fortitude_per_block_percent": 30,
+    "max_chance_percent": 75
+  },
+
+  "glancing": {
+    "_comment": "Physical hits only. chance = (deficit - level_deficit_without_glancing) * chance_per_level.",
+    "level_deficit_without_glancing": 2,
+    "chance_percent_per_level_beyond": 10
+  },
+
+  "resist": {
+    "_comment": "Partial resist of magic hits. chance = deficit * per_level + school resistance / resistance_per_percent, capped.",
+    "chance_percent_per_level_deficit": 3,
+    "resistance_per_resist_chance_percent": 10,
+    "max_chance_percent": 75
+  },
+
+  "mitigation": {
+    "_comment": "armor: reduction = armor / (armor + armor_constant_per_level * victim level). resist: reduction = resist / (resist + resist_constant). Both capped.",
+    "armor_constant_per_level": 400.0,
+    "max_armor_reduction_percent": 75,
+    "resist_constant": 100.0,
+    "max_resist_reduction_percent": 75
+  },
+
+  "damage": {
+    "_comment": "variance_fraction 0.1 = +-10 % around the base damage when the spell names no variance of its own.",
+    "variance_fraction": 0.1,
+    "min_damage": 1,
+    "strength_per_physical_damage_point": 10,
+    "agility_per_ranged_damage_point": 14,
+    "intelligence_per_spell_damage_point": 20
+  },
+
+  "healing": {
+    "_comment": "base heal = effect value + willpower / .. + intelligence / ..; heal crit = critical.base + spell crit + willpower / ..",
+    "variance_fraction": 0.05,
+    "willpower_per_healing_point": 15,
+    "intelligence_per_healing_point": 30,
+    "willpower_per_heal_crit_percent": 40
+  },
+
+  "multipliers": {
+    "_comment": "Factor on the damage after mitigation. critical also applies to heals.",
+    "critical": 2.0,
+    "glancing": 0.7,
+    "block": 0.7,
+    "partial_resist": 0.5
+  },
+
+  "combat_state": {
+    "_comment": "Seconds a player stays in combat after the last combat action.",
+    "duration_seconds": 6.0
+  },
+
+  "swing_timer": {
+    "_comment": "Auto-attack interval: fallback without a usable weapon, lower bound, and the smallest attack speed factor under slows.",
+    "fallback_interval_ms": 2000,
+    "min_interval_ms": 500,
+    "min_speed_factor": 0.1
+  }
+}

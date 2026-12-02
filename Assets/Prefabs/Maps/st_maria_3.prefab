@@ -37647,6 +37647,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 8326363960464993576}
     m_Modifications:
+    - target: {fileID: -7696133044182185646, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
+      propertyPath: m_Spawn.m_RespawnSeconds
+      value: 900000
+      objectReference: {fileID: 0}
     - target: {fileID: -5619055656797204899, guid: 723009f6e40a90f4f8f6e31f67b002e9, type: 3}
       propertyPath: m_Enabled
       value: 0

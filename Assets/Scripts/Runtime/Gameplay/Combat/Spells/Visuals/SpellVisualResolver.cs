@@ -17,13 +17,13 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
     ///   <item><c>traveling_kit</c>   &#8594; <see cref="SpellVisualDefinition.Travel"/></item>
     ///   <item><c>impact_kit</c>      &#8594; <see cref="SpellVisualDefinition.Impact"/></item>
     ///   <item><c>go_kit</c>          &#8594; <see cref="SpellVisualDefinition.Ground"/> (Boden-Anim an Cast-Destination)</item>
-    ///   <item><c>aura_kit_ontop</c> bzw. Fallback <c>aura_kit_below</c> &#8594; <see cref="SpellVisualDefinition.AuraLoop"/></item>
+    ///   <item><c>aura_kit_ontop</c> / <c>aura_kit_below</c> &#8594; <see cref="TryResolveAura"/> (an der Einheit, die die Aura traegt)</item>
     /// </list>
     /// </para>
     /// <para>
-    /// Pro Kit werden saemtliche Phase-2-Felder uebertragen: zweiter Sprite-
-    /// Layer (<c>spranim_2</c>) inkl. Offset/Tint/Blend, Sound, Glow-Farben
-    /// und Particle-System-Name.
+    /// Pro Kit werden saemtliche Felder uebertragen: beide Sprite-Layer und das
+    /// Richtungs-Sprite inkl. Offset/Tint/Blend, Sound, Glow-Farben und
+    /// Particle-System mit Offset.
     /// </para>
     /// <para>
     /// <b>Travel-Speed</b>: Im Source-Schema nicht enthalten &#8212; konstanter
@@ -35,6 +35,9 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
     {
         /// <summary>Default-Travel-Speed in Units/Sekunde (Riftstorm-Konvention).</summary>
         public const float DefaultTravelSpeed = 20f;
+
+        private const int k_SourceBlendAdd = 2;
+        private const int k_SourceBlendScreen = 3;
 
         /// <summary>
         /// Resolves den Visual-Plan fuer <paramref name="spellEntry"/>. Liefert
@@ -50,8 +53,6 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
             if (!mappings.TryGet(spellEntry, out SpellVisualKitMapping m) || m == null) { return null; }
             if (!m.HasAny) { return null; }
 
-            int auraKit = m.AuraKitOntop != 0 ? m.AuraKitOntop : m.AuraKitBelow;
-
             SpellVisualDefinition def = new()
             {
                 SpellId = spellEntry.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -59,10 +60,48 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
                 Travel = ResolvePhase(m.TravelingKit, defs),
                 Impact = ResolvePhase(m.ImpactKit, defs),
                 Ground = ResolvePhase(m.GoKit, defs),
-                AuraLoop = ResolvePhase(auraKit, defs),
                 TravelSpeed = DefaultTravelSpeed,
             };
             return def.HasAny ? def : null;
+        }
+
+        /// <summary>
+        /// Resolves die beiden Aura-Kits von <paramref name="spellEntry"/>. Sie werden
+        /// an der Einheit gezeigt, die die Aura traegt: <paramref name="onTop"/> ueber,
+        /// <paramref name="below"/> unter ihrem Sprite. Liefert <c>false</c>, wenn der
+        /// Spell kein Aura-Kit mit Inhalt hat.
+        /// </summary>
+        public static bool TryResolveAura(
+            int spellEntry,
+            SpellVisualKitMappingCatalog mappings,
+            SpellVisualKitDefinitionCatalog defs,
+            out SpellVisualPhase onTop,
+            out SpellVisualPhase below)
+        {
+            onTop = SpellVisualPhase.Empty;
+            below = SpellVisualPhase.Empty;
+            if (mappings == null || defs == null) { return false; }
+            if (!mappings.TryGet(spellEntry, out SpellVisualKitMapping m) || m == null) { return false; }
+
+            onTop = ResolvePhase(m.AuraKitOntop, defs);
+            below = ResolvePhase(m.AuraKitBelow, defs);
+            return onTop.HasAny || below.HasAny;
+        }
+
+        /// <summary>
+        /// Sucht die rohe Kit-Definition der Casting-Phase von <paramref name="spellEntry"/>
+        /// (Partikelsystem und Sound des Casters bei Cast-Start).
+        /// </summary>
+        public static bool TryGetCastingKit(
+            int spellEntry,
+            SpellVisualKitMappingCatalog mappings,
+            SpellVisualKitDefinitionCatalog defs,
+            out SpellVisualKitDefinition kit)
+        {
+            kit = null;
+            if (mappings == null || defs == null) { return false; }
+            if (!mappings.TryGet(spellEntry, out SpellVisualKitMapping m) || m == null || m.CastingKit == 0) { return false; }
+            return defs.TryGet(m.CastingKit, out kit) && kit != null;
         }
 
         /// <summary>
@@ -79,10 +118,15 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
             {
                 PrimaryAnim = d.PrimaryAnimationName,
                 SecondaryAnim = d.SecondaryAnimationName,
-                PrimaryOffsetPx = new Vector2(d.SpranimX, ResolveYPx(d.SpranimY)),
-                SecondaryOffsetPx = new Vector2(d.Spranim2X, ResolveYPx(d.Spranim2Y)),
-                PrimaryOffsetYHeightFactor = ResolveYHeightFactor(d.SpranimY),
-                SecondaryOffsetYHeightFactor = ResolveYHeightFactor(d.Spranim2Y),
+                DirectionalAnim = d.DirectionalAnimationName,
+                PrimaryOffsetXPx = d.SpranimX,
+                PrimaryOffsetY = d.SpranimY ?? string.Empty,
+                SecondaryOffsetXPx = d.Spranim2X,
+                SecondaryOffsetY = d.Spranim2Y ?? string.Empty,
+                DirectionalOffsetXPx = d.DirectionalSpranimX,
+                DirectionalOffsetY = d.DirectionalSpranimY ?? string.Empty,
+                ParticleOffsetXPx = d.PsystemX,
+                ParticleOffsetY = d.PsystemY ?? string.Empty,
                 PrimaryTint = DecodeTint(d.Sprcolor),
                 SecondaryTint = DecodeTint(d.Sprcolor2),
                 PrimaryBlend = DecodeBlend(d.SpranimBlend),
@@ -91,7 +135,9 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
                 SoundFile = d.Sound ?? string.Empty,
                 GroundGlowColor = DecodeGlow(d.GroundGlowColor),
                 UnitGlowColor = DecodeGlow(d.UnitGlowColor),
-                ParticleSystemName = d.Psystem ?? string.Empty,
+                ParticleSystemName = SpellAnimationNames.Normalize(d.Psystem),
+                PowerScale = d.PowerScale,
+                BelowUnits = d.BelowUnitsInt != 0,
             };
         }
 
@@ -137,53 +183,21 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
             return new Color(r / 255f, g / 255f, b / 255f, a / 255f);
         }
 
-        /// <summary>Decodiert <c>spranim_blend</c>/<c>spranim2_blend</c> in einen <see cref="SpellVisualBlend"/>.</summary>
-        private static SpellVisualBlend DecodeBlend(int blend)
-        {
-            return blend == 1 ? SpellVisualBlend.Additive : SpellVisualBlend.Default;
-        }
-
         /// <summary>
-        /// Versucht, einen Y-Offset-String als Pixel-Integer zu interpretieren.
-        /// Liefert nur den statischen Anteil &#8212; sprite-hoehen-relative
-        /// Tags (siehe <see cref="ResolveYHeightFactor"/>) tragen 0 bei.
+        /// Decodiert <c>spranim_blend</c>/<c>spranim2_blend</c> in einen <see cref="SpellVisualBlend"/>:
+        /// 2 = additiv, 3 = Screen, alles andere (-1, 0, 1, 4) = Alpha.
         /// </summary>
-        private static int ResolveYPx(string raw)
+        public static SpellVisualBlend DecodeBlend(int blend)
         {
-            if (string.IsNullOrEmpty(raw)) { return 0; }
-            if (int.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int px))
+            switch (blend)
             {
-                return px;
+                case k_SourceBlendAdd:
+                    return SpellVisualBlend.Additive;
+                case k_SourceBlendScreen:
+                    return SpellVisualBlend.Screen;
+                default:
+                    return SpellVisualBlend.Default;
             }
-            return 0;
-        }
-
-        /// <summary>
-        /// Decodiert FLARE-hoehen-relative Y-Tags in einen Faktor, der zur
-        /// Render-Zeit mit der Sprite-Hoehe in Pixeln multipliziert wird.
-        /// Erkannte Formen:
-        /// <list type="bullet">
-        ///   <item><c>"heightp"</c> &#8594; <c>1</c></item>
-        ///   <item><c>"-heightp"</c> &#8594; <c>-1</c></item>
-        ///   <item><c>"0.5heightp"</c>, <c>"-0.5heightp"</c> usw. &#8594; numerischer Faktor</item>
-        /// </list>
-        /// Liefert <c>0</c>, wenn kein Hoehen-Tag erkannt wurde.
-        /// </summary>
-        private static float ResolveYHeightFactor(string raw)
-        {
-            if (string.IsNullOrEmpty(raw)) { return 0f; }
-            int suffix = raw.IndexOf("heightp", System.StringComparison.OrdinalIgnoreCase);
-            if (suffix < 0) { return 0f; }
-
-            string prefix = raw.Substring(0, suffix).Trim();
-            if (prefix.Length == 0) { return 1f; }
-            if (prefix == "-") { return -1f; }
-            if (prefix == "+") { return 1f; }
-            if (float.TryParse(prefix, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float factor))
-            {
-                return factor;
-            }
-            return 0f;
         }
     }
 }

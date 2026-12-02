@@ -3,24 +3,46 @@
     <ui:VisualElement name="root" class="root">
         <ui:VisualElement name="panel" class="panel">
             <ui:Label text="RIFTSTORM" name="title" class="title" />
-            <ui:Label text="Connect to a dedicated server" name="subtitle" class="subtitle" />
+            <ui:Label text="Create your character" name="subtitle" class="subtitle" />
 
             <ui:VisualElement class="field-row">
-                <ui:Label text="Server Address" class="field-label" />
-                <ui:TextField name="address-field" value="127.0.0.1" class="field-input" />
+                <ui:Label text="Name" class="field-label" />
+                <ui:TextField name="name-field" value="" class="field-input" />
+                <ui:Label text="" name="name-error" class="field-error hidden" />
             </ui:VisualElement>
 
             <ui:VisualElement class="field-row">
-                <ui:Label text="Port" class="field-label" />
-                <ui:TextField name="port-field" value="7777" class="field-input" />
+                <ui:Label text="Body" class="field-label" />
+                <ui:VisualElement name="gender-options" class="option-row" />
+            </ui:VisualElement>
+
+            <ui:VisualElement name="head-section" class="field-row">
+                <ui:Label text="Head" class="field-label" />
+                <ui:VisualElement name="head-options" class="option-row" />
             </ui:VisualElement>
 
             <ui:VisualElement class="field-row">
-                <ui:Label text="Player Name" class="field-label" />
-                <ui:TextField name="name-field" value="Player" class="field-input" />
+                <ui:Label text="Class" class="field-label" />
+                <ui:VisualElement name="class-options" class="option-row" />
+                <ui:Label text="" name="class-summary" class="option-hint" />
+                <ui:Label text="" name="choice-error" class="field-error hidden" />
             </ui:VisualElement>
 
-            <ui:Button text="CONNECT" name="connect-button" class="primary-button" />
+            <ui:VisualElement name="server-section" class="section">
+                <ui:Label text="SERVER" class="section-title" />
+                <ui:VisualElement class="server-row">
+                    <ui:VisualElement class="server-address">
+                        <ui:Label text="Address" class="field-label" />
+                        <ui:TextField name="address-field" value="127.0.0.1" class="field-input" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="server-port">
+                        <ui:Label text="Port" class="field-label" />
+                        <ui:TextField name="port-field" value="7777" class="field-input" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:Button text="PLAY" name="connect-button" class="primary-button" />
             <ui:Button text="SETTINGS" name="settings-button" class="secondary-button" />
 
             <ui:Label text="" name="status-label" class="status-label" />
@@ -37,6 +59,14 @@
                     <ui:Button text="MOUSE" name="movement-mouse-button" class="option-button" />
                 </ui:VisualElement>
                 <ui:Label text="" name="movement-hint" class="option-hint" />
+            </ui:VisualElement>
+
+            <ui:VisualElement class="field-row">
+                <ui:Label text="Weather effects" class="field-label" />
+                <ui:VisualElement class="option-row">
+                    <ui:Button text="ON" name="weather-on-button" class="option-button" />
+                    <ui:Button text="OFF" name="weather-off-button" class="option-button" />
+                </ui:VisualElement>
             </ui:VisualElement>
 
             <ui:Button text="BACK" name="settings-back-button" class="primary-button" />

@@ -1,4 +1,5 @@
 using System;
+using Riftstorm.Game.World;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -15,7 +16,9 @@ namespace Riftstorm.Game.Input
     /// <para>
     /// Der eigentliche Cast-Trigger sitzt in
     /// <see cref="Combat.PlayerCombat.TryRequestCastSpellAtGround"/> &#8212; der
-    /// Picker liefert nur den Welt-Punkt. Range-Validierung passiert serverseitig
+    /// Picker liefert nur den Welt-Punkt. Reichweiten gelten in Kartenzellen und
+    /// erscheinen als Ellipsen. Der Picker begrenzt den Punkt nur als Feedback auf
+    /// die Reichweite; autoritativ begrenzt der Server
     /// (Clamp im <see cref="Spells.SpellExecutor"/>).
     /// </para>
     /// </summary>
@@ -35,8 +38,9 @@ namespace Riftstorm.Game.Input
         [SerializeField] private Transform m_CasterTransform;
 
         [Header("Visuals")]
-        [Tooltip("Segmente fuer beide Ringe. 64 = glatte Kreise, billig.")]
+        [Tooltip("Segmente fuer beide Ringe. 64 = glatte Ellipsen, billig.")]
         [SerializeField] private int m_RingSegments = 64;
+        [Tooltip("Halbe Reticle-Breite in Weltunits fuer Spells ohne Flaechen-Radius (z. B. Blink).")]
         [SerializeField] private float m_ReticleRadius = 0.6f;
         [SerializeField] private float m_ReticleLineWidth = 0.08f;
         [SerializeField] private float m_RangeLineWidth = 0.08f;
@@ -58,7 +62,8 @@ namespace Riftstorm.Game.Input
         public bool IsActive { get; private set; }
 
         private int m_ActiveSpellEntry;
-        private float m_ActiveRangeMeters;
+        private float m_ActiveRangeCells;
+        private float m_ActiveReticleCells;
         private Action<Vector3> m_OnConfirmed;
         private Action m_OnCancelled;
 
@@ -121,10 +126,11 @@ namespace Riftstorm.Game.Input
         /// Bereits laufende Pick-Sessions werden vorher mit Cancel-Callback beendet.
         /// </summary>
         /// <param name="spellEntry">Spell-Entry fuer Logging / UI-Anzeige (Reticle-Tint koennte spaeter daraus ableiten).</param>
-        /// <param name="rangeMeters">Max. Reichweite ab Caster fuer den Range-Ring. 0 = keinen Range-Ring zeichnen.</param>
+        /// <param name="rangeCells">Max. Reichweite ab Caster in Kartenzellen: Range-Ring und Begrenzung des Zielpunkts. 0 = weder Ring noch Begrenzung.</param>
+        /// <param name="areaRadiusCells">Flaechen-Radius des Spells um den Zielpunkt in Kartenzellen. 0 = neutrales Reticle.</param>
         /// <param name="onConfirmed">Wird bei LMB mit der Welt-Position aufgerufen. Pflichtfeld.</param>
         /// <param name="onCancelled">Wird bei RMB/Escape oder beim Abbruch durch einen neuen Pick-Aufruf gefeuert.</param>
-        public void BeginPick(int spellEntry, float rangeMeters, Action<Vector3> onConfirmed, Action onCancelled)
+        public void BeginPick(int spellEntry, float rangeCells, float areaRadiusCells, Action<Vector3> onConfirmed, Action onCancelled)
         {
             if (onConfirmed == null)
             {
@@ -139,7 +145,10 @@ namespace Riftstorm.Game.Input
             }
 
             m_ActiveSpellEntry = spellEntry;
-            m_ActiveRangeMeters = Mathf.Max(0f, rangeMeters);
+            m_ActiveRangeCells = Mathf.Max(0f, rangeCells);
+            m_ActiveReticleCells = areaRadiusCells > 0f
+                ? areaRadiusCells
+                : m_ReticleRadius / CellMapSpace.WorldUnitsPerCellHorizontal;
             m_OnConfirmed = onConfirmed;
             m_OnCancelled = onCancelled;
             m_HasReticlePos = false;
@@ -153,7 +162,7 @@ namespace Riftstorm.Game.Input
 
             IsActive = true;
             m_ReticleRing.enabled = true;
-            m_RangeRing.enabled = m_ActiveRangeMeters > 0f;
+            m_RangeRing.enabled = m_ActiveRangeCells > 0f;
 
             UpdateRings();
         }
@@ -211,15 +220,35 @@ namespace Riftstorm.Game.Input
             if (mouse == null) { return; }
 
             Vector2 screen = mouse.position.ReadValue();
-            Vector3 hit = ResolveGroundHit(screen);
+            Vector3 hit = ClampToRange(ResolveGroundHit(screen));
             m_LastReticlePos = hit;
             m_HasReticlePos = true;
 
-            DrawCircle(m_ReticleRing, hit, m_ReticleRadius);
+            DrawCellRing(m_ReticleRing, hit, m_ActiveReticleCells);
             if (m_RangeRing.enabled && m_CasterTransform != null)
             {
-                DrawCircle(m_RangeRing, m_CasterTransform.position, m_ActiveRangeMeters);
+                DrawCellRing(m_RangeRing, m_CasterTransform.position, m_ActiveRangeCells);
             }
+        }
+
+        /// <summary>
+        /// Zieht einen Punkt ausserhalb der aktiven Reichweite auf deren Rand
+        /// (Kartenzellen ab Caster). Reines Feedback; der Server begrenzt selbst.
+        /// </summary>
+        private Vector3 ClampToRange(Vector3 point)
+        {
+            if (m_ActiveRangeCells <= 0f || m_CasterTransform == null)
+            {
+                return point;
+            }
+            Vector3 origin = m_CasterTransform.position;
+            Vector3 offset = point - origin;
+            if (CellMapSpace.CellDistance(offset) <= m_ActiveRangeCells)
+            {
+                return point;
+            }
+            Vector2 clamped = CellMapSpace.OffsetAlong(offset, m_ActiveRangeCells);
+            return new Vector3(origin.x + clamped.x, origin.y + clamped.y, point.z);
         }
 
         private Vector3 ResolveGroundHit(Vector2 screen)
@@ -236,7 +265,7 @@ namespace Riftstorm.Game.Input
 
         private void OnConfirmPerformed(InputAction.CallbackContext _)
         {
-            if (!IsActive) { return; }
+            if (!IsActive || WorldPointerClaim.IsOverHud) { return; }
             // Mausposition jetzt neu lesen, damit der Confirm immer den aktuellsten
             // Hit nimmt (LateUpdate koennte dazwischen noch nicht gefeuert haben).
             UpdateRings();
@@ -279,7 +308,8 @@ namespace Riftstorm.Game.Input
 
             IsActive = false;
             m_ActiveSpellEntry = 0;
-            m_ActiveRangeMeters = 0f;
+            m_ActiveRangeCells = 0f;
+            m_ActiveReticleCells = 0f;
             m_HasReticlePos = false;
 
             if (m_ReticleRing != null) { m_ReticleRing.enabled = false; }
@@ -317,17 +347,21 @@ namespace Riftstorm.Game.Input
             lr.allowOcclusionWhenDynamic = false;
         }
 
-        private void DrawCircle(LineRenderer lr, Vector3 center, float radius)
+        /// <summary>
+        /// Zeichnet den Rand einer Reichweite in Kartenzellen um <paramref name="center"/>;
+        /// auf dem Bildschirm eine Ellipse.
+        /// </summary>
+        private void DrawCellRing(LineRenderer lr, Vector3 center, float cells)
         {
-            if (lr == null || radius <= 0f) { return; }
+            if (lr == null || cells <= 0f) { return; }
             int n = lr.positionCount;
             float step = Mathf.PI * 2f / n;
             // Leicht ueber dem Boden zeichnen, damit der Ring nicht z-fightet.
             float depth = center.z - 0.05f;
             for (int i = 0; i < n; i++)
             {
-                float a = step * i;
-                lr.SetPosition(i, new Vector3(center.x + Mathf.Cos(a) * radius, center.y + Mathf.Sin(a) * radius, depth));
+                Vector2 point = CellMapSpace.EllipsePoint(cells, step * i);
+                lr.SetPosition(i, new Vector3(center.x + point.x, center.y + point.y, depth));
             }
         }
     }

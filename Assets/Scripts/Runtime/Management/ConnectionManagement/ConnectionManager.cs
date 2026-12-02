@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Riftstorm.Core.Characters;
 using Tolik.Riftstorm.Runtime.Core;
 using Unity.Netcode;
 using UnityEngine;
@@ -22,41 +23,16 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
         public int MaxPlayers => m_MaxPlayers;
 
         /// <summary>
-        /// Player name that the client passed into StartClient. Used by higher level systems
-        /// (player spawn, UI) once the client is approved.
+        /// Character the client passed into StartClient; sent to the server with the connection request.
         /// </summary>
-        public string PendingPlayerName { get; internal set; } = "Player";
+        public CharacterChoice PendingCharacter { get; internal set; } = CharacterChoice.Default;
 
-        /// <summary>
-        /// Maximalwert in Zeichen, den ein Spielername w&#228;hrend der Approval-Phase passieren darf.
-        /// Schutz vor &#252;berlangen Payloads (FixedString32 fasst ~29 sichtbare ASCII-Zeichen).
-        /// </summary>
-        public const int MaxPlayerNameLength = 24;
+        /// <summary>Server: characters of the approved clients; names are unique among them.</summary>
+        internal ApprovedCharacters ApprovedCharacters { get; } = new();
 
-        /// <summary>Server-seitiges Mapping ClientId &#8594; vom Client gesendeter Anzeigename (Approval-Payload).</summary>
-        private readonly Dictionary<ulong, string> m_ApprovedPlayerNames = new();
-
-        /// <summary>
-        /// Server-only: Speichert den vom Client w&#228;hrend des Approval-Schritts &#252;bertragenen Namen.
-        /// Leerwerte werden auf "Player" gemappt, &#252;berlange Namen werden gek&#252;rzt.
-        /// </summary>
-        internal void SetApprovedName(ulong clientId, string name)
-        {
-            string sanitized = string.IsNullOrWhiteSpace(name) ? "Player" : name.Trim();
-            if (sanitized.Length > MaxPlayerNameLength)
-            {
-                sanitized = sanitized.Substring(0, MaxPlayerNameLength);
-            }
-            m_ApprovedPlayerNames[clientId] = sanitized;
-        }
-
-        /// <summary>Server-only: Liefert den vom Client &#252;bertragenen Namen, falls Approval ihn gespeichert hat.</summary>
-        public bool TryGetApprovedName(ulong clientId, out string name)
-            => m_ApprovedPlayerNames.TryGetValue(clientId, out name);
-
-        /// <summary>Server-only: Eintrag entfernen (z. B. nach Disconnect).</summary>
-        internal void RemoveApprovedName(ulong clientId)
-            => m_ApprovedPlayerNames.Remove(clientId);
+        /// <summary>Server: the character the approval stored for <paramref name="clientId"/>.</summary>
+        public bool TryGetApprovedCharacter(ulong clientId, out CharacterChoice character)
+            => ApprovedCharacters.TryGet(clientId, out character);
 
         internal readonly OfflineState m_Offline = new();
         internal readonly ClientConnectingState m_ClientConnecting = new();
@@ -137,8 +113,9 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
 
         // --- Public intent API ---
 
-        public void StartClient(string ipAddress, ushort port, string playerName)
-            => m_CurrentState.StartClient(ipAddress, port, playerName);
+        /// <summary>Connects to a server as <paramref name="character"/>; the caller validated it already.</summary>
+        public void StartClient(string ipAddress, ushort port, CharacterChoice character)
+            => m_CurrentState.StartClient(ipAddress, port, character);
 
         public void StartServer(string listenAddress, ushort port)
             => m_CurrentState.StartServer(listenAddress, port);

@@ -56,6 +56,14 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
 
         /// <summary>True, wenn ein nicht-trivialer Loop-Bereich definiert ist.</summary>
         public bool HasLoop => LoopEnd > LoopStart;
+
+        /// <summary>
+        /// Kantenlaenge der Zeichenflaeche auf dem Bildschirm in Pixeln. Die Quelle
+        /// (<c>.sa</c>) nennt <c>size</c> und den Verkleinerungsfaktor <c>ratio</c>;
+        /// <see cref="CanvasSize"/> ist <c>size * ratio</c>, <see cref="Scale"/> ist <c>ratio</c>,
+        /// gezeichnet wird <c>size / ratio</c>.
+        /// </summary>
+        public float DisplayCanvasPx => Scale > 0f ? CanvasSize / (Scale * Scale) : CanvasSize;
     }
 
     /// <summary>

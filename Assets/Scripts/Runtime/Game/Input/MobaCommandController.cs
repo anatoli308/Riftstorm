@@ -1,5 +1,6 @@
 using Riftstorm.Core.Settings;
 using Riftstorm.Game.Combat;
+using Riftstorm.Game.World;
 using Tolik.Riftstorm.Runtime.ApplicationLifecycle;
 using Unity.Netcode;
 using UnityEngine;
@@ -29,7 +30,7 @@ namespace Riftstorm.Game.Input
     /// </para>
     /// <para>
     /// <b>Stop-Logik</b>: MoveToPoint → Stop bei <c>m_ArrivalRadius</c>.
-    /// FollowTarget → Stop, sobald innerhalb von <c>m_FollowStopRadius</c> (LoL:
+    /// FollowTarget → Stop, sobald das Ziel in Waffenreichweite liegt (LoL:
     /// "in Reichweite, bleibe stehen und schlage zu"). Auto-Attack-Trigger lebt
     /// in <see cref="PlayerCombat"/> und wird separat verdrahtet — dieser
     /// Controller liefert nur die Bewegung.
@@ -40,6 +41,9 @@ namespace Riftstorm.Game.Input
     {
         private const float k_HeldMoveRepeatSeconds = 0.05f;
         private const float k_HeldMoveMinCursorDeltaPixels = 6f;
+
+        /// <summary>So weit innerhalb der Waffenreichweite (Kartenzellen) stoppt der Follow.</summary>
+        private const float k_FollowStopMarginCells = 0.25f;
 
         // -------------------------------------------------------------------------
         // Inspector
@@ -66,10 +70,10 @@ namespace Riftstorm.Game.Input
         [Header("Bewegung")]
         [Tooltip("Wie nah der Spieler an einen Move-to-Point heran muss, bevor er stoppt (Meter).")]
         [SerializeField] private float m_ArrivalRadius = 0.15f;
-        [Tooltip("Stop-Radius beim Follow-Target ALS FALLBACK. Wird nur verwendet, wenn keine Waffe " +
-                 "aktiv ist oder PlayerCombat fehlt. Im Normalfall stoppt der Spieler bei " +
-                 "weapon.Range + target.HitRadius (LoL-Style Auto-Attack-Reichweite).")]
-        [SerializeField] private float m_FollowStopRadius = 1.5f;
+        [Tooltip("Stop-Distanz beim Follow-Target in Kartenzellen ALS FALLBACK. Wird nur verwendet, wenn keine Waffe " +
+                 "aktiv ist oder PlayerCombat fehlt. Im Normalfall stoppt der Spieler knapp innerhalb der " +
+                 "Auto-Attack-Reichweite.")]
+        [SerializeField] private float m_FollowStopCells = 2f;
 
         // -------------------------------------------------------------------------
         // Intent
@@ -82,7 +86,7 @@ namespace Riftstorm.Game.Input
             Idle,
             /// <summary>Bewege zu <c>m_DestinationXY</c>, stoppe bei <c>m_ArrivalRadius</c>.</summary>
             MoveToPoint,
-            /// <summary>Folge <c>m_FollowTargetId</c>, stoppe bei <c>m_FollowStopRadius</c>.</summary>
+            /// <summary>Folge <c>m_FollowTargetId</c>, stoppe in Waffenreichweite.</summary>
             FollowTarget,
         }
 
@@ -152,8 +156,8 @@ namespace Riftstorm.Game.Input
         /// <see cref="CommandIntent.FollowTarget"/> auf das gechargte Ziel. Damit
         /// laeuft nach dem Dash automatisch der bestehende Follow-/Auto-Attack-Pfad
         /// an: sobald der Spieler (post-Impuls) in Waffenreichweite steht, feuert
-        /// <see cref="UpdateFollowTarget"/> den ersten Auto-Attack — GCD-gegated
-        /// durch <see cref="PlayerCombat"/>, sodass der Schlag exakt dann kommt,
+        /// <see cref="UpdateFollowTarget"/> den ersten Auto-Attack — getaktet vom
+        /// Swing-Timer in <see cref="PlayerCombat"/>, sodass der Schlag exakt dann kommt,
         /// wenn er erlaubt ist. Reiner Owner-Intent; der autoritative Angriff
         /// laeuft weiterhin server-seitig ueber die regulaere Spell-Pipeline.
         /// </summary>
@@ -166,6 +170,30 @@ namespace Riftstorm.Game.Input
             }
             m_Intent = CommandIntent.FollowTarget;
             m_FollowTargetId = targetNetworkObjectId;
+        }
+
+        /// <summary>
+        /// Owner: walks to <paramref name="worldPoint"/> like a ground click. Returns <c>false</c>
+        /// without moving in the keyboard scheme, which never walks on its own.
+        /// </summary>
+        /// <param name="worldPoint">Destination on the XY plane.</param>
+        public bool CommandMoveTo(Vector2 worldPoint)
+        {
+            if (m_OwnerNetworkObject == null || !m_OwnerNetworkObject.IsOwner || UsesKeyboardMovement)
+            {
+                return false;
+            }
+            m_Intent = CommandIntent.MoveToPoint;
+            m_FollowTargetId = TargetSelection.NoTarget;
+            m_DestinationXY = new Vector3(worldPoint.x, worldPoint.y, transform.position.z);
+            return true;
+        }
+
+        /// <summary>True while the player still walks to the point given to <see cref="CommandMoveTo"/>.</summary>
+        /// <param name="worldPoint">The destination that was commanded.</param>
+        public bool IsMovingToPoint(Vector2 worldPoint)
+        {
+            return m_Intent == CommandIntent.MoveToPoint && (Vector2)m_DestinationXY == worldPoint;
         }
 
         // -------------------------------------------------------------------------
@@ -260,13 +288,8 @@ namespace Riftstorm.Game.Input
             {
                 return;
             }
-            // Ein frischer RMB-Befehl (Bewegen oder Ziel-Wechsel) hebt einen
-            // laufenden Auto-Attack-Follow auf — der Spieler will jetzt
-            // laufen/normal angreifen.
-            // LoL-Style Attack-Cancel wird unten ZIELABHAENGIG gefeuert:
-            //  - RMB auf Boden / neues Ziel  -> Cancel (Spieler will weg/wechseln)
-            //  - RMB auf bereits gelocktes Ziel -> KEIN Cancel (Auto-Attack laeuft
-            //    weiter, Spam resettet den Windup nicht).
+            // Ein frischer RMB-Befehl (Bewegen oder Ziel-Wechsel) ersetzt einen
+            // laufenden Auto-Attack-Follow.
             if (m_Camera == null)
             {
                 m_Camera = Camera.main;
@@ -314,17 +337,8 @@ namespace Riftstorm.Game.Input
                 NetworkObject targetNet = bestStats.GetComponentInParent<NetworkObject>();
                 if (targetNet != null)
                 {
-                    ulong newFollowId = targetNet.NetworkObjectId;
-                    // LoL: nur cancel, wenn das Ziel WIRKLICH wechselt. Spamklicks auf
-                    // dasselbe bereits gelockte Ziel duerfen den Windup nicht resetten.
-                    bool sameLockedTarget = m_TargetSelection != null
-                        && m_TargetSelection.CurrentTargetId == newFollowId;
-                    if (!sameLockedTarget && m_Combat != null)
-                    {
-                        m_Combat.RequestCancelAttack();
-                    }
                     m_Intent = CommandIntent.FollowTarget;
-                    m_FollowTargetId = newFollowId;
+                    m_FollowTargetId = targetNet.NetworkObjectId;
                     // LoL-Verhalten: RMB-auf-Gegner acquired auch den Lock visuell.
                     if (m_TargetSelection != null && m_TargetSelection.CurrentTargetId != m_FollowTargetId)
                     {
@@ -350,12 +364,6 @@ namespace Riftstorm.Game.Input
                 destination = ray.GetPoint(enter);
             }
 
-            // Klick ins Leere -> Move-Befehl. JETZT cancelt der RMB die Attacke,
-            // damit der Spieler nicht im Auto-Attack festklebt.
-            if (m_Combat != null)
-            {
-                m_Combat.RequestCancelAttack();
-            }
             m_Intent = CommandIntent.MoveToPoint;
             m_FollowTargetId = TargetSelection.NoTarget;
             // Preserve depth; movement uses XY.
@@ -446,10 +454,6 @@ namespace Riftstorm.Game.Input
             // Weglaufen ersetzt Follow/Auto-Attack, wie ein Boden-Klick im Maus-Schema.
             if (m_Intent != CommandIntent.Idle)
             {
-                if (m_Combat != null)
-                {
-                    m_Combat.RequestCancelAttack();
-                }
                 ResetIntent();
             }
 
@@ -543,31 +547,27 @@ namespace Riftstorm.Game.Input
             Vector3 targetPos = targetNet.transform.position;
             float dx = targetPos.x - self.x;
             float dy = targetPos.y - self.y;
-            float sqr = dx * dx + dy * dy;
 
-            // LoL-Style Stop-Radius: ENG auf weapon.Range (ohne HitRadius). Der Server
-            // erlaubt im ServerResolveMeleeHit zusaetzlich +victim.HitRadius als Slack.
-            // Damit ist garantiert: sobald der Client stoppt und feuert, ist der Server
-            // (trotz Owner-Prediction + Target-Interpolation-Lag) sicher noch in Reichweite.
-            // Fallback auf m_FollowStopRadius, solange Combat/Waffe nicht verfuegbar sind.
-            float weaponRange = m_Combat != null ? m_Combat.CurrentWeaponRange : 0f;
-            float reach = weaponRange > 0f ? weaponRange : m_FollowStopRadius;
-            if (sqr <= reach * reach)
+            // Die Marge haelt den Stop trotz Owner-Prediction und Target-Interpolation
+            // innerhalb der Reichweite, gegen die der Server den Cast prueft.
+            float weaponCells = m_Combat != null ? m_Combat.CurrentWeaponRangeCells : 0f;
+            float reachCells = weaponCells > 0f ? weaponCells - k_FollowStopMarginCells : m_FollowStopCells;
+            if (CellMapSpace.CellDistance(targetPos - self) <= reachCells)
             {
                 // In Reichweite: nicht weiter laufen — Intent BLEIBT FollowTarget,
                 // damit der Spieler bei Ziel-Bewegung wieder nachzieht.
                 MoveDirection = Vector2.zero;
                 IsMoving = false;
 
-                // Auto-Attack triggern. PlayerCombat selbst gated gegen RPC-Spam
-                // (Prediction-Window) und gegen den Waffen-Cooldown (State-Machine).
+                // Auto-Attack triggern. PlayerCombat fragt erst an, wenn der
+                // Swing-Timer abgelaufen ist und keine Anfrage mehr unterwegs ist.
                 if (m_Combat != null)
                 {
                     m_Combat.TryRequestAutoAttack();
                 }
                 return;
             }
-            float inv = 1f / Mathf.Sqrt(sqr);
+            float inv = 1f / Mathf.Sqrt(dx * dx + dy * dy);
             MoveDirection = new Vector2(dx * inv, dy * inv);
             IsMoving = true;
         }

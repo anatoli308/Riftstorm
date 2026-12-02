@@ -40,5 +40,11 @@ namespace Riftstorm.Gameplay.Combat
         /// Default 0 (Physical) passt fuer Melee/Waffenschaden ohne Zusatzsetzen.
         /// </summary>
         public int School;
+
+        /// <summary>
+        /// True fuer den Tick einer periodischen Aura (DoT). Auren und Casts, die nur
+        /// auf direkten Schaden reagieren, bleiben bei solchen Ticks bestehen.
+        /// </summary>
+        public bool IsPeriodic;
     }
 }

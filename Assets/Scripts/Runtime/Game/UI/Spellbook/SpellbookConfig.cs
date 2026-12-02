@@ -29,6 +29,15 @@ namespace Riftstorm.Game.UI.Spellbook
         /// <summary>Abstand zwischen zwei Spell-Slots in Pixeln.</summary>
         public float slotSpacing = 6f;
 
+        /// <summary>Hoehe der Zeile unter einem Spell-Icon (Rang-Text bzw. "Learn"-Button).</summary>
+        public float captionHeight = 16f;
+        /// <summary>Abstand zwischen Spell-Icon und der Zeile darunter.</summary>
+        public float captionSpacing = 2f;
+        /// <summary>Schriftgroesse von Rang-Text, "Learn"- und "+"-Button.</summary>
+        public float captionFontSize = 10f;
+        /// <summary>Kantenlaenge des "+"-Buttons (Rang erhoehen) in der oberen rechten Ecke eines Spell-Icons.</summary>
+        public float rankButtonSize = 14f;
+
         /// <summary>Schriftgroesse des Panel-Titels.</summary>
         public float titleFontSize = 18f;
         /// <summary>Schriftgroesse der Abschnitts-Ueberschriften und des Hinweises.</summary>

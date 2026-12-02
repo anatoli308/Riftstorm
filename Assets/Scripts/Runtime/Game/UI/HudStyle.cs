@@ -16,6 +16,51 @@ namespace Riftstorm.Game.UI
         public static readonly Color PanelBackground = new(0.04f, 0.04f, 0.06f, 0.82f);
         public static readonly Color BarTrack = new(0.10f, 0.10f, 0.12f, 1f);
         public static readonly Color SlotBackground = new(0.06f, 0.06f, 0.08f, 0.92f);
+        public static readonly Color ButtonHover = new(0.22f, 0.18f, 0.08f, 0.95f);
+
+        /// <summary>Deckkraft eines gesperrten Buttons bzw. eines nicht gelernten Spell-Icons.</summary>
+        public const float DisabledOpacity = 0.4f;
+
+        /// <summary>
+        /// Erzeugt einen kleinen Text-Button (dunkle Flaeche, Gold-Rahmen, Hover-Aufhellung),
+        /// z. B. "+" oder "Learn". Klicks kommen als <see cref="ClickEvent"/>; ein ueber
+        /// <see cref="SetButtonEnabled"/> gesperrter Button meldet keine.
+        /// </summary>
+        public static Label BuildSmallButton(string text, float width, float height, float fontSize)
+        {
+            Label button = new(text) { name = "hud-small-button" };
+            button.style.width = width;
+            button.style.height = height;
+            button.style.marginLeft = 0f;
+            button.style.marginRight = 0f;
+            button.style.marginTop = 0f;
+            button.style.marginBottom = 0f;
+            button.style.paddingLeft = 0f;
+            button.style.paddingRight = 0f;
+            button.style.paddingTop = 0f;
+            button.style.paddingBottom = 0f;
+            button.style.fontSize = fontSize;
+            button.style.color = new StyleColor(AccentGold);
+            button.style.unityTextAlign = TextAnchor.MiddleCenter;
+            button.style.unityFontStyleAndWeight = FontStyle.Bold;
+            button.style.backgroundColor = new StyleColor(SlotBackground);
+            ApplyBorder(button, AccentGold, 1f);
+            UIFonts.Apply(button, UIFonts.Small);
+            button.RegisterCallback<PointerEnterEvent>(_ => button.style.backgroundColor = new StyleColor(ButtonHover));
+            button.RegisterCallback<PointerLeaveEvent>(_ => button.style.backgroundColor = new StyleColor(SlotBackground));
+            return button;
+        }
+
+        /// <summary>Sperrt oder entsperrt einen Button aus <see cref="BuildSmallButton"/> und blendet ihn entsprechend ab.</summary>
+        public static void SetButtonEnabled(VisualElement button, bool enabled)
+        {
+            button.SetEnabled(enabled);
+            button.style.opacity = enabled ? 1f : DisabledOpacity;
+            if (!enabled)
+            {
+                button.style.backgroundColor = new StyleColor(SlotBackground);
+            }
+        }
 
         /// <summary>Einheitliche Rahmenfarbe + -breite fuer alle vier Seiten.</summary>
         public static void ApplyBorder(VisualElement el, Color color, float width)

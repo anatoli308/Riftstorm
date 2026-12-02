@@ -55,6 +55,40 @@ namespace Riftstorm.Game.Combat
         /// <summary>True, wenn die Unit gerade tot ist (<see cref="Health"/> &lt;= 0).</summary>
         bool IsDead { get; }
 
+        /// <summary>
+        /// Aktive Crowd-Control-Mechaniken als Bitmaske (<see cref="MechanicMasks"/>). Der
+        /// Default bildet sie aus <see cref="IsStunned"/>, <see cref="IsSilenced"/> und
+        /// <see cref="IsRooted"/>; Einheiten mit Auren liefern die vollstaendige Maske.
+        /// </summary>
+        int MechanicMask => MechanicMasks.FromFlags(IsStunned, IsSilenced, IsRooted);
+
+        /// <summary>
+        /// Mechaniken, gegen die die Unit von sich aus immun ist (<see cref="MechanicMasks"/>).
+        /// Der <see cref="AuraManager"/> verwirft negative Auren mit einer dieser Mechaniken.
+        /// </summary>
+        int MechanicImmuneMask => 0;
+
+        /// <summary>
+        /// Server-autoritativer Kampf-Zustand: Spieler nach einer Kampfhandlung fuer
+        /// <see cref="CombatStateTimer.CombatDurationSeconds"/>, NPCs solange ihre AI
+        /// kaempft. Default <c>false</c> fuer Einheiten ohne Kampf-Zustand.
+        /// </summary>
+        bool IsInCombat => false;
+
+        /// <summary>
+        /// Rang, den die Unit in Spell <paramref name="spellEntry"/> hat (Formel-Token <c>splvl</c>,
+        /// <see cref="SpellRankRules"/>). Default und alle NPCs: <see cref="SpellRankRules.DefaultRank"/>.
+        /// </summary>
+        /// <param name="spellEntry">Entry des Spells.</param>
+        int GetSpellRank(int spellEntry) => SpellRankRules.DefaultRank;
+
+        /// <summary>
+        /// True, wenn <paramref name="spellEntry"/> gerade der Grundangriff der Unit ist und deshalb
+        /// kein Mana kostet (Fernangriff eines NPCs). Default <c>false</c>.
+        /// </summary>
+        /// <param name="spellEntry">Entry des Spells.</param>
+        bool IsFreeBasicAttack(int spellEntry) => false;
+
         /// <summary>True, wenn diese Unit ein menschlicher Spieler ist (für Cooldown-Send-Path).</summary>
         bool IsPlayer { get; }
 

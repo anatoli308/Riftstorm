@@ -70,6 +70,7 @@ namespace Riftstorm.Game.UI
         private UnitStats m_BoundStats;
         private INameSource m_BoundIdentity;
         private Npc.NpcController m_BoundNpc;
+        private readonly UnitLevelLabel m_LevelBinding = new();
 
         private void Awake()
         {
@@ -415,10 +416,7 @@ namespace Riftstorm.Game.UI
                 UpdateManaVisual(stats.CurrentMana, stats.MaxMana);
             }
 
-            if (m_LevelLabel != null)
-            {
-                m_LevelLabel.text = stats.Level.ToString();
-            }
+            m_LevelBinding.Bind(m_LevelLabel, stats);
 
             // Name
             if (identity != null)
@@ -436,6 +434,7 @@ namespace Riftstorm.Game.UI
 
         private void DetachFromTarget()
         {
+            m_LevelBinding.Unbind();
             if (m_BoundStats != null)
             {
                 m_BoundStats.HpChanged -= OnTargetHpChanged;

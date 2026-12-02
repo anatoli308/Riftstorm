@@ -1,0 +1,71 @@
+{
+  "_comment": [
+    "Defaults and level scaling of NPCs. A value in npc/_templates.json always wins; the numbers",
+    "here apply when the template leaves a field open (-1 or 0) and for the NPC behaviour rules.",
+    "Every value below is the default that is also compiled into NpcTuning.cs.",
+    "Keys that start with an underscore are comments. A missing, unknown or invalid key",
+    "logs one warning at startup and the default stays active.",
+    "Server and clients must ship the same file: both derive health, mana and speed from it."
+  ],
+
+  "level_scaling": {
+    "_comment": "Template health -1: health = (health_base + level * health_per_level) * elite multiplier * boss multiplier. Template mana -1 with intellect > 0: mana = mana_base + level * mana_per_level. default_weapon_value replaces a missing weapon_value.",
+    "health_base": 50,
+    "health_per_level": 10,
+    "elite_health_multiplier": 3,
+    "boss_health_multiplier": 10,
+    "mana_base": 50,
+    "mana_per_level": 5,
+    "default_weapon_value": 10
+  },
+
+  "ranges": {
+    "_comment": "Map cells between the feet. aggro/melee/leash apply when the template has no aggro_range/melee_range/leash_range; leash 0 switches the leash off.",
+    "aggro_range_cells": 5.0,
+    "melee_range_cells": 3.0,
+    "leash_range_cells": 50.0,
+    "spell_fallback_range_cells": 20.0,
+    "call_for_help_range_cells": 6.0,
+    "chase_stop_margin_cells": 0.25,
+    "ranged_stop_range_fraction": 0.85
+  },
+
+  "movement": {
+    "_comment": "World units per second. walk speed applies when the template has no move_speed; evading home runs at walk speed * evade_speed_multiplier.",
+    "walk_speed_units_per_second": 1.5,
+    "run_speed_units_per_second": 3.0,
+    "evade_speed_multiplier": 2.0
+  },
+
+  "attack": {
+    "_comment": "Swing and shot cadence without melee_speed/ranged_speed in the template, the NPC global cooldown between slot spells, and the pause of auto-attacks after a cast.",
+    "default_melee_interval_ms": 2000.0,
+    "min_melee_interval_seconds": 0.1,
+    "ranged_weapon_interval_seconds": 2.0,
+    "global_cooldown_seconds": 1.5,
+    "cast_pose_attack_lock_seconds": 0.5
+  },
+
+  "spells": {
+    "_comment": "Lower bound of spell_N_interval, because the data holds intervals down to 0 ms.",
+    "min_slot_interval_seconds": 0.1
+  },
+
+  "threat": {
+    "_comment": "Threat of a heal = effective heal / heal_per_threat_point, rounded up. 2 = half of the heal.",
+    "heal_per_threat_point": 2
+  },
+
+  "wander": {
+    "_comment": "Pause between two idle walks is random between min and max. A walk is given up after straight-line time * factor + margin.",
+    "min_pause_seconds": 3.0,
+    "max_pause_seconds": 8.0,
+    "give_up_travel_time_factor": 1.5,
+    "give_up_margin_seconds": 1.0
+  },
+
+  "corpse": {
+    "_comment": "Client display: seconds a corpse stays visible after its death animation.",
+    "visible_seconds": 30.0
+  }
+}

@@ -113,9 +113,8 @@ namespace Riftstorm.Game.Combat
         /// peer-korrekt: Auf dem Server liefert die autoritative
         /// <see cref="AuraManager"/>-Instanz (<see cref="m_Auras"/>) die exakten
         /// Summen. Auf reinen Clients ist <see cref="m_Auras"/> leer (nicht
-        /// repliziert) — dort werden die Modifikatoren deterministisch aus den
-        /// replizierten <see cref="ClientAuras"/> und den lokal geladenen
-        /// Spell-Templates rekonstruiert (gleiche Daten, gleiche Formel).
+        /// repliziert) — dort kommen die Betraege aus dem replizierten Aura-Snapshot
+        /// (<see cref="ClientAuraModifierSum"/>).
         /// </summary>
         /// <param name="stat">Betroffenes Primaerattribut.</param>
         /// <param name="flat">Summe der Flat-Modifikatoren (ModifyStat).</param>
@@ -132,14 +131,14 @@ namespace Riftstorm.Game.Combat
                 pct = m_Auras.GetStatPctModifierTotal(statMask);
                 return;
             }
-            flat = ComputeClientAuraModifier(AuraType.ModifyStat, statMask);
-            pct = ComputeClientAuraModifier(AuraType.ModifyStatPct, statMask);
+            flat = ClientAuraModifierSum(AuraType.ModifyStat, statMask, 0L);
+            pct = ClientAuraModifierSum(AuraType.ModifyStatPct, statMask, 0L);
         }
 
         /// <summary>
         /// Liefert einen prozentualen Aura-Modifikator (Schaden/Heilung)
-        /// peer-korrekt: Server aus <see cref="m_Auras"/>, reine Clients aus der
-        /// Rekonstruktion ueber <see cref="ComputeClientAuraModifier"/>. Ohne
+        /// peer-korrekt: Server aus <see cref="m_Auras"/>, reine Clients aus
+        /// <see cref="ClientAuraModifierSum"/>. Ohne
         /// Stat-Maske, da diese Auren keine Attribut-Maske tragen.
         /// </summary>
         /// <param name="auraType">Gesuchter Modifikator-Aura-Typ.</param>
@@ -150,61 +149,33 @@ namespace Riftstorm.Game.Combat
             {
                 return m_Auras.GetAuraModifierTotal(auraType);
             }
-            return ComputeClientAuraModifier(auraType, 0);
+            return ClientAuraModifierSum(auraType, 0L, 0L);
         }
 
         /// <summary>
-        /// Rekonstruiert auf einem reinen Client die Summe eines Aura-
-        /// Modifikators aus den replizierten <see cref="ClientAuras"/> und den
-        /// lokal geladenen Spell-Templates. Spiegelt die Server-Logik aus
-        /// <see cref="AuraManager"/>: nur ApplyAura-Effekte des gesuchten
-        /// <paramref name="wantType"/>, optional gefiltert ueber die Stat-Maske
-        /// <paramref name="statMask"/> (0 = keine Masken-Pruefung). Der Wert je
-        /// Effekt stammt aus <see cref="SpellUtils.CalculateEffectValue"/> und
-        /// wird mit der Stack-Anzahl skaliert (Naeherung fuer Mehrfach-Stacks:
-        /// lineare Skalierung; fuer Einzel-Stack-Auren wie Infected Wound exakt).
+        /// Wie <see cref="GetAuraPctMod"/>, aber nur Auren, deren Schul-Maske <paramref name="school"/>
+        /// abdeckt (Schadens-Modifikatoren). Server und Clients filtern gleich.
         /// </summary>
-        /// <param name="wantType">Gesuchter Aura-Typ (ModifyStat, ModifyStatPct, Schadens-/Heil-Modifikatoren).</param>
-        /// <param name="statMask">Stat-Bitmaske oder 0 fuer „keine Masken-Pruefung“.</param>
-        /// <returns>Summierter Modifikatorwert, vorzeichenerhaltend.</returns>
-        private int ComputeClientAuraModifier(AuraType wantType, long statMask)
+        private int GetSchoolAuraPctMod(AuraType auraType, SpellSchool school)
         {
-            // Reentrancy-Guard: caster-abhaengige Effekt-Formeln (z. B. Blessing of
-            // Health ueber WIL) fragen beim Rekonstruieren die Caster-Stats ab, die
-            // ihrerseits Aura-Modifier aufloesen. Bei verschiedenen Stats (Health
-            // braucht WIL) unkritisch; ein hypothetischer self-referenzieller
-            // Stat-Buff koennte aber endlos rekursieren. Der Guard bricht das ab und
-            // nutzt fuer den verschachtelten Aufruf die unmodifizierten Basis-Stats.
-            if (m_ReconstructingAuraModifier)
+            if (IsServer && m_Auras != null)
             {
-                return 0;
+                return AuraModifierSums.OfTypeForSchool(m_Auras.All, auraType, school);
             }
-            m_ReconstructingAuraModifier = true;
-            try
-            {
-                return ComputeClientAuraModifierCore(wantType, statMask);
-            }
-            finally
-            {
-                m_ReconstructingAuraModifier = false;
-            }
+            return ClientAuraModifierSum(auraType, 0L, SpellSchools.MaskOf(school));
         }
 
-        /// <summary>Reentrancy-Guard fuer <see cref="ComputeClientAuraModifier"/>.</summary>
-        private bool m_ReconstructingAuraModifier;
-
         /// <summary>
-        /// Kern-Summierung fuer <see cref="ComputeClientAuraModifier"/>. Loest je
-        /// Aura den Caster ueber <see cref="ResolveCasterUnit"/> auf, damit
-        /// caster-abhaengige Formeln (z. B. Blessing of Health ueber WIL) mit den
-        /// echten Caster-Stats statt Null-Kontext (alle Stats 0) rechnen.
+        /// Summe eines Aura-Modifikators auf einem reinen Client. Die Betraege sind die, die der
+        /// Server beim Anwenden berechnet und im Snapshot mitgeschickt hat
+        /// (<see cref="AuraSnapshot.TryGetEffectValue"/>); das lokale Spell-Template liefert nur Typ
+        /// und Maske des Slots. Stacks zaehlen wie auf dem Server linear.
         /// </summary>
-        private int ComputeClientAuraModifierCore(AuraType wantType, long statMask)
+        /// <param name="wantType">Gesuchter Aura-Typ.</param>
+        /// <param name="statMask">Stat-Maske, von der ein Bit gesetzt sein muss; 0 = kein Stat-Filter.</param>
+        /// <param name="schoolBit">Bit der Schadens-Schule; 0 = kein Schul-Filter. Eine Aura ohne Maske gilt fuer jede Schule.</param>
+        private int ClientAuraModifierSum(AuraType wantType, long statMask, long schoolBit)
         {
-            if (m_ClientAuras == null || m_ClientAuras.Length == 0)
-            {
-                return 0;
-            }
             long sum = 0;
             for (int i = 0; i < m_ClientAuras.Length; i++)
             {
@@ -214,25 +185,30 @@ namespace Riftstorm.Game.Combat
                 {
                     continue;
                 }
-                ICombatUnit auraCaster = ResolveCasterUnit(snap.CasterGuid);
                 int stacks = snap.Stacks < 1 ? 1 : snap.Stacks;
                 int effectCount = tpl.EffectCount;
                 for (int e = 1; e <= effectCount; e++)
                 {
                     SpellTemplateEffect eff = tpl.GetEffect(e);
-                    if (eff.Effect != SpellEffect.ApplyAura && eff.Effect != SpellEffect.ApplyAreaAura)
+                    if (!AuraFactory.IsApplyAuraEffect(eff.Effect) || (AuraType)eff.Data1 != wantType)
                     {
                         continue;
                     }
-                    if ((AuraType)eff.Data1 != wantType)
+                    // Nur Slots, die der Server auf dieser Einheit haelt (anderes Ziel, Immunitaet).
+                    if (!snap.TryGetEffectValue(e, out int value))
                     {
                         continue;
                     }
-                    if (statMask != 0 && (SpellUtils.GetAuraMiscValue(eff) & statMask) == 0)
+                    long misc = SpellUtils.GetAuraMiscValue(eff);
+                    if (statMask != 0L && (misc & statMask) == 0L)
                     {
                         continue;
                     }
-                    sum += (long)SpellUtils.CalculateEffectValue(eff, auraCaster) * stacks;
+                    if (schoolBit != 0L && misc != 0L && (misc & schoolBit) == 0L)
+                    {
+                        continue;
+                    }
+                    sum += (long)value * stacks;
                 }
             }
             if (sum > int.MaxValue)
@@ -244,41 +220,6 @@ namespace Riftstorm.Game.Combat
                 return int.MinValue;
             }
             return (int)sum;
-        }
-
-        /// <summary>
-        /// Loest die Caster-<see cref="ICombatUnit"/> eines Aura-Snapshots ueber
-        /// ihre <see cref="ICombatUnit.Guid"/> (= NetworkObjectId) auf. Ermoeglicht
-        /// reinen Clients, caster-abhaengige Effekt-Formeln (z. B. Blessing of
-        /// Health mit WIL-Skalierung) mit den echten Caster-Stats zu rekonstruieren
-        /// statt mit Null-Kontext (der alle Stats als 0 einsetzt). Liefert
-        /// <c>null</c>, wenn der Caster nicht (mehr) gespawnt/repliziert ist &#8212;
-        /// dann faellt <see cref="SpellUtils.CalculateEffectValue"/> sauber auf den
-        /// Null-Kontext zurueck. Fuer Self-Buffs ist der Caster der lokale Spieler
-        /// und damit stets verfuegbar.
-        /// </summary>
-        /// <param name="casterGuid">NetworkObjectId des Casters (0 = keine Quelle).</param>
-        /// <returns>Caster-Unit oder <c>null</c>.</returns>
-        private static ICombatUnit ResolveCasterUnit(ulong casterGuid)
-        {
-            if (casterGuid == 0UL)
-            {
-                return null;
-            }
-            NetworkManager nm = NetworkManager.Singleton;
-            if (nm == null || nm.SpawnManager == null)
-            {
-                return null;
-            }
-            if (!nm.SpawnManager.SpawnedObjects.TryGetValue(casterGuid, out NetworkObject obj) || obj == null)
-            {
-                return null;
-            }
-            if (obj.TryGetComponent<UnitStats>(out var stats))
-            {
-                return stats;
-            }
-            return obj.GetComponentInChildren<UnitStats>();
         }
 
         /// <summary>
@@ -298,8 +239,8 @@ namespace Riftstorm.Game.Combat
         }
 
         /// <summary>
-        /// Radius der Körper-Hitbox in Metern. Wird vom Server-Hit-Resolve als
-        /// Reichweiten-Bonus addiert (siehe <see cref="m_HitRadius"/>).
+        /// Radius der Körper-Hitbox in Metern. Die NPC-AI addiert ihn als
+        /// Reichweiten-Bonus (siehe <see cref="m_HitRadius"/>).
         /// </summary>
         public float HitRadius => m_HitRadius;
 
@@ -335,11 +276,12 @@ namespace Riftstorm.Game.Combat
         public bool IsDead => m_CurrentHp.Value <= 0;
 
         /// <summary>
-        /// Server-Event: wird einmalig ausgelöst, sobald HP auf ≤0 fällt. Wird
-        /// vom Spawner / Combat-StateMachine benutzt, um in den Dead-State zu
-        /// gehen oder Loot zu droppen.
+        /// Server-Event: wird einmalig ausgelöst, sobald HP auf ≤0 fällt. Parameter
+        /// ist die Einheit mit dem tödlichen Treffer (<c>null</c> bei Schaden ohne
+        /// Quelle). Wird vom Spawner / Combat-StateMachine benutzt, um in den
+        /// Dead-State zu gehen oder Loot zu droppen.
         /// </summary>
-        public event Action OnServerDied;
+        public event Action<UnitStats> OnServerDied;
 
         /// <summary>
         /// Server-only: feuert nach jedem applizierten Schaden mit

@@ -16,9 +16,10 @@ namespace Riftstorm.Game.Input
     /// Ziel-Resolving und keine Resource-Pruefung; das alles entscheidet der Server in
     /// <see cref="PlayerCombat.BeginCast"/> / <see cref="SpellExecutor"/>.
     /// <para>
-    /// Das Inspector-Array ist das Start-Loadout. Der Owner belegt Slots ueber die
+    /// Das Inspector-Array ist das Start-Loadout, bis der Bootstrap das Loadout des
+    /// Charakters laedt (<see cref="LoadCharacterLoadout"/>). Der Owner belegt Slots ueber die
     /// Action-Bar um (<see cref="SetSlot"/>); die Belegung liegt lokal in den
-    /// PlayerPrefs, nicht auf dem Server.
+    /// PlayerPrefs, je Charaktername, nicht auf dem Server.
     /// </para>
     /// </summary>
     [DisallowMultipleComponent]
@@ -30,7 +31,8 @@ namespace Riftstorm.Game.Input
         /// <summary>Anzahl aller Slots: Hotkeys 1..0 plus Rechtsklick-Slot.</summary>
         public const int SlotCount = PlayerInputController.SpellSlotCount + 1;
 
-        private const string LoadoutPrefsKey = "Riftstorm.ActionBar.Loadout";
+        // Null, bis der Charakter bekannt ist: vorher wird nichts gespeichert.
+        private string m_LoadoutPrefsKey;
 
         [Tooltip("PlayerInputController, dessen SpellSlotPressed-Event abonniert wird. " +
                  "Wird in Awake per GetComponentInParent gesucht, falls nicht gesetzt.")]
@@ -59,6 +61,42 @@ namespace Riftstorm.Game.Input
 
         /// <summary>True, wenn der Rechtsklick-Slot einen Spell traegt.</summary>
         public bool HasMouseSlotSpell => m_SlotSpellEntries[MouseSlotIndex] > 0;
+
+        private Func<int, bool> m_KnownSpellFilter;
+
+        /// <summary>
+        /// Legt fest, welche Spells der Spieler gelernt hat (Progression) und leert alle Slots mit
+        /// nicht gelernten Spells. Ohne Filter ist jeder Spell belegbar.
+        /// </summary>
+        /// <param name="isKnown">Liefert, ob ein Spell-Entry gelernt ist, oder <c>null</c> fuer keinen Filter.</param>
+        public void SetKnownSpellFilter(Func<int, bool> isKnown)
+        {
+            m_KnownSpellFilter = isKnown;
+            ClearUnknownSpells();
+        }
+
+        /// <summary>Leert alle Slots, deren Spell der Spieler nicht (mehr) gelernt hat.</summary>
+        public void ClearUnknownSpells()
+        {
+            if (m_KnownSpellFilter == null)
+            {
+                return;
+            }
+            bool cleared = false;
+            for (int slot = 0; slot < m_SlotSpellEntries.Length; slot++)
+            {
+                if (m_SlotSpellEntries[slot] > 0 && !m_KnownSpellFilter(m_SlotSpellEntries[slot]))
+                {
+                    m_SlotSpellEntries[slot] = 0;
+                    cleared = true;
+                    SlotChanged?.Invoke(slot);
+                }
+            }
+            if (cleared)
+            {
+                SaveLoadout();
+            }
+        }
 
         private void Awake()
         {
@@ -162,11 +200,11 @@ namespace Riftstorm.Game.Input
                     Debug.LogWarning($"[PlayerSpellInput] Ground-Spell {spellEntry} gedrueckt, aber kein GroundTargetPicker verdrahtet — Cast wird verworfen.");
                     return true;
                 }
-                float rangeMeters = SpellUtils.RangeToMeters(spell.Range);
                 int capturedEntry = spellEntry;
                 m_GroundPicker.BeginPick(
                     spellEntry,
-                    rangeMeters,
+                    SpellUtils.RangeToCells(spell.Range),
+                    SpellTargetResolver.DestinationAreaRadiusCells(spell),
                     onConfirmed: worldDestination =>
                     {
                         if (m_Combat != null)
@@ -185,6 +223,7 @@ namespace Riftstorm.Game.Input
         /// <summary>
         /// Belegt einen Slot mit einem Spell (<paramref name="spellEntry"/> &lt;= 0 leert ihn),
         /// speichert das Loadout und meldet die Aenderung ueber <see cref="SlotChanged"/>.
+        /// Nicht gelernte Spells (<see cref="SetKnownSpellFilter"/>) werden abgelehnt.
         /// </summary>
         public void SetSlot(int slotIndex, int spellEntry)
         {
@@ -193,6 +232,10 @@ namespace Riftstorm.Game.Input
                 return;
             }
             int entry = Mathf.Max(0, spellEntry);
+            if (entry > 0 && m_KnownSpellFilter != null && !m_KnownSpellFilter(entry))
+            {
+                return;
+            }
             if (m_SlotSpellEntries[slotIndex] == entry)
             {
                 return;
@@ -203,15 +246,20 @@ namespace Riftstorm.Game.Input
         }
 
         /// <summary>
-        /// Ersetzt das Start-Loadout durch die lokal gespeicherte Belegung, falls es
-        /// eine gibt. Der Bootstrap ruft das nur fuer den Owner auf. Eintraege, die
-        /// es im Spell-Katalog nicht mehr gibt, werden zu leeren Slots.
+        /// Laedt die lokal gespeicherte Belegung des Charakters; hat er keine, gilt
+        /// <paramref name="defaultEntries"/>. Der Bootstrap ruft das nur fuer den Owner auf.
+        /// Eintraege, die es im Spell-Katalog nicht mehr gibt oder die der Charakter nicht
+        /// gelernt hat, werden zu leeren Slots.
         /// </summary>
-        public void LoadSavedLoadout()
+        /// <param name="characterName">Name des Charakters; Teil des PlayerPrefs-Schluessels.</param>
+        /// <param name="defaultEntries">Belegung eines Charakters ohne gespeichertes Loadout.</param>
+        public void LoadCharacterLoadout(string characterName, int[] defaultEntries)
         {
-            string saved = PlayerPrefs.GetString(LoadoutPrefsKey, string.Empty);
+            m_LoadoutPrefsKey = StartingActionBar.LoadoutKey(characterName);
+            string saved = PlayerPrefs.GetString(m_LoadoutPrefsKey, string.Empty);
             if (string.IsNullOrEmpty(saved))
             {
+                SetLoadout(defaultEntries);
                 return;
             }
 
@@ -229,7 +277,11 @@ namespace Riftstorm.Game.Input
 
         private void SaveLoadout()
         {
-            PlayerPrefs.SetString(LoadoutPrefsKey, string.Join(",", m_SlotSpellEntries));
+            if (m_LoadoutPrefsKey == null)
+            {
+                return;
+            }
+            PlayerPrefs.SetString(m_LoadoutPrefsKey, string.Join(",", m_SlotSpellEntries));
             PlayerPrefs.Save();
         }
 
@@ -244,6 +296,7 @@ namespace Riftstorm.Game.Input
             {
                 SlotChanged?.Invoke(i);
             }
+            ClearUnknownSpells();
         }
 
         private static int[] Normalize(int[] spellEntriesBySlot)

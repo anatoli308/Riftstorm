@@ -1,0 +1,149 @@
+using Riftstorm.Game.Items;
+using Riftstorm.Game.UI.Character;
+using Riftstorm.Game.UI.Inventory;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace Riftstorm.Game.UI
+{
+    /// <summary>
+    /// Turns mouse actions on item slots into requests of the local player: click, right click
+    /// and the end of a drag from an inventory slot or an equipment slot. It only decides which
+    /// request to send; every rule stays on the server.
+    /// </summary>
+    internal sealed class ItemDropRouter
+    {
+        private const int OnePiece = 1;
+
+        private PlayerInventory m_Inventory;
+        private PlayerEquipment m_Equipment;
+        private PlayerItemActions m_Actions;
+
+        /// <summary>Uses the item components of <paramref name="player"/>; <c>null</c> unbinds.</summary>
+        /// <param name="player">Local player object.</param>
+        public void Bind(NetworkObject player)
+        {
+            m_Inventory = player != null ? player.GetComponent<PlayerInventory>() : null;
+            m_Equipment = player != null ? player.GetComponent<PlayerEquipment>() : null;
+            m_Actions = player != null ? player.GetComponent<PlayerItemActions>() : null;
+        }
+
+        /// <summary>Left click on an inventory slot: equips an equippable item.</summary>
+        /// <param name="slot">Inventory slot.</param>
+        public void QuickEquip(int slot)
+        {
+            ItemTemplate template = TemplateOf(slot);
+            if (template != null && template.IsEquippable && m_Equipment != null)
+            {
+                m_Equipment.RequestEquipFromInventoryServerRpc(slot);
+            }
+        }
+
+        /// <summary>Right click on an inventory slot: uses an item that has a use effect.</summary>
+        /// <param name="slot">Inventory slot.</param>
+        public void Use(int slot)
+        {
+            ItemTemplate template = TemplateOf(slot);
+            if (template != null && template.HasUseEffect && m_Actions != null)
+            {
+                m_Actions.RequestUseSlot(slot);
+            }
+        }
+
+        /// <summary>Left click on an equipment slot: takes the item off.</summary>
+        /// <param name="slot">Equipment slot.</param>
+        public void Unequip(EquipSlot slot)
+        {
+            if (m_Equipment != null && m_Equipment.IsEquipped(slot))
+            {
+                m_Equipment.RequestUnequipServerRpc(slot);
+            }
+        }
+
+        /// <summary>
+        /// End of a drag that started on an inventory slot: another inventory slot moves, merges
+        /// or swaps; a matching equipment slot equips; outside every HUD element the stack drops
+        /// to the ground.
+        /// </summary>
+        /// <param name="fromSlot">Inventory slot the drag started on.</param>
+        /// <param name="panelPosition">Panel position of the release.</param>
+        /// <param name="onePiece">True to drop a single piece instead of the stack.</param>
+        public void DropFromInventory(int fromSlot, Vector2 panelPosition, bool onePiece)
+        {
+            ItemTemplate template = TemplateOf(fromSlot);
+            if (template == null || m_Actions == null)
+            {
+                return;
+            }
+            if (TryFindInventorySlot(panelPosition, out int toSlot))
+            {
+                m_Actions.RequestMoveSlot(fromSlot, toSlot);
+                return;
+            }
+            if (TryFindEquipSlot(panelPosition, out EquipSlot equipSlot))
+            {
+                if (EquipRules.SlotAccepts(equipSlot, template.EquipType) && m_Equipment != null)
+                {
+                    m_Equipment.RequestEquipFromInventoryServerRpc(fromSlot);
+                }
+                else
+                {
+                    m_Actions.ShowOwnerMessage(EquipRules.CannotUseMessage);
+                }
+                return;
+            }
+            if (!HudPointerProbe.IsPointerOverHud())
+            {
+                m_Actions.RequestDropSlot(fromSlot, onePiece ? OnePiece : m_Inventory.GetSlot(fromSlot).Count);
+            }
+        }
+
+        /// <summary>
+        /// End of a drag that started on an equipment slot: an empty inventory slot receives the
+        /// item; a slot holding an item for the same equipment slot swaps the two.
+        /// </summary>
+        /// <param name="slot">Equipment slot the drag started on.</param>
+        /// <param name="panelPosition">Panel position of the release.</param>
+        public void DropFromEquipment(EquipSlot slot, Vector2 panelPosition)
+        {
+            if (m_Actions == null || m_Equipment == null || m_Inventory == null || !m_Equipment.IsEquipped(slot)
+                || !TryFindInventorySlot(panelPosition, out int toSlot))
+            {
+                return;
+            }
+            ItemTemplate occupant = TemplateOf(toSlot);
+            if (occupant == null)
+            {
+                m_Actions.RequestUnequipToSlot(slot, toSlot);
+            }
+            else if (occupant.EquipType.ToEquipSlot() == slot)
+            {
+                m_Equipment.RequestEquipFromInventoryServerRpc(toSlot);
+            }
+        }
+
+        private ItemTemplate TemplateOf(int inventorySlot)
+        {
+            if (m_Inventory == null)
+            {
+                return null;
+            }
+            InventoryItem item = m_Inventory.GetSlot(inventorySlot);
+            return item.IsEmpty ? null : ItemCatalogLoader.GetTemplateOrNull(item.TemplateId);
+        }
+
+        private static bool TryFindInventorySlot(Vector2 panelPosition, out int slot)
+        {
+            InventoryHUD hud = Object.FindFirstObjectByType<InventoryHUD>();
+            slot = -1;
+            return hud != null && hud.TryGetSlotAt(panelPosition, out slot);
+        }
+
+        private static bool TryFindEquipSlot(Vector2 panelPosition, out EquipSlot slot)
+        {
+            CharacterHUD hud = Object.FindFirstObjectByType<CharacterHUD>();
+            slot = EquipSlot.None;
+            return hud != null && hud.TryGetSlotAt(panelPosition, out slot);
+        }
+    }
+}

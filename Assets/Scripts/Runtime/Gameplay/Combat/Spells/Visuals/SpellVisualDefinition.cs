@@ -1,12 +1,13 @@
 namespace Riftstorm.Gameplay.Combat.Spells.Visuals
 {
     /// <summary>
-    /// Per-Spell-Visual-Plan (5 Phasen: Casting &#8594; Travel &#8594; Impact + optional
-    /// Ground (FLARE <c>go_kit</c>) + optional Aura-Loop). Wird zur Laufzeit
+    /// Per-Spell-Visual-Plan eines Casts (Casting &#8594; Travel &#8594; Impact + optional
+    /// Ground (FLARE <c>go_kit</c>)). Wird zur Laufzeit
     /// vom <see cref="SpellVisualResolver"/> aus dem Tabellenpaar
     /// <see cref="SpellVisualKitMappingCatalog"/> +
     /// <see cref="SpellVisualKitDefinitionCatalog"/> zusammengebaut und vom
-    /// Client-Spawner abgespielt.
+    /// Client-Spawner abgespielt. Aura-Kits gehoeren nicht zum Cast, sondern zur
+    /// Einheit, die die Aura traegt (<see cref="SpellVisualResolver.TryResolveAura"/>).
     /// </summary>
     /// <remarks>
     /// Jede Phase ist eine vollwertige <see cref="SpellVisualPhase"/> mit bis
@@ -32,9 +33,6 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
         /// <summary>Boden-Phase an der Cast-Destination (FLARE <c>go_kit</c>).</summary>
         public SpellVisualPhase Ground = SpellVisualPhase.Empty;
 
-        /// <summary>Loopender Aura-Effekt; wird derzeit vom Renderer noch nicht ausgespielt (separater Aura-Render-Pfad geplant).</summary>
-        public SpellVisualPhase AuraLoop = SpellVisualPhase.Empty;
-
         /// <summary>Reisegeschwindigkeit des Projektils in Welt-Einheiten/Sekunde. Nur relevant bei aktiver Travel-Phase.</summary>
         public float TravelSpeed;
 
@@ -43,7 +41,6 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
             (Casting != null && Casting.HasAny) ||
             (Travel != null && Travel.HasAny) ||
             (Impact != null && Impact.HasAny) ||
-            (Ground != null && Ground.HasAny) ||
-            (AuraLoop != null && AuraLoop.HasAny);
+            (Ground != null && Ground.HasAny);
     }
 }

@@ -610,5 +610,10 @@ namespace Riftstorm.Game.Sprites
         /// <c>null</c> bei Atlanten ohne <c>states.json</c>-Ableitung.
         /// </summary>
         [JsonProperty("sequences", NullValueHandling = NullValueHandling.Ignore)] public FlareSequenceDef[] Sequences;
+
+        /// <summary>Liest eine Atlas-Definition aus dem Text einer Atlas-JSON.</summary>
+        /// <param name="json">Inhalt der Datei.</param>
+        /// <exception cref="JsonException">Der Text ist kein gueltiges Atlas-JSON.</exception>
+        public static FlareAtlasDef FromJson(string json) => JsonConvert.DeserializeObject<FlareAtlasDef>(json);
     }
 }

@@ -11,7 +11,10 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
     /// <remarks>
     /// <para>
     /// Eine Phase kann bis zu zwei Sprite-Layer haben (<c>spranim</c> +
-    /// <c>spranim_2</c>). Beide haben eigene Offsets, Tints und Blend-Modi.
+    /// <c>spranim_2</c>) mit eigenen Offsets, Tints und Blend-Modi, dazu ein
+    /// Richtungs-Sprite (<c>directional_spranim</c>) und ein Partikelsystem.
+    /// Die Offsets bleiben roh (X in Pixeln, Y als Ausdruck); ihre Lage ergibt
+    /// sich erst mit Animation und Einheiten-Hoehe ueber <see cref="SpellVisualLayout"/>.
     /// </para>
     /// <para>
     /// <b>Sound</b> wird beim Phase-Start einmal ausgeloest
@@ -25,36 +28,44 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
     /// bei beiden Komponenten = kein Glow.
     /// </para>
     /// <para>
-    /// <b>Particle System</b> ist aktuell nur als Name vorhanden — Spawner
-    /// loggt eine einmalige Warnung pro unbekanntem Namen, bis der
-    /// <c>psystem</c>-Porter steht.
+    /// <b>Particle System</b> wird ueber seinen Namen im
+    /// <see cref="ParticleSystemCatalog"/> aufgeloest.
     /// </para>
     /// </remarks>
     public sealed class SpellVisualPhase
     {
-        /// <summary>Primaerer Sprite-Layer (Animations-Name ohne <c>.sa</c>). Leer = keine Phase.</summary>
+        /// <summary>Primaerer Sprite-Layer (Animations-Name ohne <c>.sa</c>). Leer = kein Layer.</summary>
         public string PrimaryAnim = string.Empty;
 
         /// <summary>Sekundaerer Sprite-Layer (Animations-Name ohne <c>.sa</c>). Optional.</summary>
         public string SecondaryAnim = string.Empty;
 
-        /// <summary>Pixel-Offset des primaeren Layers (Source-Koordinaten, X rechts, Y unten).</summary>
-        public Vector2 PrimaryOffsetPx;
+        /// <summary>Richtungs-Sprite mit Platzhalter (<c>arrow_$d</c>). Optional.</summary>
+        public string DirectionalAnim = string.Empty;
 
-        /// <summary>Pixel-Offset des sekundaeren Layers.</summary>
-        public Vector2 SecondaryOffsetPx;
+        /// <summary>X-Offset des primaeren Layers in Pixeln (<c>spranim_x</c>).</summary>
+        public float PrimaryOffsetXPx;
 
-        /// <summary>
-        /// Sprite-hoehen-relativer Y-Faktor fuer den primaeren Layer (FLARE
-        /// <c>"-heightp"</c>/<c>"heightp"</c>). Der finale Y-Offset ist
-        /// <c>PrimaryOffsetPx.y + PrimaryOffsetYHeightFactor * animHeightPx</c>
-        /// und wird vom Renderer aufgeloest, sobald die Animation bekannt ist.
-        /// 0 = kein hoehen-relativer Anteil.
-        /// </summary>
-        public float PrimaryOffsetYHeightFactor;
+        /// <summary>Y-Offset des primaeren Layers als Zahl oder Ausdruck (<c>spranim_y</c>).</summary>
+        public string PrimaryOffsetY = string.Empty;
 
-        /// <summary>Sprite-hoehen-relativer Y-Faktor fuer den sekundaeren Layer. Siehe <see cref="PrimaryOffsetYHeightFactor"/>.</summary>
-        public float SecondaryOffsetYHeightFactor;
+        /// <summary>X-Offset des sekundaeren Layers in Pixeln.</summary>
+        public float SecondaryOffsetXPx;
+
+        /// <summary>Y-Offset des sekundaeren Layers als Zahl oder Ausdruck.</summary>
+        public string SecondaryOffsetY = string.Empty;
+
+        /// <summary>X-Offset des Richtungs-Sprites in Pixeln.</summary>
+        public float DirectionalOffsetXPx;
+
+        /// <summary>Y-Offset des Richtungs-Sprites als Zahl oder Ausdruck.</summary>
+        public string DirectionalOffsetY = string.Empty;
+
+        /// <summary>X-Offset des Partikelsystems in Pixeln (<c>psystem_x</c>).</summary>
+        public float ParticleOffsetXPx;
+
+        /// <summary>Y-Offset des Partikelsystems als Zahl oder Ausdruck (<c>psystem_y</c>).</summary>
+        public string ParticleOffsetY = string.Empty;
 
         /// <summary>Tint-Color des primaeren Layers. Default = <see cref="Color.white"/> (kein Tint).</summary>
         public Color PrimaryTint = Color.white;
@@ -80,59 +91,38 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
         /// <summary>Unit-Glow-Farbe. <c>alpha == 0</c> = kein Glow.</summary>
         public Color UnitGlowColor = new(0f, 0f, 0f, 0f);
 
-        /// <summary>Particle-System-Bezeichner (Source-Format). Aktuell nur geloggt.</summary>
+        /// <summary>Particle-System-Bezeichner (Dateiname, optional mit <c>.psi</c>). Leer = keines.</summary>
         public string ParticleSystemName = string.Empty;
 
-        /// <summary>True, wenn der primaere Sprite-Layer gesetzt ist (Phase wird gespielt).</summary>
+        /// <summary>Massstab der Power-Sheets dieser Phase (<c>power_scale</c>); 0 = der gemeinsame Massstab.</summary>
+        public float PowerScale;
+
+        /// <summary>True, wenn die Sprite-Layer unter allen Einheiten liegen (<c>below_units</c>).</summary>
+        public bool BelowUnits;
+
+        /// <summary>True, wenn der primaere Sprite-Layer gesetzt ist.</summary>
         public bool HasPrimary => !string.IsNullOrEmpty(PrimaryAnim);
 
         /// <summary>True, wenn der sekundaere Sprite-Layer gesetzt ist.</summary>
         public bool HasSecondary => !string.IsNullOrEmpty(SecondaryAnim);
 
+        /// <summary>True, wenn das Richtungs-Sprite gesetzt ist.</summary>
+        public bool HasDirectional => !string.IsNullOrEmpty(DirectionalAnim);
+
+        /// <summary>True, wenn die Phase mindestens einen Sprite-Layer hat.</summary>
+        public bool HasSprite => HasPrimary || HasSecondary || HasDirectional;
+
+        /// <summary>True, wenn die Phase etwas Sichtbares zeichnet (Sprite oder Partikel).</summary>
+        public bool HasVisual => HasSprite || !string.IsNullOrEmpty(ParticleSystemName);
+
         /// <summary>True, wenn irgendetwas Visuelles/Auditives in der Phase passiert.</summary>
         public bool HasAny =>
-            HasPrimary
-            || HasSecondary
+            HasVisual
             || !string.IsNullOrEmpty(SoundFile)
             || GroundGlowColor.a > 0f
-            || UnitGlowColor.a > 0f
-            || !string.IsNullOrEmpty(ParticleSystemName);
+            || UnitGlowColor.a > 0f;
 
         /// <summary>Leere Phase-Singleton-Instanz (alle Felder Default). Wird vom Resolver fuer ungesetzte Phasen zurueckgegeben.</summary>
         public static readonly SpellVisualPhase Empty = new();
-
-        /// <summary>
-        /// Liefert den effektiven Pixel-Offset des primaeren Layers inklusive
-        /// sprite-hoehen-relativem Anteil. <paramref name="animCanvasPx"/>
-        /// stammt aus <c>SpellAnimationDefinition.CanvasSize</c> &#8212; FLARE
-        /// positioniert relativ zur Canvas, NICHT zur ausgeschnittenen Frame-Hoehe,
-        /// damit der Y-Faktor stabil bleibt, wenn unterschiedliche Frames
-        /// unterschiedliche <c>h</c> haben.
-        /// </summary>
-        /// <remarks>
-        /// <b>Topdown-Anpassung gegenueber Source:</b> Der X-Anteil von
-        /// <see cref="PrimaryOffsetPx"/> wird hier verworfen. In FLARE
-        /// definiert <c>spranim_x</c> den Pivot innerhalb der Sprite-Canvas
-        /// fuer die iso-2D-Rendering-Konvention &#8212; im topdown-billboarded
-        /// Riftstorm-Setup uebersetzt er sich faelschlich in einen
-        /// Welt-Seiten-Offset (z.B. Scorch-Impact landet 0.75 m neben dem
-        /// Ziel). Die Y-Komponente bleibt, da <c>heightp</c>-Faktoren echte
-        /// Hub-Hoehe oberhalb des Ziels kodieren.
-        /// </remarks>
-        public Vector2 EffectivePrimaryOffsetPx(int animCanvasPx)
-        {
-            return new Vector2(0f, PrimaryOffsetPx.y + PrimaryOffsetYHeightFactor * animCanvasPx);
-        }
-
-        /// <summary>
-        /// Liefert den effektiven Pixel-Offset des sekundaeren Layers
-        /// inklusive sprite-hoehen-relativem Anteil. Erwartet die Canvas-Hoehe
-        /// (siehe <see cref="EffectivePrimaryOffsetPx(int)"/>).
-        /// </summary>
-        /// <remarks>Siehe Hinweis in <see cref="EffectivePrimaryOffsetPx(int)"/> zur X-Null-Setzung.</remarks>
-        public Vector2 EffectiveSecondaryOffsetPx(int animCanvasPx)
-        {
-            return new Vector2(0f, SecondaryOffsetPx.y + SecondaryOffsetYHeightFactor * animCanvasPx);
-        }
     }
 }

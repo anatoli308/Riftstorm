@@ -1,0 +1,22 @@
+{
+  "_comment": "Bodies of player characters. A gender is its position in the list (0 = first) and a head its position among the gender's heads; both travel in the connection request, so server and client need the same file. atlas_folder = folder below StreamingAssets with the FLARE atlas JSON, texture_folder = folder with the textures (below Assets in the editor, below StreamingAssets in a build). The control for the head is hidden when a gender has one head.",
+  "genders": [
+    {
+      "name": "Male",
+      "atlas_folder": "player_male",
+      "texture_folder": "Art/player_male",
+      "heads": [
+        {"atlas": "head_short", "name": "Short hair"},
+        {"atlas": "head_bald", "name": "Bald"}
+      ]
+    },
+    {
+      "name": "Female",
+      "atlas_folder": "player_female",
+      "texture_folder": "Art/player_female",
+      "heads": [
+        {"atlas": "head_long", "name": "Long hair"}
+      ]
+    }
+  ]
+}

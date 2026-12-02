@@ -1,0 +1,74 @@
+{
+    "_comment": "What NPCs drop and how loot behaves on the ground. Keys starting with '_' are comments. A missing or invalid value keeps the default in code (Riftstorm.Game.Loot.DropRules) and logs one warning. All chances are percent.",
+
+    "gold": {
+        "_comment": "amount = (per_level x npc level + random 0..random_extra_max) x rank multiplier x (custom_gold_ratio / 100 when the NPC template sets it).",
+        "chance_percent": 70,
+        "per_level": 2,
+        "random_extra_max": 5,
+        "elite_multiplier": 3,
+        "boss_multiplier": 10
+    },
+
+    "gear": {
+        "_comment": "rolls_* = rolls per kill, chance_percent_* = chance of each roll to drop one generated item. Item level = npc level clamped to min..max_item_level, with level_lower_chance_percent one level lower. A roll is a weapon with weapon_share_percent; the rest is armor, of which accessory_share_percent_of_armor is a necklace, belt or ring. Armor type and weapon material follow _material_chance_armor.json / _material_chance_weapon.json of the item level. A template's loot_green/blue/gold/purple_chance (>= 0) is one extra independent roll for quality 3/4/5/6.",
+        "rolls_normal": 1,
+        "rolls_elite": 2,
+        "rolls_boss": 4,
+        "chance_percent_normal": 22,
+        "chance_percent_elite": 60,
+        "chance_percent_boss": 100,
+        "weapon_share_percent": 30,
+        "accessory_share_percent_of_armor": 15,
+        "level_lower_chance_percent": 25,
+        "min_item_level": 1,
+        "max_item_level": 25
+    },
+
+    "gear_quality_weights_normal": {
+        "_comment": "Relative weights of the item quality of a successful roll: 2 common (white), 3 uncommon (green), 4 rare (blue), 5 epic (gold), 6 legendary (purple). Quality also sets the number of rolled affixes: 2 none, 3 one, 4-6 two.",
+        "quality_2": 62,
+        "quality_3": 28,
+        "quality_4": 8,
+        "quality_5": 1.7,
+        "quality_6": 0.3
+    },
+
+    "gear_quality_weights_elite": {
+        "quality_2": 30,
+        "quality_3": 45,
+        "quality_4": 20,
+        "quality_5": 4,
+        "quality_6": 1
+    },
+
+    "gear_quality_weights_boss": {
+        "quality_2": 0,
+        "quality_3": 40,
+        "quality_4": 40,
+        "quality_5": 15,
+        "quality_6": 5
+    },
+
+    "potions": {
+        "_comment": "One entry of _potions_worldloot.json whose required_level is the highest one not above the npc level.",
+        "chance_percent_normal": 12,
+        "chance_percent_elite": 30,
+        "chance_percent_boss": 100
+    },
+
+    "junk": {
+        "_comment": "One item of npc/_models_junkloot.json for the NPC's model id.",
+        "chance_percent": 30
+    },
+
+    "ground": {
+        "_comment": "A drop is reserved for its owner for owner_reserved_seconds and disappears after lifetime_seconds. Ranges are map cells. Drops land within scatter_cells of the corpse. With more than max_items entries the oldest is removed.",
+        "lifetime_seconds": 180,
+        "owner_reserved_seconds": 30,
+        "pickup_range_cells": 3,
+        "auto_pickup_gold_range_cells": 1.5,
+        "scatter_cells": 1.2,
+        "max_items": 600
+    }
+}

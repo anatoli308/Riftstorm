@@ -49,6 +49,9 @@ namespace Riftstorm.Game.UI.Character
         /// <summary>Praefix fuer Item-Icon-Keys im TextureManager.</summary>
         public string itemIconKeyPrefix = "item_icons/";
 
+        /// <summary>Breite des Rahmens in der Qualitaetsfarbe um einen belegten Slot (Pixel).</summary>
+        public float qualityBorderWidth = 2f;
+
         // ---------------------------------------------------------------------
         // Slot-Layout (datengetrieben)
         // ---------------------------------------------------------------------
@@ -94,6 +97,31 @@ namespace Riftstorm.Game.UI.Character
 
         /// <summary>Breite der Stats-Spalte (begrenzt Label-Width).</summary>
         public int statsWidth = 170;
+
+        /// <summary>Abstand zwischen den Bloecken der Stats-Spalte (Leben/Mana, Attribute, Kampfwerte).</summary>
+        public int statsBlockSpacing = 15;
+
+        /// <summary>X-Offset des "+"-Buttons innerhalb einer Attribut-Zeile (von der linken Kante der Stats-Spalte).</summary>
+        public int statButtonLeft = 120;
+
+        /// <summary>Kantenlaenge des "+"-Buttons einer Attribut-Zeile.</summary>
+        public int statButtonSize = 16;
+
+        // ---------------------------------------------------------------------
+        // Progression (Klasse, Level, Titel, Erfahrung, Stat-Punkte)
+        // ---------------------------------------------------------------------
+
+        /// <summary>X-Offset (von links) des Progressions-Blocks; Default unter der Charakter-Vorschau.</summary>
+        public int progressionLeft = 110;
+
+        /// <summary>Y-Offset (von oben) des Progressions-Blocks.</summary>
+        public int progressionTop = 552;
+
+        /// <summary>Breite des Progressions-Blocks; der Text steht zentriert darin.</summary>
+        public int progressionWidth = 222;
+
+        /// <summary>Schriftgroesse des Progressions-Blocks.</summary>
+        public int progressionFontSize = 15;
 
         // ---------------------------------------------------------------------
         // Character Preview (Render-to-Texture Paper-Doll)

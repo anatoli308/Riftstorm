@@ -1,10 +1,12 @@
 using Riftstorm.Game.Input;
+using Riftstorm.Game.World;
 using UnityEngine;
 
 namespace Riftstorm.Game.Combat
 {
     /// <summary>
-    /// Owner-lokaler LoL-Style Boden-Kreis mit Radius = <see cref="PlayerCombat.CurrentWeaponRange"/>.
+    /// Owner-lokaler LoL-Style Boden-Ring der Reichweite <see cref="PlayerCombat.CurrentWeaponRangeCells"/>.
+    /// Die Reichweite gilt in Kartenzellen und erscheint auf dem Bildschirm als Ellipse.
     /// Wird per <see cref="PlayerInputController.AttackRangeIndicatorPressed"/> ein-/ausgeschaltet.
     /// 
     /// <para>
@@ -31,14 +33,14 @@ namespace Riftstorm.Game.Combat
         [SerializeField, Range(16, 256)] private int m_Segments = 64;
         [Tooltip("Hoehe ueber dem Boden, in der der Kreis gezeichnet wird (verhindert Z-Fighting).")]
         [SerializeField] private float m_GroundOffset = 0.03f;
-        [Tooltip("Fallback-Radius, wenn die Waffe noch nicht geladen ist (z.B. wegen Katalog-Latenz).")]
-        [SerializeField, Min(0.05f)] private float m_FallbackRadius = 1.5f;
+        [Tooltip("Fallback-Reichweite in Kartenzellen, wenn die Waffe noch nicht geladen ist (z.B. wegen Katalog-Latenz).")]
+        [SerializeField, Min(0.05f)] private float m_FallbackRangeCells = 2f;
 
         private LineRenderer m_Line;
         private Material m_RuntimeMaterial;
         private GameObject m_LineHost;
         private bool m_Visible;
-        private float m_LastRenderedRadius;
+        private float m_LastRenderedCells;
 
         private void Awake()
         {
@@ -99,13 +101,13 @@ namespace Riftstorm.Game.Combat
             if (visible)
             {
                 EnsureLine();
-                float radius = ResolveRadius();
+                float cells = ResolveRangeCells();
                 // Immer neu bauen wenn aktuell nichts gezeichnet ist (positionCount=0 nach Awake)
-                // oder wenn sich der Radius geaendert hat (Waffenwechsel).
-                if (m_Line.positionCount == 0 || !Mathf.Approximately(radius, m_LastRenderedRadius))
+                // oder wenn sich die Reichweite geaendert hat (Waffenwechsel).
+                if (m_Line.positionCount == 0 || !Mathf.Approximately(cells, m_LastRenderedCells))
                 {
-                    BuildCircle(radius);
-                    m_LastRenderedRadius = radius;
+                    BuildRing(cells);
+                    m_LastRenderedCells = cells;
                 }
                 m_Line.enabled = true;
                 m_Visible = true;
@@ -120,14 +122,14 @@ namespace Riftstorm.Game.Combat
             }
         }
 
-        private float ResolveRadius()
+        private float ResolveRangeCells()
         {
             if (m_Combat == null)
             {
-                return m_FallbackRadius;
+                return m_FallbackRangeCells;
             }
-            float r = m_Combat.CurrentWeaponRange;
-            return r > 0f ? r : m_FallbackRadius;
+            float cells = m_Combat.CurrentWeaponRangeCells;
+            return cells > 0f ? cells : m_FallbackRangeCells;
         }
 
         private void EnsureLine()
@@ -163,26 +165,24 @@ namespace Riftstorm.Game.Combat
             m_Line.enabled = false;
         }
 
-        private void BuildCircle(float radius)
+        private void BuildRing(float cells)
         {
             if (m_Line == null)
             {
                 return;
             }
             // Die LineRenderer-Width extrudiert symmetrisch um die Sample-Position. Damit die
-            // sichtbare AUSSENKANTE des Rings exakt der Server-Range entspricht (statt halb
-            // ausserhalb zu liegen), ziehen wir den Sample-Radius um die halbe Linienbreite
-            // nach innen. Mathematisch: outerEdge = sampleRadius + width/2 == weapon.Range.
-            float sampleRadius = Mathf.Max(0.01f, radius - m_LineWidth * 0.5f);
+            // sichtbare AUSSENKANTE des Rings der Server-Range entspricht (statt halb
+            // ausserhalb zu liegen), ruecken die Samples um die halbe Linienbreite nach innen.
+            float insetCells = m_LineWidth * 0.5f / CellMapSpace.WorldUnitsPerCellHorizontal;
+            float sampleCells = Mathf.Max(0.01f, cells - insetCells);
             m_Line.positionCount = m_Segments;
             var positions = new Vector3[m_Segments];
             for (int i = 0; i < m_Segments; i++)
             {
                 float angle = (i / (float)m_Segments) * Mathf.PI * 2f;
-                positions[i] = new Vector3(
-                    Mathf.Cos(angle) * sampleRadius,
-                    Mathf.Sin(angle) * sampleRadius,
-                    -m_GroundOffset);
+                Vector2 point = CellMapSpace.EllipsePoint(sampleCells, angle);
+                positions[i] = new Vector3(point.x, point.y, -m_GroundOffset);
             }
             m_Line.SetPositions(positions);
         }

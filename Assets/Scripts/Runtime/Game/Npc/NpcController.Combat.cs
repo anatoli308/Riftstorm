@@ -28,6 +28,11 @@ namespace Riftstorm.Game.Npc
             {
                 return;
             }
+            // Ein evadierender NPC laeuft unbeirrt nach Hause; Schaden zieht ihn nicht zurueck.
+            if (!NpcThreatRules.AcceptsThreat(m_State))
+            {
+                return;
+            }
             m_Threat.AddThreat(attacker.NetworkObjectId, damage);
             MirrorThreatToSource(attacker.NetworkObjectId);
 
@@ -38,7 +43,7 @@ namespace Riftstorm.Game.Npc
             // Aggro-Range-Szenarien (z. B. Bogenschuss von ausserhalb).
             if (m_State == NpcAIState.Idle && !m_ServerDead)
             {
-                m_State = NpcAIState.Combat;
+                EnterCombat(attacker, calledByAlly: false);
             }
         }
 
@@ -46,19 +51,62 @@ namespace Riftstorm.Game.Npc
         // Death
         // -------------------------------------------------------------------
 
-        private void HandleServerDied()
+        private NpcTemplate m_Template;
+
+        /// <summary>
+        /// Template aus <see cref="BindTemplate"/> (Entry, Elite/Boss, Loot-Felder);
+        /// <c>null</c> fuer NPCs ohne FLARE-Template.
+        /// </summary>
+        public NpcTemplate Template => m_Template;
+
+        /// <summary>Gerolltes Level dieses NPCs (aus <see cref="UnitStats.Level"/>).</summary>
+        public int Level => m_Stats != null ? m_Stats.Level : 0;
+
+        private void HandleServerDied(UnitStats killer)
         {
             m_ServerDead = true;
             m_CurrentTarget = null;
+            ServerRaiseKill(killer);
             ClearThreatAndNotify();
             ResetSpellRuntimeTimers();
             m_State = NpcAIState.Dead;
+            m_Respawn.Start(Time.time, m_Spawn.RespawnSeconds);
             PlayDieClientRpc();
         }
 
         /// <summary>
-        /// Server-only: hebt den Dead-State eines NPCs ohne Home-Teleport auf.
-        /// Wird von spellbasierten Wiederbelebungen genutzt.
+        /// Meldet den Tod an <see cref="NpcKillNotifier"/>, solange die Threat-Tabelle
+        /// die beteiligten Spieler noch kennt.
+        /// </summary>
+        /// <param name="killer">Einheit mit dem toedlichen Treffer oder <c>null</c>.</param>
+        private void ServerRaiseKill(UnitStats killer)
+        {
+            if (!NpcKillNotifier.HasSubscribers)
+            {
+                return;
+            }
+
+            m_Threat.CopyUnitIds(m_ThreatUnitIdsBuffer);
+            List<ICombatUnit> participants = new(m_ThreatUnitIdsBuffer.Count + 1);
+            for (int i = 0; i < m_ThreatUnitIdsBuffer.Count; i++)
+            {
+                if (NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(m_ThreatUnitIdsBuffer[i], out NetworkObject source)
+                    && source != null
+                    && source.TryGetComponent(out UnitStats unit))
+                {
+                    NpcKillNotifier.AddPlayerParticipant(participants, unit);
+                }
+            }
+            m_ThreatUnitIdsBuffer.Clear();
+            NpcKillNotifier.AddPlayerParticipant(participants, killer);
+
+            NpcKillNotifier.Raise(new NpcKill(this, killer, participants));
+        }
+
+        /// <summary>
+        /// Server-only: hebt den Dead-State eines NPCs an seiner aktuellen Position auf.
+        /// Wird von spellbasierten Wiederbelebungen und vom Respawn (<see cref="ServerRespawn"/>,
+        /// der den NPC vorher nach Hause setzt) genutzt.
         /// </summary>
         public void ServerHandleExternalRevive()
         {
@@ -71,6 +119,8 @@ namespace Riftstorm.Game.Npc
             m_CurrentTarget = null;
             ClearThreatAndNotify();
             ResetSpellRuntimeTimers();
+            m_Respawn.Cancel();
+            m_Wander.Stagger(Time.time);
             m_State = NpcAIState.Idle;
             m_ServerPosition.Value = transform.position;
             m_ServerMoving.Value = false;
@@ -96,6 +146,32 @@ namespace Riftstorm.Game.Npc
             }
 
             m_ThreatUnitIdsBuffer.Clear();
+        }
+
+        /// <summary>
+        /// Server-only: vergisst die Einheit <paramref name="unitId"/> (Stealth). Entfernt ihren
+        /// Threat, bricht einen Cast auf sie ab und gibt sie als Ziel frei; ohne weiteren
+        /// Threat evadiert <see cref="UpdateCombat"/> nach Hause.
+        /// </summary>
+        /// <param name="unitId"><c>NetworkObjectId</c> der Einheit.</param>
+        internal void ServerDropThreat(ulong unitId)
+        {
+            if (!IsServer)
+            {
+                return;
+            }
+            if (m_Threat.RemoveThreat(unitId))
+            {
+                SendThreatToSource(unitId, 0);
+            }
+            if (m_CastInProgress && m_CastTarget != null && m_CastTarget.NetworkObjectId == unitId)
+            {
+                CancelActiveCast();
+            }
+            if (m_CurrentTarget != null && m_CurrentTarget.NetworkObjectId == unitId)
+            {
+                m_CurrentTarget = null;
+            }
         }
 
         private void MirrorThreatToSource(ulong sourceGuid)

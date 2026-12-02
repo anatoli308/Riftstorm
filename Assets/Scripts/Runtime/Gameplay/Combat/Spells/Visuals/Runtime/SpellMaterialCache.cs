@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
 {
@@ -16,11 +17,11 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
     /// (<c>Sprites/Default</c>, Alpha-Blend) zurueck.
     /// </para>
     /// <para>
-    /// <see cref="SpellVisualBlend.Additive"/> nutzt
+    /// <see cref="SpellVisualBlend.Additive"/> und <see cref="SpellVisualBlend.Screen"/> nutzen
     /// <c>Riftstorm/SpellSpriteAdditive</c> aus
-    /// <c>Assets/Art/Shaders/SpellSpriteAdditive.shader</c>. Fehlt der Shader
-    /// (z. B. ausgeschlossen aus dem Build), wird einmalig gewarnt und ein
-    /// Fallback-Material auf <c>Sprites/Default</c> verwendet.
+    /// <c>Assets/Art/Shaders/SpellSpriteAdditive.shader</c> mit unterschiedlichem
+    /// Quell-Blendfaktor. Fehlt der Shader (z. B. ausgeschlossen aus dem Build),
+    /// wird einmalig gewarnt und ein Fallback-Material auf <c>Sprites/Default</c> verwendet.
     /// </para>
     /// </remarks>
     public static class SpellMaterialCache
@@ -28,7 +29,10 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
         private const string k_AdditiveShader = "Riftstorm/SpellSpriteAdditive";
         private const string k_FallbackShader = "Sprites/Default";
 
+        private static readonly int s_SrcBlendId = Shader.PropertyToID("_SrcBlend");
+
         private static Material s_Additive;
+        private static Material s_Screen;
         private static bool s_AdditiveWarned;
 
         /// <summary>Liefert das Material fuer <paramref name="blend"/>; <c>null</c> bedeutet "SpriteRenderer-Default verwenden".</summary>
@@ -37,16 +41,18 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
             switch (blend)
             {
                 case SpellVisualBlend.Additive:
-                    return GetAdditive();
+                    return GetOrCreate(ref s_Additive, "SpellSpriteAdditive (cached)", BlendMode.SrcAlpha);
+                case SpellVisualBlend.Screen:
+                    return GetOrCreate(ref s_Screen, "SpellSpriteScreen (cached)", BlendMode.OneMinusDstColor);
                 case SpellVisualBlend.Default:
                 default:
                     return null;
             }
         }
 
-        private static Material GetAdditive()
+        private static Material GetOrCreate(ref Material cached, string materialName, BlendMode sourceFactor)
         {
-            if (s_Additive != null) { return s_Additive; }
+            if (cached != null) { return cached; }
 
             Shader shader = Shader.Find(k_AdditiveShader);
             if (shader == null)
@@ -63,8 +69,12 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
                 if (shader == null) { return null; }
             }
 
-            s_Additive = new Material(shader) { name = "SpellSpriteAdditive (cached)" };
-            return s_Additive;
+            cached = new Material(shader) { name = materialName };
+            if (cached.HasProperty(s_SrcBlendId))
+            {
+                cached.SetFloat(s_SrcBlendId, (float)sourceFactor);
+            }
+            return cached;
         }
     }
 }

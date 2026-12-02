@@ -12,7 +12,8 @@ timestamp does not make an old architecture claim authoritative.
 | Architecture / lifecycle / authority | [Architecture](ARCHITECTURE.md) |
 | Implemented, verified and open work | [Project Status](PROJECT_STATUS.md) |
 | FLARE layers / animation / coordinates | [Animation](ANIMATION.md) |
-| Combat stats, hit rolls and damage formulas | [Combat](COMBAT.md) |
+| Combat rules: tuning files, stats, hit rolls, spell effects, mechanics, NPC combat behaviour | [Combat](COMBAT.md) |
+| Character creation, levels, known spells, items, drops, ground loot, inventory | [Progression and Items](PROGRESSION_AND_ITEMS.md) |
 | Browser client, content shipping, WebSockets | [Web Build](WEB_BUILD.md) |
 | Versioning, release publishing, game host deployment | [Distribution](DISTRIBUTION.md) |
 | Copilot prompts / local and CI checks | [AI Workflow](AI_WORKFLOW.md) |
@@ -38,4 +39,4 @@ Review the affected owning document, change code and documentation together, run
 relevant checks and record their limits. Structural checks cannot prove runtime
 semantics; do not change historical dates to hide that distinction.
 
-Reviewed: 2026-12-02 (map entry); 2026-11-30
+Reviewed: 2026-12-02 (map, combat and progression entries); 2026-11-30

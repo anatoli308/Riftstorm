@@ -4,21 +4,21 @@ using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Riftstorm.Core.Content;
 using UnityEngine;
-using UnityEngine.Networking;
 
 namespace Riftstorm.Gameplay.Combat.Spells.Visuals
 {
     /// <summary>
     /// Scant <c>StreamingAssets/spells/animations/</c> und lädt jedes
     /// <c>*.json</c> als <see cref="SpellAnimationDefinition"/> in einen
-    /// <see cref="SpellAnimationCatalog"/>. Reiner Service (kein MonoBehaviour);
+    /// <see cref="SpellAnimationCatalog"/>, dazu die Power-Sheets aus
+    /// <c>StreamingAssets/powers/</c> (<see cref="PowerSheetCatalogLoader"/>). Reiner Service (kein MonoBehaviour);
     /// wird im <c>ApplicationEntryPoint</c> per <c>ServiceLocator.Register</c>
     /// bereitgestellt.
     /// </summary>
     /// <remarks>
     /// Gelistet wird über <see cref="RuntimeContent"/> (Verzeichnis oder, im
     /// Browser, der Content-Index); die Inhalte werden über
-    /// <see cref="UnityWebRequest"/> gelesen.
+    /// <c>UnityWebRequest</c> gelesen.
     /// </remarks>
     public sealed class SpellAnimationCatalogLoader
     {
@@ -26,6 +26,7 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
         public const string DefaultSubFolder = "spells/animations";
 
         private readonly string m_AbsoluteFolder;
+        private readonly string m_PowerSheetFolder;
         private SpellAnimationCatalog m_Cached;
 
         /// <summary>Geladener Ordner (zum Debuggen / Logging).</summary>
@@ -46,9 +47,13 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
         /// <summary>
         /// Erzeugt einen Loader mit explizitem absolutem Ordner-Pfad.
         /// </summary>
-        public SpellAnimationCatalogLoader(string absoluteFolder)
+        /// <param name="absoluteFolder">Ordner der Animations-JSON.</param>
+        /// <param name="powerSheetFolder">Ordner der Power-Sheets; <c>null</c> = <c>StreamingAssets/powers</c>.</param>
+        public SpellAnimationCatalogLoader(string absoluteFolder, string powerSheetFolder = null)
         {
             m_AbsoluteFolder = absoluteFolder;
+            m_PowerSheetFolder = powerSheetFolder
+                ?? Path.Combine(Application.streamingAssetsPath, PowerSheetDefinition.Folder);
         }
 
         /// <summary>
@@ -74,7 +79,7 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
 
             foreach (string file in files)
             {
-                string jsonText = await ReadTextAsync(file);
+                string jsonText = await SpellDataOverlay.ReadTextAsync(file);
                 if (jsonText == null)
                 {
                     errors++;
@@ -105,8 +110,8 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
                 defs.Add(def);
             }
 
-            m_Cached = new SpellAnimationCatalog(defs);
-            Debug.Log($"[SpellAnimationCatalogLoader] {m_Cached.Count} Animationen geladen aus {m_AbsoluteFolder} (errors: {errors})");
+            m_Cached = new SpellAnimationCatalog(defs, await PowerSheetCatalogLoader.LoadAsync(m_PowerSheetFolder));
+            Debug.Log($"[SpellAnimationCatalogLoader] {m_Cached.Count} Animationen geladen aus {m_AbsoluteFolder} (errors: {errors}), {m_Cached.PowerSheets.Count} Power-Sheets");
             return m_Cached;
         }
 
@@ -121,30 +126,6 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
         public void ClearCache()
         {
             m_Cached = null;
-        }
-
-        private static async Task<string> ReadTextAsync(string path)
-        {
-            using UnityWebRequest req = UnityWebRequest.Get(FileUri(path));
-            UnityWebRequestAsyncOperation op = req.SendWebRequest();
-            while (!op.isDone)
-            {
-                await Task.Yield();
-            }
-            if (req.result != UnityWebRequest.Result.Success)
-            {
-                return null;
-            }
-            return req.downloadHandler.text;
-        }
-
-        private static string FileUri(string absolutePath)
-        {
-            if (absolutePath.Contains("://"))
-            {
-                return absolutePath;
-            }
-            return "file:///" + absolutePath.Replace('\\', '/');
         }
     }
 }

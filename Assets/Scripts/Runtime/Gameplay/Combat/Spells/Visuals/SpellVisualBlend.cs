@@ -6,18 +6,18 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
     /// <c>spranim2_blend</c>.
     /// </summary>
     /// <remarks>
-    /// Annahme der Source-Mapping (Stand: Phase-2-Port):
-    /// <list type="bullet">
-    ///   <item><c>-1</c>, <c>0</c> &#8594; <see cref="Default"/> (Sprites/Default-Material, Alpha-Blend).</item>
-    ///   <item><c>1</c>            &#8594; <see cref="Additive"/> (One/One, ueber <c>Riftstorm/SpellSpriteAdditive</c>-Shader).</item>
-    /// </list>
-    /// Weitere Modi (Multiply etc.) werden bei Bedarf ergaenzt.
+    /// Die Quelle zaehlt Alpha = 0, Multiply = 1, Add = 2, Screen = 3, None = 4;
+    /// <c>-1</c> heisst "nicht gesetzt". Die Zuordnung steht in
+    /// <see cref="SpellVisualResolver.DecodeBlend"/>. Multiply und None kommen in
+    /// den Daten nicht vor und werden wie Alpha gezeichnet.
     /// </remarks>
     public enum SpellVisualBlend
     {
         /// <summary>Standard-Alpha-Blending (Default-Sprite-Material).</summary>
         Default = 0,
-        /// <summary>Additive Blending (One/One); typisch fuer Glows/Impacts.</summary>
+        /// <summary>Additives Blending (SrcAlpha/One).</summary>
         Additive = 1,
+        /// <summary>Screen-Blending (OneMinusDstColor/One): hellt auf, ohne auszubrennen.</summary>
+        Screen = 2,
     }
 }

@@ -17,7 +17,7 @@ namespace Riftstorm.Gameplay.Combat
         /// </summary>
         [JsonProperty("id")] public string Id;
 
-        /// <summary>Kategorie. Bestimmt Attack-Animation (Swing vs. Shoot).</summary>
+        /// <summary>Kategorie. Bestimmt die Pose (Swing vs. Shoot) und den Waffen-Skill.</summary>
         [JsonProperty("type")]
         [JsonConverter(typeof(StringEnumConverter))]
         public WeaponType Type;
@@ -32,29 +32,14 @@ namespace Riftstorm.Gameplay.Combat
         [JsonConverter(typeof(StringEnumConverter))]
         public Handedness Handedness = Handedness.OneHanded;
 
-        /// <summary>Cooldown zwischen zwei Attacken in Sekunden.</summary>
-        [JsonProperty("attack_cooldown")] public float AttackCooldown = 1f;
-
-        /// <summary>Reichweite in Unity-Weltunits (Melee ≈ 1.5, Ranged 10+).</summary>
-        [JsonProperty("range")] public float Range = 1.5f;
-
         /// <summary>
-        /// Front-Arc in Grad, in dem der Angriff zugelassen wird (gemessen um
-        /// die Forward-Achse des Angreifers). 360 = kein Constraint, 180 =
-        /// vorderer Halbkreis, 60 = enger Schusskegel. Server prüft das
-        /// via Dot-Produkt zwischen <c>transform.forward</c> und der 2D-
-        /// Richtung zum Ziel.
+        /// Intervall zwischen zwei Auto-Attacks in Sekunden, vor Stats und Auren
+        /// (<see cref="SwingTimerRules"/>).
         /// </summary>
-        [JsonProperty("front_arc_deg")] public float FrontArcDeg = 180f;
+        [JsonProperty("attack_cooldown")] public float AttackCooldown = 1f;
 
         /// <summary>Basis-Schaden pro Treffer (server-seitig).</summary>
         [JsonProperty("base_damage")] public int BaseDamage = 10;
-
-        /// <summary>
-        /// Relativer Frame-Anteil (0..1), bei dem der Server den Treffer auflöst
-        /// (Hitscan / Overlap-Check). Standard 0.5 = Mitte der Anim.
-        /// </summary>
-        [JsonProperty("hit_resolve_progress")] public float HitResolveProgress = 0.5f;
 
         /// <summary>True, wenn die Attacke ein Fernkampfschuss ist (Bow / Crossbow / Gun).</summary>
         [JsonIgnore]
@@ -63,21 +48,5 @@ namespace Riftstorm.Gameplay.Combat
         /// <summary>True, wenn die Waffe beidhaendig gefuehrt wird und damit den Offhand-Slot blockiert.</summary>
         [JsonIgnore]
         public bool IsTwoHanded => Handedness == Handedness.TwoHanded;
-
-        /// <summary>
-        /// Wählt die passende Attack-Animation für eine Waffenkategorie.
-        /// Regel: Bow/Crossbow/Gun → <see cref="CombatAnim.Shoot"/>, sonst <see cref="CombatAnim.Swing"/>.
-        /// </summary>
-        public static CombatAnim PickAttackAnim(WeaponType type)
-        {
-            return type switch
-            {
-                WeaponType.Bow or WeaponType.Crossbow or WeaponType.Gun => CombatAnim.Shoot,
-                _ => CombatAnim.Swing,
-            };
-        }
-
-        /// <summary>Convenience: liefert die Attack-Animation dieser Definition.</summary>
-        public CombatAnim AttackAnim => PickAttackAnim(Type);
     }
 }

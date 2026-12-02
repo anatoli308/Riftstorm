@@ -28,9 +28,8 @@ namespace Riftstorm.Gameplay.Combat
         int Level { get; }
 
         /// <summary>
-        /// XZ-Radius der Trefferhuelle in Worldunits. Wird vom Server zur
-        /// Range-Pruefung addiert (<c>weapon.Range + HitRadius</c>) und vom
-        /// owner-seitigen Selection-Ring als visuelle Hitbox uebernommen.
+        /// Radius der Trefferhuelle in Worldunits. Die NPC-AI rechnet ihn in ihre
+        /// Reichweiten-Pruefung ein; der owner-seitige Selection-Ring zeichnet ihn.
         /// </summary>
         float HitRadius { get; }
 
@@ -71,21 +70,30 @@ namespace Riftstorm.Gameplay.Combat
         /// (z.B. Aimed Shot).</summary>
         int BaseRangedWeaponDamage => 0;
 
-        /// <summary>Melee-Crit-Chance in Prozent (additiv auf <c>BaseCritChance</c>),
+        /// <summary>
+        /// Intervall zwischen zwei Nahkampf-Auto-Attacks in Millisekunden, inklusive Waffe,
+        /// Stats und Auren (<see cref="SwingTimerRules"/>).
+        /// </summary>
+        int MeleeAttackIntervalMs => SwingTimerRules.FallbackIntervalMs;
+
+        /// <summary>Intervall zwischen zwei Fernkampf-Auto-Attacks in Millisekunden, analog zu <see cref="MeleeAttackIntervalMs"/>.</summary>
+        int RangedAttackIntervalMs => SwingTimerRules.FallbackIntervalMs;
+
+        /// <summary>Melee-Crit-Chance in Prozent (additiv auf <see cref="CombatTuning.CritBaseChancePercent"/>),
         /// konsumiert von <see cref="CombatFormulas.RollPhysicalHit"/> fuer Nahkampf.</summary>
         int MeleeCritChance => 0;
 
-        /// <summary>Ranged-Crit-Chance in Prozent (additiv auf <c>BaseCritChance</c>),
+        /// <summary>Ranged-Crit-Chance in Prozent (additiv auf <see cref="CombatTuning.CritBaseChancePercent"/>),
         /// konsumiert von <see cref="CombatFormulas.RollPhysicalHit"/> fuer Fernkampf.</summary>
         int RangedCritChance => 0;
 
-        /// <summary>Spell-Crit-Chance in Prozent (additiv auf <c>BaseCritChance</c>),
+        /// <summary>Spell-Crit-Chance in Prozent (additiv auf <see cref="CombatTuning.CritBaseChancePercent"/>),
         /// konsumiert von <see cref="CombatFormulas.RollSpellHit"/> und
         /// <see cref="CombatFormulas.CalculateSpellHeal"/>.</summary>
         int SpellCritChance => 0;
 
         /// <summary>Trefferchance-Bonus fuer Nahkampf in Prozent (Riftstorm-Erweiterung:
-        /// Waffen-Skill / <see cref="CombatFormulas.SkillPerHitPercent"/>).</summary>
+        /// Waffen-Skill / <see cref="CombatTuning.HitWeaponSkillPerPercent"/>).</summary>
         int MeleeHitBonus => 0;
 
         /// <summary>Trefferchance-Bonus fuer Fernkampf in Prozent, analog zu
@@ -185,13 +193,19 @@ namespace Riftstorm.Gameplay.Combat
         /// <summary>Summe aller <c>ModifyDamageDealtPct</c>-Auren auf dem Caster.</summary>
         int DamageDealtPctMod => 0;
 
+        /// <summary>
+        /// Wie <see cref="DamageDealtPctMod"/>, aber nur Auren, deren Schul-Maske die Schule
+        /// <paramref name="schoolIndex"/> abdeckt (Index wie bei <see cref="GetDamageReceivedPctMod"/>).
+        /// </summary>
+        int GetDamageDealtPctMod(int schoolIndex) => DamageDealtPctMod;
+
         /// <summary>Summe aller <c>ModifyDamageReceivedPct</c>-Auren auf dem Opfer.</summary>
         int DamageReceivedPctMod => 0;
 
         /// <summary>
         /// Wie <see cref="DamageReceivedPctMod"/>, aber gefiltert auf die
-        /// Schadens-Schule (<paramref name="schoolIndex"/>: 0 = Physical, 1 =
-        /// Fire, …). Auren mit Schul-Maske 0 gelten fuer alle Schulen, sonst
+        /// Schadens-Schule (<paramref name="schoolIndex"/>: 0 oder 1 = Physical, 2 = Frost,
+        /// 3 = Fire, 4 = Shadow, 5 = Holy). Auren mit Schul-Maske 0 gelten fuer alle Schulen, sonst
         /// nur bei passendem Masken-Bit (z. B. Fortification Maske 1 = nur
         /// Physical). Default reicht die schul-agnostische Summe durch.
         /// </summary>

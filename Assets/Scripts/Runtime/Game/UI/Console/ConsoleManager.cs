@@ -102,6 +102,10 @@ namespace Riftstorm.Game.UI.Console
             m_ActiveState.RegisterCommand(new InventoryCommand());
             m_ActiveState.RegisterCommand(new EquipCommand());
             m_ActiveState.RegisterCommand(new UnequipCommand());
+            m_ActiveState.RegisterCommand(new LevelCommand());
+            m_ActiveState.RegisterCommand(new ExperienceCommand());
+            m_ActiveState.RegisterCommand(new LearnCommand());
+            m_ActiveState.RegisterCommand(new PointsCommand());
         }
 
         private void OnCommandSubmitted(string raw)

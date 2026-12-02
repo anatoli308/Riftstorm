@@ -19,10 +19,14 @@
   "slotPressTexture": "interface/icons/gameicon40_press",
 
   "countFontSize": 16,
+  "qualityBorderWidth": 2,
 
   "goldLeft": 30,
   "goldBottom": 24,
   "goldFontSize": 26,
+  "goldIconTexture": "item_icons/icon_item_coin01",
+  "goldIconSize": 28,
+  "goldIconSpacing": 6,
 
   "toggleBinding": "<Keyboard>/i",
 

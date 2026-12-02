@@ -15,10 +15,9 @@ namespace Riftstorm.Game.UI
     /// Unterstuetzte Tokens (Inventar aus <c>StreamingAssets/spells/_templates.json</c>):
     /// </para>
     /// <list type="bullet">
-    ///   <item><c>$E1min</c>, <c>$E2min</c>, <c>$E3min</c> &#8212; Min-Wert (Data1) des Effekts, ueber <see cref="SpellTemplate.Effect1ScaleFormula"/> skaliert.</item>
-    ///   <item><c>$E1max</c>, <c>$E2max</c>, <c>$E3max</c> &#8212; Max-Wert (Data2; Fallback Data1), skaliert.</item>
+    ///   <item><c>$E1min</c>, <c>$E1max</c> (Slots 1..9) &#8212; die Zahlen des Servers (<see cref="SpellEffectValueRules.DisplayRange"/>): bei Schaden und Heilung die Grenzen des Wurfs, bei periodischen Auren Betrag je Tick und Summe ueber die Dauer, sonst der Effekt-Wert.</item>
     ///   <item><c>$E1D1</c>..<c>$E3D3</c> &#8212; Rohwert eines beliebigen Data-Feldes (ungescalt).</item>
-    ///   <item><c>$E1</c>, <c>$E2</c>, <c>$E3</c> &#8212; Median (min+max)/2, skaliert. Praktisch wenn die DB nur einen kombinierten Token nutzt.</item>
+    ///   <item><c>$E1</c>, <c>$E2</c>, <c>$E3</c> &#8212; Mittel aus min und max.</item>
     ///   <item><c>$DUR</c> &#8212; Dauer aus <see cref="SpellTemplate.Duration"/>/<see cref="SpellTemplate.DurationFormula"/>, formatiert als &quot;X sec&quot; oder &quot;Y min&quot;.</item>
     /// </list>
     /// <para>
@@ -113,27 +112,24 @@ namespace Riftstorm.Game.UI
             {
                 int slot = token[1] - '0';
                 SpellTemplateEffect eff = spell.GetEffect(slot);
+                SpellEffectValueRules.DisplayRange(spell, eff, caster, out int min, out int max);
 
+                // Negative Aura-Betraege (z. B. -50 % Cooldown) erscheinen als Absolutwert;
+                // das Vorzeichen steht im Beschreibungstext ("Reduces ... by").
                 if (token.Length == 2)
                 {
-                    int min = SpellUtils.CalculateEffectValueMin(eff, caster);
-                    int max = SpellUtils.CalculateEffectValueMax(eff, caster);
-                    // Negative Aura-Magnitudes (z.B. -50% Cooldown) im Tooltip
-                    // als Absolutwert anzeigen &#8212; der Vorzeichen-Kontext
-                    // ist im Beschreibungstext ("Reduces ... by") enthalten.
-                    int avg = (min + max) / 2;
-                    value = System.Math.Abs(avg).ToString();
+                    value = System.Math.Abs((min + max) / 2).ToString();
                     return true;
                 }
                 string suffix = token.Substring(2);
                 if (EqualsIgnoreCase(suffix, "min"))
                 {
-                    value = System.Math.Abs(SpellUtils.CalculateEffectValueMin(eff, caster)).ToString();
+                    value = System.Math.Abs(min).ToString();
                     return true;
                 }
                 if (EqualsIgnoreCase(suffix, "max"))
                 {
-                    value = System.Math.Abs(SpellUtils.CalculateEffectValueMax(eff, caster)).ToString();
+                    value = System.Math.Abs(max).ToString();
                     return true;
                 }
                 // $E<N>D<K> (K = 1..3) -> ungescalter Rohwert

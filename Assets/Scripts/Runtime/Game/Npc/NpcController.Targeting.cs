@@ -17,13 +17,10 @@ namespace Riftstorm.Game.Npc
 {
     public sealed partial class NpcController
     {
-        /// <summary>How far inside melee range a chasing NPC stops, in cells, so it does not jitter at the edge.</summary>
-        private const float k_ChaseStopMarginCells = 0.25f;
-
         /// <summary>
         /// Port von <c>NpcAI::findAggroTarget</c>: closest hostile player im
         /// Aggro-Radius. Source nutzt eine Entity-Map; wir scannen per
-        /// <see cref="Physics.OverlapSphereNonAlloc"/>, was funktional
+        /// <c>Physics2D.OverlapCircle</c>, was funktional
         /// aequivalent ist, solange Players Collider haben.
         /// </summary>
         private UnitStats FindAggroTarget()
@@ -32,11 +29,13 @@ namespace Riftstorm.Game.Npc
             filter.SetLayerMask(m_TargetLayerMask);
             filter.useTriggers = m_IncludeTriggers;
             // The overlap only collects candidates; the range itself is measured between the feet, in cells.
+            float aggroRange = AggroRange;
             int hits = Physics2D.OverlapCircle(
                 transform.position,
-                CellMapSpace.EnclosingWorldRadius(m_AggroRange),
+                CellMapSpace.EnclosingWorldRadius(aggroRange),
                 filter,
                 s_OverlapBuffer);
+            CandidateBufferWarning.ReportIfFull("NPC aggro scan", hits, s_OverlapBuffer.Length);
 
             UnitStats closest = null;
             float closestCells = float.PositiveInfinity;
@@ -64,9 +63,13 @@ namespace Riftstorm.Game.Npc
                 {
                     continue;
                 }
+                if (stats.IsStealthed)
+                {
+                    continue;
+                }
 
                 float cells = CellMapSpace.CellDistance(stats.transform.position - myPos);
-                if (cells <= m_AggroRange && cells < closestCells)
+                if (cells <= aggroRange && cells < closestCells)
                 {
                     closestCells = cells;
                     closest = stats;
@@ -84,23 +87,7 @@ namespace Riftstorm.Game.Npc
         private bool IsInMeleeRange(UnitStats target)
         {
             return target != null
-                && CellMapSpace.CellDistance(target.transform.position - transform.position) <= m_MeleeRange;
-        }
-
-        /// <summary>
-        /// True, wenn dieser NPC eine Fernkampfwaffe traegt (<c>ranged_weapon_value &gt; 0</c>)
-        /// und damit Ranged-Auto-Attacks ausfuehren darf.
-        /// </summary>
-        private bool HasRangedWeapon => m_RangedWeaponValue > 0;
-
-        /// <summary>
-        /// Skalare Reichweiten-Pruefung fuer Ranged-Auto-Attacks. Analog
-        /// <see cref="IsInMeleeRange"/>, aber mit <see cref="m_RangedRange"/>.
-        /// </summary>
-        private bool IsInRangedRange(UnitStats target)
-        {
-            return target != null
-                && CellMapSpace.CellDistance(target.transform.position - transform.position) <= m_RangedRange;
+                && CellMapSpace.CellDistance(target.transform.position - transform.position) <= MeleeRange;
         }
 
         /// <summary>
@@ -120,10 +107,10 @@ namespace Riftstorm.Game.Npc
                 return;
             }
 
-            // Stop a little inside melee range. The range is in cells; along one direction
-            // cells and world units differ by a constant factor.
+            // Stop a little inside melee range, so the NPC does not jitter at the edge. The range is
+            // in cells; along one direction cells and world units differ by a constant factor.
             float cellsPerUnit = CellMapSpace.CellDistance(diff) / dist;
-            float stopDistance = Mathf.Max(0.1f, (m_MeleeRange - k_ChaseStopMarginCells) / cellsPerUnit);
+            float stopDistance = Mathf.Max(0.1f, (MeleeRange - NpcTuning.Current.ChaseStopMarginCells) / cellsPerUnit);
             float step = Mathf.Max(0f, speed) * dt;
             float moveDist = Mathf.Min(step, Mathf.Max(0f, dist - stopDistance));
             if (moveDist <= 0f)
@@ -168,11 +155,12 @@ namespace Riftstorm.Game.Npc
         /// <summary>Port von <c>NpcAI::shouldLeash</c>: nur Distanz vom Home.</summary>
         private bool ShouldLeash()
         {
-            if (!m_HomeInitialized || m_LeashRange <= 0f)
+            float leashRange = LeashRange;
+            if (!m_HomeInitialized || leashRange <= 0f)
             {
                 return false;
             }
-            return CellMapSpace.CellDistance(transform.position - m_HomePosition) > m_LeashRange;
+            return CellMapSpace.CellDistance(transform.position - m_HomePosition) > leashRange;
         }
 
         /// <summary>Port von <c>NpcAI::isValidTarget</c>: nicht null, nicht tot.</summary>
@@ -210,7 +198,7 @@ namespace Riftstorm.Game.Npc
         // -------------------------------------------------------------------
 
         /// <summary>
-        /// NPC-Melee-Auto-Attack. Cooldown ueber <see cref="m_MeleeCooldownSec"/>,
+        /// NPC-Melee-Auto-Attack. Cooldown ueber <see cref="MeleeCooldownSec"/>,
         /// danach werden die Effekte von Spell 81 ("Melee Swing") ueber
         /// <see cref="SpellExecutor.ApplyAllEffectsAtImpact"/> angewendet. Der
         /// Schaden laeuft dadurch durch <see cref="SpellExecutor"/>/<see cref="CombatFormulas"/>
@@ -219,21 +207,16 @@ namespace Riftstorm.Game.Npc
         /// <para>
         /// Bewusst <b>kein</b> <see cref="SpellCaster.Validate"/>: Die NPC-AI hat
         /// die Reichweite bereits ueber <see cref="IsInMeleeRange"/> (NPC-eigene
-        /// <see cref="m_MeleeRange"/>) gegated. Die spieler-zentrische
-        /// Spell-Range-/Equipment-Validierung (Spell 81 traegt nur 2&#160;m
-        /// Source-Range, Spell 82 verlangt eine Ranged-Waffe) wuerde den
-        /// Auto-Attack sonst faelschlich blocken. Der eigene Attack-Timer bleibt
-        /// unabhaengig vom Spell-GCD, genau wie die Auto-Attack-Cadence des Spielers.
+        /// <see cref="MeleeRange"/>) gegated; die Reichweite von Spell 81
+        /// (130 px, knapp 2.9 Zellen) wuerde den Auto-Attack sonst am Rand der
+        /// NPC-Reichweite blocken. Der eigene Attack-Timer bleibt unabhaengig vom
+        /// Spell-GCD, genau wie die Auto-Attack-Cadence des Spielers. Das Gate
+        /// liest nur Server-Zeitstempel, damit Host und Dedicated Server gleich ticken.
         /// </para>
         /// </summary>
-        private void TryMeleeAttack(UnitStats target)
+        private void TryMeleeAttack(UnitStats target, float now)
         {
-            float now = Time.time;
-            if (now - m_LastAttackTime < m_MeleeCooldownSec)
-            {
-                return;
-            }
-            if (m_Visuals != null && m_Visuals.IsBusy)
+            if (now - m_LastAttackTime < MeleeCooldownSec || now < m_AttackLockUntil)
             {
                 return;
             }
@@ -250,43 +233,20 @@ namespace Riftstorm.Game.Npc
         }
 
         /// <summary>
-        /// NPC-Ranged-Auto-Attack (Riftstorm-Erweiterung; das Original besitzt
-        /// keine Ranged-AI). Teilt sich den Attack-Cooldown-Timer mit dem
-        /// Melee-Swing, nutzt aber <see cref="m_RangedCooldownSec"/> als Cadence
-        /// und wendet die Effekte von Spell 82 ("Ranged Attack") ueber
-        /// <see cref="SpellExecutor.ApplyAllEffectsAtImpact"/> an — dieselbe
-        /// Schadenspipeline wie der Spieler. Der RangedAtk-Effekt skaliert mit
-        /// dem Ranged-Waffenschaden des NPCs (siehe <see cref="UnitStats.SetWeaponDamage"/>).
-        /// <para>
-        /// Bewusst <b>kein</b> <see cref="SpellCaster.Validate"/>: Die NPC-AI hat
-        /// die Reichweite bereits ueber <see cref="IsInRangedRange"/> (NPC-eigene
-        /// <see cref="m_RangedRange"/>) gegated, und Spell 82 verlangt in der
-        /// Source eine equippte Ranged-Waffe (<c>BaseRangedWeaponDamage&gt;0</c>),
-        /// die NPCs nie als Item-Stat fuehren — die regulaere Validierung wuerde
-        /// den Schuss daher faelschlich als <c>NoRangedWeapon</c> blocken.
-        /// </para>
+        /// Grundangriff aus der Distanz: startet den Fernangriffs-Spell des NPCs
+        /// (<see cref="NpcRangedAttack"/>) ueber den normalen Cast-Pfad — Cast-Zeit, Projektil
+        /// und Interrupts wie bei jedem NPC-Spell, aber ohne Mana-Kosten
+        /// (<see cref="ServerIsBasicAttackCast"/>). Der Takt laeuft ab dem Start des
+        /// Angriffs, auch wenn der Cast nicht zustande kommt.
         /// </summary>
-        private void TryRangedAttack(UnitStats target)
+        private void TryRangedAttack(UnitStats target, float now)
         {
-            float now = Time.time;
-            if (now - m_LastAttackTime < m_RangedCooldownSec)
+            if (!m_Ranged.IsDue(now) || now < m_AttackLockUntil)
             {
                 return;
             }
-            if (m_Visuals != null && m_Visuals.IsBusy)
-            {
-                return;
-            }
-            if (m_Stats == null
-                || !SpellCatalogLoader.TryGetTemplate(k_RangedAutoAttackSpellId, out SpellTemplate spell)
-                || spell == null)
-            {
-                return;
-            }
-
-            SpellExecutor.ApplyAllEffectsAtImpact(m_Stats, spell, target, CastDestination.None);
-            m_LastAttackTime = now;
-            PlaySwingClientRpc(default);
+            m_Ranged.MarkStarted(now);
+            BeginCast(m_Ranged.Spell, target, k_NoSpellSlot);
         }
 
         // -------------------------------------------------------------------

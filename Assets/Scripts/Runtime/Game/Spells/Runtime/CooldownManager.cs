@@ -18,12 +18,12 @@ namespace Riftstorm.Game.Spells
 
     /// <summary>
     /// Per-Unit Cooldown-Tracking für Spells und Kategorien (Shared CDs) plus
-    /// globalem Cooldown (GCD). Schlüssel sind <see cref="int"/>-Entries
-    /// (analog <c>SpellTemplate.Entry</c>).
+    /// globalem Cooldown (GCD) und Swing-Timer der Auto-Attacks. Schlüssel sind
+    /// <see cref="int"/>-Entries (analog <c>SpellTemplate.Entry</c>).
     /// </summary>
     /// <remarks>
-    /// Server-only — Cooldowns leben auf dem Server, Clients sehen sie
-    /// optional über separate Sync-Pfade. Zeitquelle: monotone
+    /// Der Server ist autoritativ; der Owner-Client führt eine Kopie, die der
+    /// Server pro Cast spiegelt (Action-Bar, Auto-Attack-Wiederholung). Zeitquelle: monotone
     /// <see cref="Stopwatch"/>, prozessweit geteilt (entspricht
     /// <c>std::chrono::steady_clock</c>).
     /// </remarks>
@@ -40,6 +40,8 @@ namespace Riftstorm.Game.Spells
         readonly Dictionary<int, CooldownEntry> m_Cooldowns = new();
         readonly Dictionary<int, long> m_CategoryCooldowns = new();
         long m_GcdEndTime;
+        long m_SwingEndTime;
+        int m_SwingDurationMs;
 
         /// <summary>Anzahl aktiver Spell-Cooldowns (für Debug-Anzeige).</summary>
         public int ActiveCount => m_Cooldowns.Count;
@@ -89,6 +91,30 @@ namespace Riftstorm.Game.Spells
         /// <summary>True, wenn der globale Cooldown läuft.</summary>
         public bool IsOnGcd() => Now < m_GcdEndTime;
 
+        /// <summary>
+        /// Startet den Swing-Timer: bis zu seinem Ablauf beginnt kein weiterer Auto-Attack.
+        /// Er ist vom GCD unabhängig und gilt für Nah- und Fernkampf gemeinsam.
+        /// </summary>
+        /// <param name="durationMs">Dauer in Millisekunden; 0 oder weniger gibt den nächsten Auto-Attack sofort frei.</param>
+        public void StartSwingTimer(int durationMs)
+        {
+            m_SwingDurationMs = durationMs > 0 ? durationMs : 0;
+            m_SwingEndTime = Now + m_SwingDurationMs;
+        }
+
+        /// <summary>True, solange der Swing-Timer den nächsten Auto-Attack sperrt.</summary>
+        public bool IsOnSwingTimer() => Now < m_SwingEndTime;
+
+        /// <summary>Verbleibende Zeit des Swing-Timers in Millisekunden (0 = bereit).</summary>
+        public int GetRemainingSwingTimer()
+        {
+            long now = Now;
+            return now >= m_SwingEndTime ? 0 : (int)(m_SwingEndTime - now);
+        }
+
+        /// <summary>Dauer, mit der der Swing-Timer zuletzt gestartet wurde, in Millisekunden.</summary>
+        public int SwingTimerDurationMs => m_SwingDurationMs;
+
         /// <summary>True, wenn die geteilte Kategorie noch nicht bereit ist.</summary>
         public bool IsCategoryOnCooldown(int categoryId)
         {
@@ -121,12 +147,14 @@ namespace Riftstorm.Game.Spells
             return now >= m_GcdEndTime ? 0 : (int)(m_GcdEndTime - now);
         }
 
-        /// <summary>Setzt alle Cooldowns + GCD zurück.</summary>
+        /// <summary>Setzt alle Cooldowns, GCD und Swing-Timer zurück.</summary>
         public void ClearAll()
         {
             m_Cooldowns.Clear();
             m_CategoryCooldowns.Clear();
             m_GcdEndTime = 0;
+            m_SwingEndTime = 0;
+            m_SwingDurationMs = 0;
         }
 
         /// <summary>Setzt einen einzelnen Spell-Cooldown zurück.</summary>

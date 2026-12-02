@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using Riftstorm.Game.Combat;
+using Riftstorm.Game.Player;
 using Riftstorm.Game.Spells;
+using Riftstorm.Game.Spells.Projectiles;
 using Riftstorm.Game.Sprites;
 using Riftstorm.Gameplay.Combat;
 using Riftstorm.Gameplay.Combat.Spells.Visuals;
@@ -20,15 +22,42 @@ namespace Riftstorm.Game.Npc
         // Remote-Tick
         // -------------------------------------------------------------------
 
+        // Ab dieser Distanz (Welt-Units) springt ein Remote-NPC zur Server-Position.
+        private const float k_RemoteSnapDistance = 3f;
+        // Karenz, bevor eine Cast-Anzeige ohne Ende-Nachricht lokal ablaeuft.
+        private const float k_LocalCastTimeoutGraceSec = 0.5f;
+
         private void TickRemoteClient(float dt)
         {
             Vector3 target = m_ServerPosition.Value;
             Vector3 current = transform.position;
+            // Respawn und Teleport sind Spruenge, kein Weg: nicht quer ueber die Karte gleiten.
+            if (((Vector2)(target - current)).sqrMagnitude > k_RemoteSnapDistance * k_RemoteSnapDistance)
+            {
+                transform.position = target;
+                m_SmoothVelocity = Vector3.zero;
+                return;
+            }
             transform.position = Vector3.SmoothDamp(
                 current,
                 target,
                 ref m_SmoothVelocity,
                 m_RemoteSmoothTime);
+        }
+
+        /// <summary>
+        /// Lokale Anzeige auf jedem Peer: laesst den Leichnam nach seiner Zeit verschwinden und
+        /// beendet eine Cast-Anzeige, deren Ende-Nachricht ausblieb (NPC wurde mitten im Cast
+        /// ausgeblendet).
+        /// </summary>
+        private void TickLocalPresentation()
+        {
+            m_Corpse?.Tick(Time.time);
+            if (m_LocalCastActive
+                && Time.unscaledTime >= m_LocalCastStartUnscaled + m_LocalCastDurationSeconds + k_LocalCastTimeoutGraceSec)
+            {
+                EndLocalCast();
+            }
         }
 
         // -------------------------------------------------------------------
@@ -98,9 +127,9 @@ namespace Riftstorm.Game.Npc
         }
 
         /// <summary>
-        /// Bildet einen XZ-Bewegungsvektor auf FLARE's 8-Octant-Direction-Index ab
-        /// (0=W, 1=SW, 2=S, 3=SE, 4=E, 5=NE, 6=N, 7=NW). Z wird invertiert, weil
-        /// FLARE seine Y-Achse aus der Top-Down-Sicht ableitet (Sued = +Z in Unity).
+        /// Bildet einen XY-Bewegungsvektor auf FLARE's 8-Octant-Direction-Index ab
+        /// (0=W, 1=SW, 2=S, 3=SE, 4=E, 5=NE, 6=N, 7=NW). Y wird invertiert, weil
+        /// FLARE's Y-Achse nach unten waechst (Sued = -Y in Unity).
         /// Achtung: dieser Enum-Wert ist Riftstorm-spezifisch und unterscheidet
         /// sich vom source-server-Enum (S=0..SE=7). Atlas-Layout ist hier
         /// massgebend, NICHT die source-Reihenfolge.
@@ -139,66 +168,27 @@ namespace Riftstorm.Game.Npc
         {
             if (m_Visuals != null)
             {
-                m_Visuals.PlayCast();
+                // Schuss und Wurf zeigen die Waffen-Animation, alles andere die Cast-Pose.
+                SpellTemplate spell = SpellCatalogLoader.GetTemplateOrNull(spellEntry);
+                if (spell != null && SpellMechanicRules.IsAutoAttack(spell))
+                {
+                    m_Visuals.PlayShootOrSwing();
+                    TryPlayNpcSound("attack");
+                }
+                else
+                {
+                    m_Visuals.PlayCast();
+                }
             }
-            // Caster-Particles + Caster-Sound bei Cast-START auf allen Peers
-            // (analog Combat.PlayerCombat.BeginCastClientRpc).
+            // Caster-Particles, Casting-Kit-Sprites + Caster-Sound bei Cast-START auf
+            // allen Peers (analog Combat.PlayerCombat.BeginCastClientRpc).
             TryTriggerCasterParticles(spellEntry);
+            TryTriggerCasterSprites(spellEntry);
             TryTriggerCasterSound(spellEntry);
         }
 
         /// <summary>
-        /// Server-seitiger Fan-Out des Spell-Visuals nach erfolgreichem
-        /// <see cref="SpellExecutor.Execute(ICombatUnit,SpellTemplate,ICombatUnit)"/>.
-        /// Berechnet Source-/Target-<c>NetworkObjectId</c> und &#8212; fuer
-        /// Skillshots &#8212; einen gerichteten Flug-Endpunkt (Forward-Fallback,
-        /// identisch zur Spieler-Logik in
-        /// <c>Combat.PlayerCombat.ServerCompleteCast</c>) und ruft das
-        /// <see cref="PlaySpellVisualClientRpc"/> auf allen Peers (inkl. Host).
-        /// NPCs casten ausschliesslich auf Unit-Ziele (keine Boden-Destination),
-        /// daher gibt es keinen stationaeren Ground-AoE-Punkt
-        /// (<paramref name="castTarget"/>-Transform traegt das Visual).
-        /// </summary>
-        /// <param name="spellEntry">Katalog-ID des gecasteten Spells.</param>
-        /// <param name="spell">Aufgeloestes Spell-Template (fuer Skillshot/Range).</param>
-        /// <param name="castTarget">Aufgeloestes Cast-Ziel (kann der NPC selbst sein).</param>
-        private void ServerFanSpellVisual(int spellEntry, SpellTemplate spell, UnitStats castTarget)
-        {
-            if (!IsServer || spell == null || m_Stats == null)
-            {
-                return;
-            }
-
-            ulong sourceNetId = NetworkObject != null ? NetworkObject.NetworkObjectId : 0UL;
-            bool selfCast = ReferenceEquals(castTarget, m_Stats);
-            ulong targetNetId = (!selfCast && castTarget != null) ? castTarget.NetworkObjectId : 0UL;
-
-            Vector3 groundPoint = Vector3.zero;
-            bool hasGroundPoint = false;
-            if (spell.IsSkillshot)
-            {
-                // Skillshots haben kein Unit-Ziel-Transform fuer das Visual:
-                // gerichteter Flug-Endpunkt = Caster-Position + Richtung x Range.
-                // Richtung primaer zum Ziel, sonst aktuelle Server-Blickrichtung.
-                Vector3 origin = m_Stats.transform.position;
-                Vector3 dir = castTarget != null
-                    ? castTarget.transform.position - origin
-                    : m_ServerFacingVec;
-                dir.z = 0f;
-                if (dir.sqrMagnitude < 0.0001f) { dir = m_ServerFacingVec; dir.z = 0f; }
-                if (dir.sqrMagnitude < 0.0001f) { dir = Vector3.down; }
-                dir.Normalize();
-                float rangeMeters = SpellUtils.RangeToMeters(spell.Range);
-                if (rangeMeters <= 0f) { rangeMeters = k_FallbackSkillshotVisualRangeMeters; }
-                groundPoint = origin + dir * rangeMeters;
-                hasGroundPoint = true;
-            }
-
-            PlaySpellVisualClientRpc(spellEntry, sourceNetId, targetNetId, groundPoint, hasGroundPoint, 0);
-        }
-
-        /// <summary>
-        /// Client-seitiges Rendern des Spell-Visuals (Travel/Impact/Aura/Ground)
+        /// Client-seitiges Rendern des Spell-Visuals (Travel/Impact/Ground)
         /// fuer einen NPC-Cast. Spiegelt
         /// <c>Combat.PlayerCombat.PlaySpellCastClientRpc</c>: resolved Visual-Kit
         /// + Anim-Katalog, leitet die Travel-Speed aus der Spell-Geschwindigkeit
@@ -247,23 +237,35 @@ namespace Riftstorm.Game.Npc
 
             ParticleSystemCatalog particles = m_ParticleCatalogLoader?.GetCached();
 
-            Transform targetTransform = targetNetId != 0UL && targetNetId != sourceNetId
-                ? ResolveNetworkTransform(targetNetId)
-                : null;
+            // Ziel-Id 0 (oder der NPC selbst) heisst Self-Cast: der Impact spielt am NPC.
+            bool selfCast = targetNetId == 0UL || targetNetId == sourceNetId;
+            Transform targetTransform = selfCast ? null : ResolveNetworkTransform(targetNetId);
 
-            if (castSpell != null && castSpell.IsSkillshot && hasGroundPoint)
+            bool skillshot = castSpell != null && castSpell.IsSkillshot && hasGroundPoint;
+            // Ein Ziel, das dieser Client nicht kennt, bekommt kein Visual statt eines am NPC.
+            if (skillshot || selfCast || targetTransform != null)
             {
-                SpellVisualSpawner.SpawnDirectional(kit, anims, sourceTransform, groundPoint, particles);
-            }
-            else
-            {
-                SpellVisualSpawner.Spawn(kit, anims, sourceTransform, targetTransform, particles);
+                SpellVisualRequest request = new()
+                {
+                    Kit = kit,
+                    Animations = anims,
+                    Particles = particles,
+                    Source = sourceTransform,
+                    SourceHeight = UnitNameTag.ResolveHeadHeight(sourceTransform),
+                    Target = targetTransform,
+                    TargetHeight = UnitNameTag.ResolveHeadHeight(targetTransform),
+                    HasWorldTarget = skillshot,
+                    WorldTarget = groundPoint,
+                };
+                SpellVisualSpawner.Spawn(request);
             }
 
-            if (hasGroundPoint && (castSpell == null || !castSpell.IsSkillshot) && kit.Ground.HasAny)
+            // Ohne Cast-Destination liegt das Boden-Kit zu Fuessen des NPC (Flaechen-Spells um den Caster).
+            if ((castSpell == null || !castSpell.IsSkillshot) && kit.Ground.HasAny)
             {
-                float lifetime = groundDurationMs > 0 ? groundDurationMs * 0.001f : 0f;
-                SpellVisualSpawner.SpawnGround(kit.Ground, anims, groundPoint, lifetime, particles);
+                float lifetime = hasGroundPoint && groundDurationMs > 0 ? groundDurationMs * 0.001f : 0f;
+                Vector3 groundPosition = hasGroundPoint ? groundPoint : sourceTransform.position;
+                SpellVisualSpawner.SpawnGround(kit.Ground, anims, groundPosition, lifetime, particles);
             }
         }
 
@@ -285,25 +287,10 @@ namespace Riftstorm.Game.Npc
             SpellVisualKitMappingCatalog mappings = m_VisualKitMappingLoader?.GetCached();
             SpellVisualKitDefinitionCatalog defs = m_VisualKitDefinitionLoader?.GetCached();
             ParticleSystemCatalog particles = m_ParticleCatalogLoader?.GetCached();
-            if (mappings == null || defs == null || particles == null)
-            {
-                return;
-            }
-
-            if (!mappings.TryGet(spellEntry, out SpellVisualKitMapping mapping)
-                || mapping == null
-                || mapping.CastingKit == 0)
-            {
-                return;
-            }
-            if (!defs.TryGet(mapping.CastingKit, out SpellVisualKitDefinition kit)
-                || kit == null
-                || string.IsNullOrEmpty(kit.Psystem))
-            {
-                return;
-            }
-            string psName = ParticleSystemCatalog.StripPsi(kit.Psystem);
-            if (!particles.TryGet(psName, out ParticleSystemDefinition def) || def == null)
+            if (particles == null
+                || !SpellVisualResolver.TryGetCastingKit(spellEntry, mappings, defs, out SpellVisualKitDefinition kit)
+                || !particles.TryGet(kit.Psystem, out ParticleSystemDefinition def)
+                || def == null)
             {
                 return;
             }
@@ -312,7 +299,33 @@ namespace Riftstorm.Game.Npc
                 CasterParticleSpawner.Stop(m_ActiveCasterParticles);
                 m_ActiveCasterParticles = null;
             }
-            m_ActiveCasterParticles = CasterParticleSpawner.Spawn(def, transform, worldYOffset: 0f);
+            float heightPx = UnitNameTag.ResolveHeadHeight(this) * SpellVisualLayout.PixelsPerUnit;
+            Vector2 offset = SpellVisualLayout.ParticleOffset(kit.PsystemX, kit.PsystemY, heightPx);
+            m_ActiveCasterParticles = CasterParticleSpawner.Spawn(def, transform, offset);
+        }
+
+        /// <summary>
+        /// Spielt auf diesem Client die Sprite-Layer des Casting-Kits einmalig am NPC.
+        /// Spiegelt <c>Combat.PlayerCombat.TryTriggerCasterSprites</c>.
+        /// </summary>
+        private void TryTriggerCasterSprites(int spellEntry)
+        {
+            m_VisualKitMappingLoader ??= ServiceLocator.Get<SpellVisualKitMappingCatalogLoader>();
+            m_VisualKitDefinitionLoader ??= ServiceLocator.Get<SpellVisualKitDefinitionCatalogLoader>();
+            m_AnimationCatalogLoader ??= ServiceLocator.Get<SpellAnimationCatalogLoader>();
+
+            SpellVisualKitMappingCatalog mappings = m_VisualKitMappingLoader?.GetCached();
+            SpellVisualKitDefinitionCatalog defs = m_VisualKitDefinitionLoader?.GetCached();
+            if (!SpellVisualResolver.TryGetCastingKit(spellEntry, mappings, defs, out SpellVisualKitDefinition kit))
+            {
+                return;
+            }
+            SpellVisualSpawner.SpawnCasting(
+                SpellVisualResolver.ResolvePhase(kit.Id, defs),
+                transform,
+                UnitNameTag.ResolveHeadHeight(this),
+                m_AnimationCatalogLoader?.GetCached(),
+                FacingDirection);
         }
 
         /// <summary>
@@ -331,19 +344,8 @@ namespace Riftstorm.Game.Npc
 
             SpellVisualKitMappingCatalog mappings = m_VisualKitMappingLoader?.GetCached();
             SpellVisualKitDefinitionCatalog defs = m_VisualKitDefinitionLoader?.GetCached();
-            if (mappings == null || defs == null || m_SoundManager == null)
-            {
-                return;
-            }
-
-            if (!mappings.TryGet(spellEntry, out SpellVisualKitMapping mapping)
-                || mapping == null
-                || mapping.CastingKit == 0)
-            {
-                return;
-            }
-            if (!defs.TryGet(mapping.CastingKit, out SpellVisualKitDefinition kit)
-                || kit == null
+            if (m_SoundManager == null
+                || !SpellVisualResolver.TryGetCastingKit(spellEntry, mappings, defs, out SpellVisualKitDefinition kit)
                 || string.IsNullOrEmpty(kit.Sound))
             {
                 return;
@@ -394,18 +396,28 @@ namespace Riftstorm.Game.Npc
         [ClientRpc]
         private void HideCastBarClientRpc()
         {
-            m_LocalCastActive = false;
-            m_LocalCastSpellId = 0;
-            if (m_CastBarView != null)
-            {
-                m_CastBarView.End();
-            }
+            EndLocalCast();
+        }
+
+        /// <summary>Beendet die lokale Cast-Anzeige dieses Peers; ohne laufende Anzeige ein No-Op.</summary>
+        private void EndLocalCast()
+        {
             // Endlose Caster-PSystems (lifetime = -1) beim Cast-Ende stoppen,
             // damit sie nicht bis zum 8s-Cap weiterglitzern.
             if (m_ActiveCasterParticles != null)
             {
                 CasterParticleSpawner.Stop(m_ActiveCasterParticles);
                 m_ActiveCasterParticles = null;
+            }
+            if (!m_LocalCastActive)
+            {
+                return;
+            }
+            m_LocalCastActive = false;
+            m_LocalCastSpellId = 0;
+            if (m_CastBarView != null)
+            {
+                m_CastBarView.End();
             }
             LocalCastEnded?.Invoke();
         }

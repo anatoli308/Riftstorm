@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Riftstorm.Game.Combat;
 using Riftstorm.Game.UI;
+using Riftstorm.Game.World;
 using Tolik.Riftstorm.Runtime.Gameplay.Combat;
 using Unity.Netcode;
 using UnityEngine;
@@ -47,8 +48,8 @@ namespace Riftstorm.Game.Input
         [SerializeField] private LayerMask m_TargetMask = ~0;
 
         [Header("Tab-Target")]
-        [Tooltip("Maximale 2D-Reichweite (XZ) f\u00fcr Tab-Cycling. Au\u00dferhalb liegende Units werden ignoriert.")]
-        [SerializeField] private float m_TabTargetRange = 30f;
+        [Tooltip("Maximale Reichweite f\u00fcr Tab-Cycling in Kartenzellen. Au\u00dferhalb liegende Units werden ignoriert.")]
+        [SerializeField] private float m_TabTargetRangeCells = 40f;
 
         private readonly List<UnitStats> m_CycleBuffer = new(32);
 
@@ -158,7 +159,7 @@ namespace Riftstorm.Game.Input
                 }
             }
             Mouse mouse = Mouse.current;
-            if (mouse == null)
+            if (mouse == null || WorldPointerClaim.IsOverHud)
             {
                 ClearHover();
                 return;
@@ -238,8 +239,8 @@ namespace Riftstorm.Game.Input
         // -------------------------------------------------------------------------
 
         /// <summary>
-        /// Wechselt zum naechsten lebenden <see cref="UnitStats"/>-Ziel in 2D-Reichweite
-        /// (XZ). Sendet das Ergebnis ueber <see cref="TargetSelection.RequestSelectTargetServerRpc"/>
+        /// Wechselt zum naechsten lebenden <see cref="UnitStats"/>-Ziel in Reichweite
+        /// (Kartenzellen). Sendet das Ergebnis ueber <see cref="TargetSelection.RequestSelectTargetServerRpc"/>
         /// an den Server — der Lock-Indicator wird ueber das anschliessende
         /// <see cref="TargetSelection.CurrentTargetIdChanged"/>-Event gesetzt.
         /// </summary>
@@ -256,7 +257,6 @@ namespace Riftstorm.Game.Input
 
             m_CycleBuffer.Clear();
             Vector3 origin = m_OwnerNetworkObject.transform.position;
-            float maxSqr = m_TabTargetRange * m_TabTargetRange;
             Camera view = Camera.main;
 
             UnitStats[] all = Object.FindObjectsByType<UnitStats>(FindObjectsSortMode.None);
@@ -288,9 +288,7 @@ namespace Riftstorm.Game.Input
                 {
                     continue;
                 }
-                Vector3 d = candidate.transform.position - origin;
-                d.z = 0f;
-                if (d.sqrMagnitude > maxSqr)
+                if (CellMapSpace.CellDistance(candidate.transform.position - origin) > m_TabTargetRangeCells)
                 {
                     continue;
                 }
@@ -303,12 +301,12 @@ namespace Riftstorm.Game.Input
                 return;
             }
 
-            // Aufsteigend nach 2D-Distanz sortieren.
+            // Aufsteigend nach Zell-Distanz sortieren.
             m_CycleBuffer.Sort((a, b) =>
             {
-                Vector3 da = a.transform.position - origin; da.z = 0f;
-                Vector3 db = b.transform.position - origin; db.z = 0f;
-                return da.sqrMagnitude.CompareTo(db.sqrMagnitude);
+                float da = CellMapSpace.CellDistance(a.transform.position - origin);
+                float db = CellMapSpace.CellDistance(b.transform.position - origin);
+                return da.CompareTo(db);
             });
 
             // Aktuellen Index ueber das LOCK (server target) suchen \u2014 nicht ueber Hover.

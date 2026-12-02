@@ -1,11 +1,8 @@
 using System.Collections.Generic;
-using System.Text;
 using Riftstorm.Management.FontManagement;
 using Riftstorm.Game.Combat;
-using Riftstorm.Game.Items;
 using Riftstorm.Game.Spells;
 using Riftstorm.Gameplay.Combat;
-using Tolik.Riftstorm.Runtime.ApplicationLifecycle;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -182,7 +179,7 @@ namespace Riftstorm.Game.UI
             List<string> parts = new(4);
             if (tpl.Range > 0f)
             {
-                parts.Add($"Range {tpl.Range:0.#}m");
+                parts.Add($"Range {Mathf.RoundToInt(SpellUtils.RangeToCells(tpl.Range))}m");
             }
             if (!string.IsNullOrWhiteSpace(tpl.ManaFormula) && tpl.ManaFormula != "0")
             {
@@ -284,189 +281,5 @@ namespace Riftstorm.Game.UI
             return caster != null ? SpellTooltipFormatter.Format(raw, tpl, caster) : raw;
         }
 
-        // ---------------------------------------------------------------------
-        // Builder fuer Item-Tooltips (Inventory + Character)
-        // ---------------------------------------------------------------------
-
-        /// <summary>
-        /// Liefert den Anzeige-Namen eines Items, mit Fallback auf <c>#Entry</c>
-        /// wenn der Template-Name leer ist.
-        /// </summary>
-        public static string GetItemDisplayName(ItemTemplate tpl)
-        {
-            if (tpl == null)
-            {
-                return "?";
-            }
-            return string.IsNullOrWhiteSpace(tpl.Name) ? $"#{tpl.Entry}" : tpl.Name;
-        }
-
-        /// <summary>
-        /// Baut die Meta-Zeile fuer ein Item: Quality - Slot/Type - iLvl -
-        /// Required-Level. Leere Felder werden uebersprungen. Bullet-Separator
-        /// identisch zu <see cref="BuildSpellMeta(SpellTemplate)"/>.
-        /// </summary>
-        public static string BuildItemMeta(ItemTemplate tpl)
-        {
-            if (tpl == null)
-            {
-                return string.Empty;
-            }
-            List<string> parts = new(5);
-            parts.Add(GetItemQualityLabel(tpl.Quality));
-            string slotLabel = GetItemSlotLabel(tpl);
-            if (!string.IsNullOrEmpty(slotLabel))
-            {
-                parts.Add(slotLabel);
-            }
-            if (tpl.ItemLevel > 0)
-            {
-                parts.Add($"iLvl {tpl.ItemLevel}");
-            }
-            if (tpl.RequiredLevel > 0)
-            {
-                parts.Add($"Requires Level {tpl.RequiredLevel}");
-            }
-            return string.Join(" \u2022 ", parts);
-        }
-
-        /// <summary>
-        /// Baut den Beschreibungs-Block fuer ein Item: Stat-Boni (eine Zeile
-        /// pro <see cref="ItemTemplate.StatType1"/>..<c>StatType4</c>),
-        /// optional Flavor-Description und Vendor-Sell-Price. <see cref="StackCount"/>
-        /// wird ueber den Caller mit der aktuellen Stueckzahl gemerged (siehe
-        /// optionale Overload).
-        /// </summary>
-        public static string GetItemDescription(ItemTemplate tpl)
-        {
-            return GetItemDescription(tpl, count: 0);
-        }
-
-        /// <summary>
-        /// Variante mit aktueller Stueckzahl (z. B. Inventory-Stack). Zeigt
-        /// bei stackbaren Items zusaetzlich "Stack: N / Max". <paramref name="count"/>
-        /// = 0 unterdrueckt die Zeile.
-        /// </summary>
-        public static string GetItemDescription(ItemTemplate tpl, int count)
-        {
-            if (tpl == null)
-            {
-                return string.Empty;
-            }
-            StringBuilder sb = new(160);
-            AppendWeaponDamageLine(sb, tpl);
-            AppendItemStatLine(sb, tpl.StatType1, tpl.StatValue1);
-            AppendItemStatLine(sb, tpl.StatType2, tpl.StatValue2);
-            AppendItemStatLine(sb, tpl.StatType3, tpl.StatValue3);
-            AppendItemStatLine(sb, tpl.StatType4, tpl.StatValue4);
-            if (tpl.IsStackable && count > 1)
-            {
-                if (sb.Length > 0) { sb.Append('\n'); }
-                sb.Append("Stack: ").Append(count).Append(" / ").Append(tpl.StackCount);
-            }
-            if (!string.IsNullOrWhiteSpace(tpl.Description))
-            {
-                if (sb.Length > 0) { sb.Append('\n'); }
-                sb.Append(tpl.Description);
-            }
-            if (tpl.SellPrice > 0)
-            {
-                if (sb.Length > 0) { sb.Append('\n'); }
-                sb.Append("Sell: ").Append(tpl.SellPrice).Append('c');
-            }
-            return sb.ToString();
-        }
-
-        // ---- Item-Label-Helpers (Source: ItemDefines.h Quality + EquipSlot) ----
-
-        private static string GetItemQualityLabel(int quality) => quality switch
-        {
-            5 => "Legendary",
-            4 => "Epic",
-            3 => "Rare",
-            2 => "Uncommon",
-            1 => "Common",
-            _ => "Poor",
-        };
-
-        private static string GetItemSlotLabel(ItemTemplate tpl)
-        {
-            if (tpl.EquipType == EquipType.None)
-            {
-                return string.Empty;
-            }
-            // EquipSlot-Werte 1..11 sind deckungsgleich mit EquipType (Source-Parity),
-            // plus Ring2=12 als UI-Extra. Das Mapping ist ein direkter Cast; unbekannte
-            // Werte landen auf der EquipType-Repraesentation.
-            EquipSlot slot = tpl.EquipType.ToEquipSlot();
-            return System.Enum.IsDefined(typeof(EquipSlot), slot)
-                ? slot.ToString()
-                : $"Equip #{tpl.EquipType}";
-        }
-
-        private static void AppendItemStatLine(StringBuilder sb, int statTypeId, int value)
-        {
-            if (statTypeId <= 0 || value == 0)
-            {
-                return;
-            }
-            StatId id = (StatId)statTypeId;
-            string label = GetItemStatLabel(id, statTypeId);
-            if (sb.Length > 0) { sb.Append('\n'); }
-            string sign = value > 0 ? "+" : string.Empty;
-            sb.Append(sign).Append(value).Append(' ').Append(label);
-        }
-
-        /// <summary>
-        /// Liest die Waffen-Definition aus dem <see cref="WeaponCatalog"/> ueber
-        /// <see cref="ItemTemplate.Model"/> und h&#228;ngt eine Damage-/Speed-
-        /// Zeile an den Tooltip an. Nur fuer Waffen-Slots (EquipType=Mainhand/
-        /// Ranged) und nur wenn der Catalog bereits via ServiceLocator
-        /// verfuegbar ist (sonst stillschweigend &#252;berspringen — der reine
-        /// Stat-Block bleibt darunter sichtbar).
-        /// </summary>
-        private static void AppendWeaponDamageLine(StringBuilder sb, ItemTemplate tpl)
-        {
-            if (tpl == null || tpl.WeaponType <= 0 || string.IsNullOrEmpty(tpl.Model))
-            {
-                return;
-            }
-            WeaponCatalogLoader loader = ServiceLocator.Get<WeaponCatalogLoader>();
-            WeaponCatalog catalog = loader?.GetCached();
-            if (catalog == null || !catalog.TryGet(tpl.Model, out WeaponDefinition weapon) || weapon == null)
-            {
-                return;
-            }
-            if (sb.Length > 0) { sb.Append('\n'); }
-            sb.Append(weapon.BaseDamage).Append(" Damage");
-            if (weapon.AttackCooldown > 0f)
-            {
-                sb.Append("  (").Append(weapon.AttackCooldown.ToString("0.00")).Append("s)");
-                float dps = weapon.BaseDamage / weapon.AttackCooldown;
-                sb.Append("  ").Append(dps.ToString("0.0")).Append(" DPS");
-            }
-        }
-
-        private static string GetItemStatLabel(StatId id, int rawId) => id switch
-        {
-            StatId.Health => "Health",
-            StatId.ArmorValue => "Armor",
-            StatId.Strength => "Strength",
-            StatId.Agility => "Agility",
-            StatId.Willpower => "Willpower",
-            StatId.Intelligence => "Intelligence",
-            StatId.WeaponValue => "Weapon Damage",
-            StatId.RangedWeaponValue => "Ranged Damage",
-            StatId.MeleeCritical => "Melee Crit",
-            StatId.RangedCritical => "Ranged Crit",
-            StatId.SpellCritical => "Spell Crit",
-            StatId.DodgeRating => "Dodge",
-            StatId.BlockRating => "Block",
-            StatId.ResistFrost => "Frost Resist",
-            StatId.ResistFire => "Fire Resist",
-            StatId.ResistShadow => "Shadow Resist",
-            StatId.ResistHoly => "Holy Resist",
-            _ => $"Stat #{rawId}",
-        };
     }
 }

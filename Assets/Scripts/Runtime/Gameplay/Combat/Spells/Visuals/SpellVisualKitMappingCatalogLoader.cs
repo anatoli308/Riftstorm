@@ -1,9 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
-using Newtonsoft.Json;
 using UnityEngine;
-using UnityEngine.Networking;
 
 namespace Riftstorm.Gameplay.Combat.Spells.Visuals
 {
@@ -17,7 +15,8 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
     /// <remarks>
     /// Das JSON-Format ist ein Wurzel-Objekt mit Integer-String-Keys
     /// (<c>{"1": {...}, "2": {...}}</c>) und mirrort die Source-Tabelle
-    /// <c>spell_visual_kit</c>.
+    /// <c>spell_visual_kit</c>. Die optionale Datei <c>_visuals_riftstorm.json</c> wird
+    /// darueber gelegt (<see cref="SpellDataOverlay"/>).
     /// </remarks>
     public sealed class SpellVisualKitMappingCatalogLoader
     {
@@ -56,26 +55,10 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
         {
             if (m_Cached != null) { return m_Cached; }
 
-            string jsonText = await ReadTextAsync(m_AbsolutePath);
-            if (jsonText == null)
-            {
-                Debug.LogWarning($"[SpellVisualKitMappingCatalogLoader] _visuals.json nicht gefunden: {m_AbsolutePath}");
-                return null;
-            }
-
-            Dictionary<string, SpellVisualKitMapping> raw;
-            try
-            {
-                raw = JsonConvert.DeserializeObject<Dictionary<string, SpellVisualKitMapping>>(jsonText);
-            }
-            catch (JsonException ex)
-            {
-                Debug.LogError($"[SpellVisualKitMappingCatalogLoader] JSON-Parse-Fehler in {m_AbsolutePath}: {ex.Message}");
-                return null;
-            }
+            Dictionary<string, SpellVisualKitMapping> raw =
+                await SpellDataOverlay.LoadMergedAsync<SpellVisualKitMapping>(m_AbsolutePath, nameof(SpellVisualKitMappingCatalogLoader));
             if (raw == null)
             {
-                Debug.LogError($"[SpellVisualKitMappingCatalogLoader] Leerer Katalog in {m_AbsolutePath}");
                 return null;
             }
 
@@ -91,21 +74,6 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
         public void ClearCache()
         {
             m_Cached = null;
-        }
-
-        private static async Task<string> ReadTextAsync(string path)
-        {
-            using UnityWebRequest req = UnityWebRequest.Get(FileUri(path));
-            UnityWebRequestAsyncOperation op = req.SendWebRequest();
-            while (!op.isDone) { await Task.Yield(); }
-            if (req.result != UnityWebRequest.Result.Success) { return null; }
-            return req.downloadHandler.text;
-        }
-
-        private static string FileUri(string absolutePath)
-        {
-            if (absolutePath.Contains("://")) { return absolutePath; }
-            return "file:///" + absolutePath.Replace('\\', '/');
         }
     }
 }

@@ -1,0 +1,80 @@
+{
+  "image": "runes.png",
+  "animations": {
+    "power": {
+      "frames_count": 4,
+      "duration_ms": 533,
+      "type": "looped",
+      "frames": [
+        [
+          {
+            "x": 0,
+            "y": 267,
+            "w": 152,
+            "h": 87,
+            "ox": 62,
+            "oy": 43
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          {
+            "x": 186,
+            "y": 185,
+            "w": 176,
+            "h": 81,
+            "ox": 87,
+            "oy": 46
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          {
+            "x": 304,
+            "y": 266,
+            "w": 154,
+            "h": 85,
+            "ox": 91,
+            "oy": 44
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          {
+            "x": 0,
+            "y": 354,
+            "w": 147,
+            "h": 81,
+            "ox": 91,
+            "oy": 39
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ]
+    }
+  }
+}

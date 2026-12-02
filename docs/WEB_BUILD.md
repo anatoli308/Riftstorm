@@ -40,13 +40,19 @@ Browser läuft stattdessen:
 
 1. `RuntimeContent.PreloadAsync` lädt den Index und alle synchron gelesenen
    Dateien: `interface/`, Tabellen `_*.json`, `*.stats.json`,
-   `particles/particles.png` sowie `Art/interface`, `Art/item_icons` und
-   `Art/spell_icons`.
+   `particles/particles.png`, `combat/formulas.json`, `progression/`,
+   `maps/maps.json`, `maps/parallax.json` sowie `Art/interface`,
+   `Art/item_icons` und `Art/spell_icons`. Unter die `_`-Regel fallen auch die
+   am 2026-12-02 hinzugekommenen Tabellen: `npc/_scaling.json`,
+   `items/_drop_rules.json`, `_loot_visuals.json`, `_armor_visuals.json`,
+   `powers/_settings.json` und die Overlays `*_riftstorm.json`.
 2. TextureManager und SoundManager indexieren, die asynchronen Kataloge starten,
-   danach `RuntimeContent.MarkReady`.
+   danach `RuntimeContent.MarkReady`. Die Tuning- und Progression-Loader hängen
+   an `RunWhenReady` und laufen damit vor der Rollenlogik.
 3. Rollenlogik und Szenenfluss wie bisher.
-4. Im Hintergrund folgen `Art/spells` und `Art/spells2`. Bis sie da sind, liefert
-   `SpellSpriteCache` für diese Frames `null`.
+4. Im Hintergrund folgen `Art/spells`, `Art/spells2`, `Art/powers` (7,6 MB) und
+   `Art/misc/parallax` (1,3 MB). Bis sie da sind, liefert `SpellSpriteCache` für
+   diese Frames `null`, und ein Power-Sheet zeigt nichts.
 
 Code, der direkt nach dem Szenen-Load synchron Content liest (z. B.
 `SelectionIndicatorBootstrap`), hängt sich an `RuntimeContent.RunWhenReady`.
@@ -56,7 +62,8 @@ Ein Zugriff vor dem Index wird mit einer Warnung protokolliert und liefert
 Neue synchron gelesene Dateien müssen unter eine der Regeln aus Schritt 1 fallen,
 sonst fehlen sie im Browser. FLARE-Atlanten, Waffen-, Offhand- und
 Spell-Visual-Kataloge laden per `UnityWebRequest` bei Bedarf und brauchen keinen
-Preload.
+Preload; das gilt auch für die Loot-Atlanten (`loot/*.json`, `Art/loot`), die
+Power-Sheet-Beschreibungen (`powers/*.json`) und die Rüstungs-Atlanten.
 
 `SoundManager.PlayAtPoint` spielt, sobald der Clip geladen ist, und verwirft den
 Ton, wenn das länger als 0,75 Sekunden dauert. `GetClip` liefert nur bereits
@@ -146,8 +153,9 @@ Browser-Unterschiede zu prüfen.
   ([Distribution](DISTRIBUTION.md)). Der Game-Server selbst spricht kein TLS.
 - WebSockets laufen über TCP, auch für Standalone-Clients. Bei Paketverlust
   entstehen eher kurze Hänger als mit UDP.
-- Der Boot-Preload holt rund 800 Einzeldateien, der Hintergrund-Preload rund
-  2.300. Das ist über HTTP/1.1 langsam; Bündeln in wenige Pakete oder Atlanten
+- Der Boot-Preload holte am 2026-11-30 rund 800 Einzeldateien, der
+  Hintergrund-Preload rund 2.300; mit den Dateien vom 2026-12-02 sind es mehr,
+  ungezählt. Das ist über HTTP/1.1 langsam; Bündeln in wenige Pakete oder Atlanten
   ist offen.
 - Vorgeladene Dateien bleiben als Bytes im Speicher, darunter die Item-Tabelle
   mit rund 7 MB.
@@ -164,6 +172,9 @@ Browser-Unterschiede zu prüfen.
 
 ## Nachweis
 
-Siehe [Projektstatus](PROJECT_STATUS.md) für den geprüften Umfang.
+Siehe [Projektstatus](PROJECT_STATUS.md) für den geprüften Umfang. Die
+Preload-Listen wurden am 2026-12-02 erweitert, ohne dass ein Web-Build gebaut
+oder im Browser geladen wurde; ob Charakter-Formular, Progression, Loot,
+Power-Sheets und Parallax im Browser laden, ist ungeprüft.
 
-Reviewed: 2026-11-30
+Reviewed: 2026-12-02 (Start-Reihenfolge und Preload-Listen gegen den Code; kein Web-Build); 2026-11-30

@@ -1,5 +1,6 @@
 using System.Text;
 using NUnit.Framework;
+using Riftstorm.Core.Characters;
 using Riftstorm.Core.Web;
 using Riftstorm.Game.UI;
 using Tolik.Riftstorm.Runtime.ConnectionManagement;
@@ -13,32 +14,65 @@ namespace Riftstorm.Tests
     public sealed class ConnectionHandshakeTests
     {
         [Test]
-        public void Payload_RoundTripsVersionAndName()
+        public void Payload_RoundTripsVersionAndCharacter()
         {
-            byte[] payload = ConnectionPayload.Encode("0.1.0", "Älva");
+            CharacterChoice sent = new("Älva O'Neil", 1, 3, 0);
+            byte[] payload = ConnectionPayload.Encode("0.1.0", sent);
 
-            Assert.IsTrue(ConnectionPayload.TryDecode(payload, out string version, out string playerName));
+            Assert.IsTrue(ConnectionPayload.TryDecode(payload, out string version, out CharacterChoice received));
             Assert.AreEqual("0.1.0", version);
-            Assert.AreEqual("Älva", playerName);
+            Assert.AreEqual(sent, received);
+            Assert.LessOrEqual(payload.Length, ConnectionPayload.MaxBytes);
         }
 
         [Test]
         public void Payload_WithoutVersionIsRejected()
         {
             // Clients built before the handshake sent only the name.
-            Assert.IsFalse(ConnectionPayload.TryDecode(Encoding.UTF8.GetBytes("Player"), out _, out _));
+            Assert.IsFalse(ConnectionPayload.TryDecode(Encoding.UTF8.GetBytes("Player"), out string version, out _));
+            Assert.IsNull(version);
             Assert.IsFalse(ConnectionPayload.TryDecode(null, out _, out _));
             Assert.IsFalse(ConnectionPayload.TryDecode(new byte[0], out _, out _));
         }
 
         [Test]
+        public void Payload_OfAnOlderClientStillTellsItsVersion()
+        {
+            // Until the character creation a client sent "version\nname".
+            Assert.IsFalse(ConnectionPayload.TryDecode(Encoding.UTF8.GetBytes("0.0.9\nPlayer"), out string version, out _));
+            Assert.AreEqual("0.0.9", version);
+        }
+
+        [Test]
         public void Payload_OversizedOrInvalidBytesAreRejected()
         {
-            byte[] oversized = ConnectionPayload.Encode("0.1.0", new string('x', ConnectionPayload.MaxBytes));
+            byte[] oversized = ConnectionPayload.Encode("0.1.0", new CharacterChoice(new string('x', ConnectionPayload.MaxBytes), 0, 1, 0));
             byte[] invalidUtf8 = { 0x30, 0x0A, 0xFF, 0xFE };
 
             Assert.IsFalse(ConnectionPayload.TryDecode(oversized, out _, out _));
             Assert.IsFalse(ConnectionPayload.TryDecode(invalidUtf8, out _, out _));
+        }
+
+        [TestCase("0.1.0\nchar1\nAlva\n0\n1")]
+        [TestCase("0.1.0\nchar1\nAlva\n0\n1\n0\n7")]
+        [TestCase("0.1.0\nchar9\nAlva\n0\n1\n0")]
+        [TestCase("0.1.0\nchar1\nAlva\nx\n1\n0")]
+        [TestCase("0.1.0\nchar1\nAlva\n-1\n1\n0")]
+        [TestCase("0.1.0\nchar1\nAlva\n0\n999\n0")]
+        [TestCase("0.1.0\nchar1\nAlva\n0\n1\n 0")]
+        public void Payload_GarbledCharacterFieldsAreRejected(string text)
+        {
+            Assert.IsFalse(ConnectionPayload.TryDecode(Encoding.UTF8.GetBytes(text), out string version, out _));
+            Assert.AreEqual("0.1.0", version);
+        }
+
+        [Test]
+        public void Rejection_RefusedCharacterCarriesTheMessage()
+        {
+            string reason = ConnectionRejection.InvalidCharacter(CharacterChoiceRules.NameInUseMessage);
+
+            Assert.AreEqual(ConnectStatus.CharacterRejected, ConnectionRejection.ToStatus(reason, out string detail));
+            Assert.AreEqual("That name is in use.", detail);
         }
 
         [Test]

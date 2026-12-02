@@ -1,6 +1,7 @@
 using Riftstorm.Management.FontManagement;
 using Riftstorm.Game.Combat;
 using Riftstorm.Game.Input;
+using Riftstorm.Game.Progression;
 using Riftstorm.Game.Spells;
 using Unity.Netcode;
 using UnityEngine;
@@ -60,6 +61,7 @@ namespace Riftstorm.Game.UI
         private TooltipPanel m_Tooltip;
 
         private SpellIconDrag m_Drag;
+        private ExperienceBarView m_ExperienceBar;
 
         // Lokaler Spieler (zur Laufzeit gebunden, sobald NGO einen LocalClient hat).
         private PlayerSpellInput m_BoundInput;
@@ -84,6 +86,8 @@ namespace Riftstorm.Game.UI
             }
             m_BoundInput = null;
             m_BoundStats = null;
+            m_ExperienceBar?.Unbind();
+            m_ExperienceBar = null;
             m_BottomSlots = null;
             m_Tooltip = null;
             m_Drag = null;
@@ -149,6 +153,7 @@ namespace Riftstorm.Game.UI
             // Tooltip-Overlay als letztes Kind anhaengen, damit es per Z-Order
             // immer ueber den Bars liegt. Eine einzige Instanz fuer alle Slots.
             m_Tooltip = new TooltipPanel(m_Root);
+            m_ExperienceBar.SetTooltip(m_Tooltip);
 
             m_Drag = new SpellIconDrag(m_Root, cfg.actionBarBottomSlotSize);
             for (int i = 0; i < m_BottomSlots.Length; i++)
@@ -180,7 +185,6 @@ namespace Riftstorm.Game.UI
             float width = cfg.actionBarBottomWidth;
             float height = cfg.actionBarBottomHeight;
             float slotSize = cfg.actionBarBottomSlotSize;
-            float xpHeight = cfg.actionBarBottomXpHeight;
 
             // Aeusserer Wrapper: zentriert, traegt Bar + XP untereinander.
             VisualElement wrapper = new() { name = "action-bar-bottom" };
@@ -206,29 +210,7 @@ namespace Riftstorm.Game.UI
             // XP-Bar als Overlay INNERHALB der Basis-Textur (League/WoW-Style:
             // duenner Balken unten in die Bar gezeichnet). Wird zuerst dem bar
             // hinzugefuegt, damit die Slot-Reihe danach darueber liegt.
-            VisualElement xpRow = HudStyle.BuildTexturedBar(
-                "action-bar-xp",
-                xpTex,
-                width - 2f * cfg.actionBarBottomXpInsetX,
-                xpHeight,
-                fillFromRight: false,
-                out VisualElement xpFill,
-                out Label xpValue);
-            xpRow.style.position = Position.Absolute;
-            xpRow.style.left = cfg.actionBarBottomXpInsetX;
-            xpRow.style.bottom = cfg.actionBarBottomXpInsetBottom;
-            // Track-Backdrop, damit der XP-Slot auch bei 0% Fuellung sichtbar
-            // ist (xp_bar.png ist nur die Fuellung, keine Rinne). Dunkles
-            // Semi-Transparent, passt zu den Slot-Wells der Basis-Textur.
-            xpRow.style.backgroundColor = new StyleColor(new Color(0f, 0f, 0f, 0.55f));
-            xpFill.style.width = new StyleLength(new Length(0f, LengthUnit.Percent));
-            // Wert-Text einblenden: zeigt initial "0%", bis das XP-System
-            // echte Werte liefert. Schrift dezent kleiner, damit sie in den
-            // schmalen Balken passt.
-            xpValue.text = "0%";
-            xpValue.style.fontSize = Mathf.Max(9f, xpHeight * 0.85f);
-            UIFonts.Apply(xpValue, UIFonts.Numeric);
-            bar.Add(xpRow);
+            m_ExperienceBar = new ExperienceBarView(bar, cfg, xpTex);
 
             // Slot-Reihe als Container, absolut ueber den eingebrannten Wells.
             // Slots werden INNERHALB der Reihe absolut positioniert (jede Position
@@ -392,6 +374,7 @@ namespace Riftstorm.Game.UI
             m_BoundInput = input;
             m_BoundStats = stats;
             m_BoundInput.SlotChanged += OnSlotChanged;
+            m_ExperienceBar?.Bind(playerObj.GetComponent<PlayerProgression>());
 
             RefreshSlotIcons();
         }
@@ -488,12 +471,14 @@ namespace Riftstorm.Game.UI
             // Total-Cooldown cachen: <see cref="CooldownManager"/> liefert nur Remaining,
             // kein Max — die Sweep-Prozent-Berechnung braucht aber beides.
             binding.MaxCooldownMs = Mathf.Max(0, template.Cooldown);
+            binding.UsesSwingTimer = SpellMechanicRules.IsAutoAttack(template);
         }
 
         private static void ClearSlot(ActionSlotBinding binding)
         {
             binding.SpellEntry = 0;
             binding.MaxCooldownMs = 0;
+            binding.UsesSwingTimer = false;
             binding.IconElement.style.display = DisplayStyle.None;
             binding.IconElement.style.backgroundImage = StyleKeyword.Null;
             binding.SweepElement.style.height = new StyleLength(new Length(0f, LengthUnit.Percent));
@@ -526,20 +511,23 @@ namespace Riftstorm.Game.UI
 
                 int spellRemaining = cd.GetRemainingCooldown(b.SpellEntry);
                 int spellTotal = b.MaxCooldownMs;
+                // Auto-Attacks laufen auf dem Swing-Timer, nicht auf dem GCD.
+                int sharedRemaining = b.UsesSwingTimer ? cd.GetRemainingSwingTimer() : gcdRemaining;
+                int sharedTotal = b.UsesSwingTimer ? cd.SwingTimerDurationMs : gcdTotal;
 
-                // LoL/WoW-Konvention: laengeren Cooldown anzeigen. GCD ueberlagert alle
-                // Slots, Spell-CD nur den eigenen Slot.
+                // LoL/WoW-Konvention: laengeren Cooldown anzeigen. GCD bzw. Swing-Timer
+                // ueberlagert seine Slots, Spell-CD nur den eigenen Slot.
                 int displayRemaining;
                 int displayTotal;
-                if (spellRemaining > 0 && spellRemaining >= gcdRemaining)
+                if (spellRemaining > 0 && spellRemaining >= sharedRemaining)
                 {
                     displayRemaining = spellRemaining;
                     displayTotal = spellTotal > 0 ? spellTotal : spellRemaining;
                 }
-                else if (gcdRemaining > 0)
+                else if (sharedRemaining > 0)
                 {
-                    displayRemaining = gcdRemaining;
-                    displayTotal = gcdTotal;
+                    displayRemaining = sharedRemaining;
+                    displayTotal = sharedTotal;
                 }
                 else
                 {
@@ -619,6 +607,8 @@ namespace Riftstorm.Game.UI
             public Label CooldownLabel;
             public int SpellEntry;
             public int MaxCooldownMs;
+            /// <summary>True fuer Auto-Attack-Slots: sie zeigen den Swing-Timer statt des GCD.</summary>
+            public bool UsesSwingTimer;
         }
 
         // -------------------------------------------------------------------------

@@ -8,11 +8,10 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
     /// Statischer Per-Process-Cache, der Frame-<see cref="Sprite"/>s on-demand
     /// aus einer injizierten Texture-Resolver-Funktion aufbaut. Schlüssel ist
     /// <c>"&lt;animName&gt;#&lt;frameIndex&gt;"</c>; die Sprites werden mit
-    /// einem pro Frame berechneten Pivot (auf das Canvas-Zentrum der
-    /// FLARE-<c>.sa</c>-Quelle ausgerichtet) und PPU aus <c>canvas_size</c>
-    /// erzeugt, damit Skalierung über das <c>scale</c>-Feld der
-    /// <see cref="SpellAnimationDefinition"/> auf jeder Animation gleich wirkt
-    /// und alle Frames um den gleichen Welt-Anker spielen.
+    /// einem pro Frame berechneten Pivot (auf das Zentrum der Zeichenflaeche der
+    /// FLARE-<c>.sa</c>-Quelle ausgerichtet) und der Pixel-Dichte der Welt
+    /// (<see cref="SpellVisualLayout.PixelsPerUnit"/>) erzeugt, damit alle Frames
+    /// um den gleichen Welt-Anker spielen und so gross sind wie in der Quelle.
     /// </summary>
     /// <remarks>
     /// Der Resolver wird von außen gesetzt (typisch im <c>ApplicationEntryPoint</c>,
@@ -66,40 +65,11 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
                 return null;
             }
 
-            float ppu = anim.CanvasSize > 0 ? anim.CanvasSize : 100f;
-
-            // Pivot pro Frame: PNGs sind tight-cropped, das FLARE-<c>.sa</c>
-            // liefert pro Frame nur den oberen-linken Blit-Offset (X, Y) in
-            // Source-Pixeln innerhalb einer (canvas_size / scale)-grossen
-            // Canvas-Box. Damit alle Frames um den gleichen <em>Welt</em>-
-            // Anker (Canvas-Zentrum) rotieren/animieren, wird der Pivot so
-            // gewaehlt, dass die Position (anchorX, anchorY) im Source-
-            // Koordinatensystem stets auf den gleichen Welt-Punkt faellt.
-            // Unity-Sprite-Pivot liegt im Normalbereich (0..1) gemessen
-            // vom unteren-linken Texture-Eck; daher die Y-Inversion.
-            Vector2 pivot = new(0.5f, 0.5f);
-            if (anim.Frames != null && frameIndex >= 0 && frameIndex < anim.Frames.Count
-                && anim.Frames[frameIndex] != null
-                && tex.width > 0 && tex.height > 0)
-            {
-                SpellAnimationFrame fr = anim.Frames[frameIndex];
-                float sourceSize = anim.Scale > 0f
-                    ? anim.CanvasSize / anim.Scale
-                    : anim.CanvasSize;
-                if (sourceSize > 0f)
-                {
-                    float anchor = sourceSize * 0.5f;
-                    pivot = new Vector2(
-                        (anchor - fr.X) / tex.width,
-                        1f - (anchor - fr.Y) / tex.height);
-                }
-            }
-
             Sprite sprite = Sprite.Create(
                 tex,
                 new Rect(0f, 0f, tex.width, tex.height),
-                pivot,
-                ppu);
+                SpellVisualLayout.FramePivot(anim, frameIndex, tex.width, tex.height),
+                SpellVisualLayout.PixelsPerUnit);
             sprite.name = cacheKey;
             s_Sprites[cacheKey] = sprite;
             return sprite;
@@ -123,11 +93,13 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
 
         /// <summary>
         /// Wandelt <c>"spells/fire_001_{frame}.png"</c> in den Texture-Key
-        /// <c>"spells/fire_001_0"</c> um (Extension strip + Index-Substitution).
+        /// <c>"spells/fire_001_1"</c> um (Extension strip + Index-Substitution).
         /// </summary>
         private static string BuildTextureKey(string imagePattern, int frameIndex)
         {
-            string path = imagePattern.Replace("{frame}", frameIndex.ToString());
+            // Die Frame-Dateien sind ab 1 nummeriert.
+            string fileNumber = (frameIndex + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            string path = imagePattern.Replace("{frame}", fileNumber);
             int dot = path.LastIndexOf('.');
             if (dot > 0)
             {

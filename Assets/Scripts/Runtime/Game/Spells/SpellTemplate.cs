@@ -29,6 +29,9 @@ namespace Riftstorm.Game.Spells
     /// </remarks>
     public readonly struct SpellTemplateEffect
     {
+        /// <summary>Entry des Spells, zu dem der Slot gehoert; <c>0</c> fuer einen leeren Slot.</summary>
+        public int SpellEntry { get; }
+
         /// <summary>1-basierter Slot-Index (&gt;= 1); <c>0</c> = leer/out-of-range.</summary>
         public int Index { get; }
 
@@ -50,7 +53,7 @@ namespace Riftstorm.Game.Spells
         /// <summary>True, wenn dieser Effekt ein Buff/positiver Effekt ist (DB-Spalte <c>effectN_positive</c>).</summary>
         public bool Positive { get; }
 
-        /// <summary>AoE-Radius in Source-Pixeln. <c>0</c> = Single-Target.</summary>
+        /// <summary>AoE-Radius in Kartenzellen. <c>0</c> = Single-Target.</summary>
         public int Radius { get; }
 
         /// <summary>
@@ -63,6 +66,7 @@ namespace Riftstorm.Game.Spells
         public bool IsActive => Effect != SpellEffect.None;
 
         internal SpellTemplateEffect(
+            int spellEntry,
             int index,
             SpellEffect effect,
             SpellTargetType targetType,
@@ -73,6 +77,7 @@ namespace Riftstorm.Game.Spells
             int radius,
             string scaleFormula)
         {
+            SpellEntry = spellEntry;
             Index = index;
             Effect = effect;
             TargetType = targetType;
@@ -112,7 +117,7 @@ namespace Riftstorm.Game.Spells
     /// </para>
     /// <para>
     /// <b>Einheiten:</b> Zeiten in Millisekunden, Reichweiten in Source-Pixeln
-    /// (Konvertierung in Unity-Meter erfolgt im SpellCaster, nicht im DTO —
+    /// (Konvertierung in Kartenzellen ueber <c>SpellUtils.RangeToCells</c>, nicht im DTO —
     /// gleiches Pattern wie <c>NpcController.WalkSpeed</c>).
     /// </para>
     /// </remarks>
@@ -150,21 +155,25 @@ namespace Riftstorm.Game.Spells
         /// </summary>
         [JsonProperty("cooldown_category")] public int CooldownCategory { get; set; }
 
-        /// <summary>Schule, mit der der Cast magisch resolved wird (Resistenz-Check etc.).</summary>
+        /// <summary>Schule des Casts (Heilungen und Buffs tragen 5). Keine Schadens-Schule; derzeit nicht ausgewertet.</summary>
         [JsonProperty("cast_school")] public SpellSchool CastSchool { get; set; }
 
-        /// <summary>Schule fuer den Hit-Roll (Miss/Resist). Oft identisch mit <see cref="CastSchool"/>.</summary>
+        /// <summary>
+        /// Schule fuer Trefferwurf und Schaden. Stimmt bei allen Schadens-Effekten mit deren
+        /// <c>data1</c> ueberein; periodische Schadens-Auren haben nur dieses Feld.
+        /// </summary>
         [JsonProperty("magic_roll_school")] public SpellSchool MagicRollSchool { get; set; }
 
-        /// <summary>Bitmaske der Ereignisse, die einen laufenden Cast unterbrechen.</summary>
+        /// <summary>Bitmaske der Ereignisse, die einen laufenden Cast unterbrechen (<see cref="CastInterruptFlag"/>).</summary>
         [JsonProperty("cast_interrupt_flags")] public int CastInterruptFlags { get; set; }
 
-        /// <summary>Bitmaske der Ereignisse, die eine bereits applizierte Aura entfernen.</summary>
+        /// <summary>Bitmaske der Ereignisse, die eine bereits applizierte Aura entfernen (<see cref="AuraInterruptFlag"/>).</summary>
         [JsonProperty("aura_interrupt_flags")] public int AuraInterruptFlags { get; set; }
 
         /// <summary>
-        /// Bitmaske der CC-Mechaniken, die diesen Cast verhindern (z. B. Stun, Silence).
-        /// Korrespondiert zu <c>SpellDefines::Mechanics</c>.
+        /// Bitmaske der Mechaniken, die diesen Cast verhindern: Bit = <c>1 &lt;&lt; (Mechanic - 1)</c>.
+        /// Ausgewertet werden Pacify (2), Root (8) und Silence (16), siehe
+        /// <see cref="SpellMechanicRules"/>; die Bits 1 und 8192 der Daten sind unbekannt.
         /// </summary>
         [JsonProperty("prevention_type")] public int PreventionType { get; set; }
 
@@ -221,16 +230,16 @@ namespace Riftstorm.Game.Spells
 
         // ---- Requirements ----------------------------------------------
 
-        /// <summary>FK auf benoetigte Caster-Aura (Voraussetzung fuer den Cast).</summary>
+        /// <summary>Spell-Entry einer Aura, die der Caster tragen muss. In den Daten ungenutzt.</summary>
         [JsonProperty("req_caster_aura")] public int RequiredCasterAura { get; set; }
 
-        /// <summary>FK auf benoetigte Caster-Mechanic.</summary>
+        /// <summary>Mechanik-Maske (<see cref="MechanicMasks"/>), von der der Caster eine tragen muss (Sabotage: Stealth).</summary>
         [JsonProperty("req_caster_mechanic")] public int RequiredCasterMechanic { get; set; }
 
-        /// <summary>FK auf benoetigte Target-Aura (z. B. Finisher, der nur auf Bleeding-Targets wirkt).</summary>
+        /// <summary>Spell-Entry einer Aura, die das Ziel tragen muss (Explosive Arrow: Flame Arrow).</summary>
         [JsonProperty("req_tar_aura")] public int RequiredTargetAura { get; set; }
 
-        /// <summary>FK auf benoetigte Target-Mechanic.</summary>
+        /// <summary>Mechanik-Maske (<see cref="MechanicMasks"/>), von der das Ziel eine tragen muss (Kidney Shot: Incapacitated).</summary>
         [JsonProperty("req_tar_mechanic")] public int RequiredTargetMechanic { get; set; }
 
         /// <summary>Bitmaske erforderlicher Waffen-/Equip-Slots.</summary>
@@ -385,17 +394,17 @@ namespace Riftstorm.Game.Spells
             {
                 case 1:
                     return new SpellTemplateEffect(
-                        1, Effect1, Effect1TargetType,
+                        Entry, 1, Effect1, Effect1TargetType,
                         Effect1Data1, Effect1Data2, Effect1Data3,
                         Effect1Positive != 0, Effect1Radius, Effect1ScaleFormula);
                 case 2:
                     return new SpellTemplateEffect(
-                        2, Effect2, Effect2TargetType,
+                        Entry, 2, Effect2, Effect2TargetType,
                         Effect2Data1, Effect2Data2, Effect2Data3,
                         Effect2Positive != 0, Effect2Radius, Effect2ScaleFormula);
                 case 3:
                     return new SpellTemplateEffect(
-                        3, Effect3, Effect3TargetType,
+                        Entry, 3, Effect3, Effect3TargetType,
                         Effect3Data1, Effect3Data2, Effect3Data3,
                         Effect3Positive != 0, Effect3Radius, Effect3ScaleFormula);
                 default:
@@ -415,6 +424,7 @@ namespace Riftstorm.Game.Spells
                 return default;
             }
             return new SpellTemplateEffect(
+                Entry,
                 index,
                 effect,
                 (SpellTargetType)ReadExtraInt($"effect{index}_targetType"),

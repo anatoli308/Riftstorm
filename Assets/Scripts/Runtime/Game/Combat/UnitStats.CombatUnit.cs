@@ -97,11 +97,13 @@ namespace Riftstorm.Game.Combat
                 return;
             }
             m_CurrentHp.Value = newHp;
+            int effectiveHeal = newHp - previousHp;
+            ServerRaiseHealThreat(source as UnitStats, effectiveHeal);
             // Heal an alle Clients fanouten \u2014 reuse des Damage-Pfads mit
             // HitResult.Hit (Floating-Text-Renderer kann anhand des negativen
             // Vorzeichens unterscheiden, falls wir das Event sp\u00e4ter doch
             // splitten).
-            BroadcastHealClientRpc(newHp - previousHp);
+            BroadcastHealClientRpc(effectiveHeal);
         }
 
         /// <inheritdoc/>
@@ -216,6 +218,10 @@ namespace Riftstorm.Game.Combat
             if (m_NpcController != null)
             {
                 m_NpcController.AddIncomingThreat(source.Guid, amount);
+                if (amount > 0 && source is UnitStats threatSource)
+                {
+                    threatSource.ServerMarkInCombat();
+                }
             }
         }
 
@@ -267,14 +273,31 @@ namespace Riftstorm.Game.Combat
             public readonly int MaxDurationMs;
             /// <summary>Client-Zeitstempel <c>Time.unscaledTime</c> beim Empfang. Fuer Cooldown-Sweep.</summary>
             public readonly float ReceivedAt;
-            /// <summary>NetworkObjectId des Casters (0 = ohne Quelle). Erlaubt reinen
-            /// Clients, caster-abhaengige Effekt-Formeln (z. B. Blessing of Health mit
-            /// WIL-Skalierung) mit den echten Caster-Stats zu rekonstruieren statt mit
-            /// Null-Kontext (alle Stats 0).</summary>
+            /// <summary>NetworkObjectId des Casters (0 = ohne Quelle).</summary>
             public readonly ulong CasterGuid;
+            /// <summary>
+            /// Effekt-Slots des Spells, die auf dieser Einheit aktiv sind
+            /// (<see cref="Aura.EffectSlotMask"/>). Nur diese Slots tragen zu den
+            /// Modifikatoren bei.
+            /// </summary>
+            public readonly int EffectSlotMask;
+
+            // Betraege aller Auren des Snapshots; die dieser Aura beginnen bei m_EffectValueStart.
+            private readonly int[] m_EffectValues;
+            private readonly int m_EffectValueStart;
 
             /// <summary>Vollstaendiger Konstruktor.</summary>
-            public AuraSnapshot(int spellEntry, int stacks, bool isPositive, int remainingMs, int maxDurationMs, float receivedAt, ulong casterGuid)
+            public AuraSnapshot(
+                int spellEntry,
+                int stacks,
+                bool isPositive,
+                int remainingMs,
+                int maxDurationMs,
+                float receivedAt,
+                ulong casterGuid,
+                int effectSlotMask,
+                int[] effectValues = null,
+                int effectValueStart = 0)
             {
                 SpellEntry = spellEntry;
                 Stacks = stacks;
@@ -283,6 +306,45 @@ namespace Riftstorm.Game.Combat
                 MaxDurationMs = maxDurationMs;
                 ReceivedAt = receivedAt;
                 CasterGuid = casterGuid;
+                EffectSlotMask = effectSlotMask;
+                m_EffectValues = effectValues;
+                m_EffectValueStart = effectValueStart;
+            }
+
+            /// <summary>Anzahl der aktiven Effekt-Slots.</summary>
+            public int EffectCount => CountSlotsBelow(Aura.MaxMaskedSlot + 1);
+
+            /// <summary>
+            /// Betrag, den der Server beim Anwenden fuer Slot <paramref name="slot"/> berechnet hat
+            /// (ein Stack). <c>false</c>, wenn der Slot auf dieser Einheit nicht aktiv ist.
+            /// </summary>
+            /// <param name="slot">Effekt-Slot (1-basiert).</param>
+            /// <param name="value">Betrag eines Stacks.</param>
+            public bool TryGetEffectValue(int slot, out int value)
+            {
+                value = 0;
+                int bit = Aura.SlotBit(slot);
+                if (bit == 0 || (EffectSlotMask & bit) == 0 || m_EffectValues == null)
+                {
+                    return false;
+                }
+                int index = m_EffectValueStart + CountSlotsBelow(slot);
+                if (index < 0 || index >= m_EffectValues.Length)
+                {
+                    return false;
+                }
+                value = m_EffectValues[index];
+                return true;
+            }
+
+            private int CountSlotsBelow(int slot)
+            {
+                int count = 0;
+                for (int lower = 1; lower < slot; lower++)
+                {
+                    if ((EffectSlotMask & Aura.SlotBit(lower)) != 0) { count++; }
+                }
+                return count;
             }
         }
 

@@ -69,6 +69,9 @@ namespace Riftstorm.Game.Combat
             public HitResult Result;
             public float JitterX;
             public bool IsHeal;
+            // Freier Text (Erfahrung, Level-Up) mit eigener Farbe; null = Schaden/Heilung.
+            public string Label;
+            public Color LabelColor;
         }
 
         private readonly List<Entry> m_Active = new(16);
@@ -171,6 +174,31 @@ namespace Riftstorm.Game.Combat
             });
         }
 
+        /// <summary>
+        /// Zeigt einen freien Text wie eine Schadenszahl ueber der Einheit, z. B. "+20 XP" oder
+        /// "Level 5".
+        /// </summary>
+        /// <param name="label">Anzuzeigender Text.</param>
+        /// <param name="color">Textfarbe.</param>
+        public void ShowLabel(string label, Color color)
+        {
+            if (string.IsNullOrEmpty(label) || !isActiveAndEnabled)
+            {
+                return;
+            }
+            if (m_Active.Count >= m_MaxActive)
+            {
+                m_Active.RemoveAt(0);
+            }
+            m_Active.Add(new()
+            {
+                SpawnTime = Time.time,
+                JitterX = ((float)m_Rng.NextDouble() * 2f - 1f) * m_HorizontalJitter,
+                Label = label,
+                LabelColor = color,
+            });
+        }
+
         // -------------------------------------------------------------------------
         // Render
         // -------------------------------------------------------------------------
@@ -260,10 +288,10 @@ namespace Riftstorm.Game.Combat
                 }
 
                 float alpha = 1f - t * t; // Quadratisches Fade-Out.
-                Color color = PickColor(e.Result, e.IsHeal);
+                Color color = e.Label != null ? e.LabelColor : PickColor(e.Result, e.IsHeal);
                 color.a *= alpha;
 
-                string label = FormatLabel(e.Amount, e.Result, e.IsHeal);
+                string label = e.Label ?? FormatLabel(e.Amount, e.Result, e.IsHeal);
 
                 float guiY = Screen.height - screen.y - height;
                 Rect rect = new(screen.x - width * 0.5f + e.JitterX * scale, guiY, width, height);
