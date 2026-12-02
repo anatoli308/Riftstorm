@@ -22,9 +22,7 @@
             </ui:VisualElement>
 
             <ui:VisualElement class="field-row">
-                <ui:Label text="Class" class="field-label" />
-                <ui:VisualElement name="class-options" class="option-row" />
-                <ui:Label text="" name="class-summary" class="option-hint" />
+                <ui:Label text="" name="start-summary" class="option-hint" />
                 <ui:Label text="" name="choice-error" class="field-error hidden" />
             </ui:VisualElement>
 

@@ -47,14 +47,16 @@ namespace Riftstorm.Gameplay.Combat
         /// <see cref="CombatTuning.HitBaseChancePercent"/> minus
         /// <see cref="CombatTuning.HitMissPercentPerLevelDeficit"/> pro Level
         /// Rueckstand, plus <paramref name="hitBonus"/> (Riftstorm-Erweiterung aus
-        /// Waffen-Skill). Immer mindestens <see cref="CombatTuning.HitMinChancePercent"/>.
+        /// Waffen-Skill) und <see cref="IUnitStats.HitRating"/>. Immer mindestens
+        /// <see cref="CombatTuning.HitMinChancePercent"/>.
         /// </summary>
         public static int GetHitChance(IUnitStats attacker, IUnitStats victim, int hitBonus = 0)
         {
             CombatTuning tuning = Tuning;
             int chance = tuning.HitBaseChancePercent
                          - (GetLevelDeficit(attacker, victim) * tuning.HitMissPercentPerLevelDeficit)
-                         + Mathf.Max(0, hitBonus);
+                         + Mathf.Max(0, hitBonus)
+                         + (attacker != null ? Mathf.Max(0, attacker.HitRating) : 0);
             return Mathf.Clamp(chance, tuning.HitMinChancePercent, tuning.HitMaxChancePercent);
         }
 
@@ -250,18 +252,21 @@ namespace Riftstorm.Gameplay.Combat
         // ---------------------------------------------------------------------
 
         /// <summary>
-        /// Reduziert Schaden anhand Armor und Opfer-Level. Formel:
-        /// <c>reduction = armor / (armor + ArmorConstantPerLevel * level)</c>, capped auf
-        /// <see cref="CombatTuning.MaxArmorReductionPercent"/>.
+        /// Reduziert Schaden anhand Armor und Angreifer-Level. Formel:
+        /// <c>reduction = armor / (armor + ArmorConstantBase + ArmorConstantPerLevel * attackerLevel)</c>,
+        /// capped auf <see cref="CombatTuning.MaxArmorReductionPercent"/>.
         /// </summary>
-        public static int ApplyArmorReduction(int damage, int armor, int level)
+        /// <param name="damage">Schaden vor der Reduktion.</param>
+        /// <param name="armor">Ruestung des Getroffenen.</param>
+        /// <param name="attackerLevel">Level der Einheit, die den Schaden verursacht.</param>
+        public static int ApplyArmorReduction(int damage, int armor, int attackerLevel)
         {
             if (armor <= 0 || damage <= 0)
             {
                 return damage;
             }
-            float effectiveLevel = Mathf.Max(1, level);
-            float reduction = armor / (armor + Tuning.ArmorConstantPerLevel * effectiveLevel);
+            float effectiveLevel = Mathf.Max(1, attackerLevel);
+            float reduction = armor / (armor + Tuning.ArmorConstantBase + Tuning.ArmorConstantPerLevel * effectiveLevel);
             float cap = Tuning.MaxArmorReductionPercent / 100f;
             if (reduction > cap)
             {
@@ -384,7 +389,7 @@ namespace Riftstorm.Gameplay.Combat
                 };
             }
 
-            // 1) Grundschaden: Prozent des Waffenschadens oder flacher Wert, je plus Attribut-Bonus.
+            // 1) Grundschaden: Prozent des Waffenschadens oder flacher Wert, je plus Power-Bonus.
             int baseDamage;
             if (weaponPercent)
             {
@@ -392,11 +397,10 @@ namespace Riftstorm.Gameplay.Combat
                 int weaponStat = useRangedWeapon ? attacker.RangedWeaponDamage : attacker.WeaponDamage;
                 int totalWeapon = weaponBase + weaponStat;
                 int weaponContribution = (int)((long)totalWeapon * effectValue / 100);
-                // Melee skaliert mit STR/10, Ranged mit AGI/14.
-                int skillBonus = useRangedWeapon
-                    ? (attacker.Agility / tuning.AgilityPerRangedDamagePoint)
-                    : (attacker.Strength / tuning.StrengthPerPhysicalDamagePoint);
-                baseDamage = Mathf.Max(0, weaponContribution + skillBonus);
+                int powerBonus = useRangedWeapon
+                    ? PowerRules.RangedDamageBonus(attacker)
+                    : PowerRules.PhysicalDamageBonus(attacker);
+                baseDamage = Mathf.Max(0, weaponContribution + powerBonus);
             }
             else
             {
@@ -412,13 +416,13 @@ namespace Riftstorm.Gameplay.Combat
             int victimArmor = (flags & AttackFlags.IgnoreArmor) != 0 ? 0 : victim.Armor;
             int afterMitigation = isMagical
                 ? ApplyResistReduction(afterVariance, resistValue)
-                : ApplyArmorReduction(afterVariance, victimArmor, victim.Level);
+                : ApplyArmorReduction(afterVariance, victimArmor, attacker.Level);
             int absorbed = Mathf.Max(0, afterVariance - afterMitigation);
 
             // 4) Hit-Mods.
             int finalDamage = hit switch
             {
-                HitResult.Crit => Mathf.RoundToInt(afterMitigation * tuning.CritMultiplier),
+                HitResult.Crit => Mathf.RoundToInt(afterMitigation * PowerRules.CriticalFactor(attacker)),
                 HitResult.GlancingBlow => Mathf.RoundToInt(afterMitigation * tuning.GlancingMultiplier),
                 HitResult.Block => Mathf.RoundToInt(afterMitigation * tuning.BlockMultiplier),
                 HitResult.Resist => Mathf.RoundToInt(afterMitigation * tuning.PartialResistMultiplier),
@@ -442,23 +446,21 @@ namespace Riftstorm.Gameplay.Combat
 
         /// <summary>
         /// Grundschaden eines Spells mit flachem Wert vor Streuung und Minderung:
-        /// <paramref name="effectValue"/> plus <c>INT/20</c> (magisch) bzw. <c>STR/10</c> + Waffenwert
-        /// (physisch). Der Tooltip rechnet damit dieselbe Zahl wie der Server.
+        /// <paramref name="effectValue"/> plus <c>SpellPower/20</c> (magisch) bzw. <c>AttackPower/10</c> +
+        /// Waffenwert (physisch). Der Tooltip rechnet damit dieselbe Zahl wie der Server.
         /// </summary>
         public static int GetSpellDamageBase(IUnitStats attacker, int effectValue, bool isMagical)
         {
-            int attributeBonus = isMagical
-                ? (attacker.Intelligence / Tuning.IntelligencePerSpellDamagePoint)
-                : (attacker.Strength / Tuning.StrengthPerPhysicalDamagePoint) + attacker.WeaponDamage;
-            return Mathf.Max(0, effectValue + attributeBonus);
+            int powerBonus = isMagical
+                ? PowerRules.MagicDamageBonus(attacker)
+                : PowerRules.PhysicalDamageBonus(attacker) + attacker.WeaponDamage;
+            return Mathf.Max(0, effectValue + powerBonus);
         }
 
-        /// <summary>Grundwert eines Heals vor Streuung und Crit: <paramref name="effectValue"/> plus <c>WIL/15</c> + <c>INT/30</c>.</summary>
+        /// <summary>Grundwert eines Heals vor Streuung und Crit: <paramref name="effectValue"/> plus <c>HealingPower/30</c>.</summary>
         public static int GetSpellHealBase(IUnitStats caster, int effectValue)
         {
-            return Mathf.Max(0, effectValue
-                + (caster.Willpower / Tuning.WillpowerPerHealingPoint)
-                + (caster.Intelligence / Tuning.IntelligencePerHealingPoint));
+            return Mathf.Max(0, effectValue + PowerRules.HealingBonus(caster));
         }
 
         /// <summary>Kleinster und groesster Wert, den ein Wurf mit <paramref name="variance"/> um <paramref name="baseValue"/> ergibt.</summary>
@@ -492,7 +494,7 @@ namespace Riftstorm.Gameplay.Combat
 
             if (Roll100() < GetHealCritChance(caster))
             {
-                afterVariance = Mathf.RoundToInt(afterVariance * Tuning.CritMultiplier);
+                afterVariance = Mathf.RoundToInt(afterVariance * PowerRules.CriticalFactor(caster));
             }
 
             // Aura-Modifier (ModifyHealingDealtPct / ModifyHealingRecvPct).

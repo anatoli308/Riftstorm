@@ -15,9 +15,6 @@ namespace Tolik.Riftstorm.Runtime.Metagame
         /// <summary>PlayerPrefs key of the last gender.</summary>
         public const string GenderKey = "Riftstorm.Character.Gender";
 
-        /// <summary>PlayerPrefs key of the last class id.</summary>
-        public const string ClassKey = "Riftstorm.Character.Class";
-
         /// <summary>PlayerPrefs key of the last head.</summary>
         public const string HeadKey = "Riftstorm.Character.Head";
 
@@ -33,7 +30,6 @@ namespace Tolik.Riftstorm.Runtime.Metagame
             CharacterChoice character = model.Character;
             character.Name = PlayerPrefs.GetString(NameKey, character.Name);
             character.Gender = PlayerPrefs.GetInt(GenderKey, character.Gender);
-            character.ClassId = PlayerPrefs.GetInt(ClassKey, character.ClassId);
             character.Head = PlayerPrefs.GetInt(HeadKey, character.Head);
             model.Character = character;
 
@@ -50,7 +46,6 @@ namespace Tolik.Riftstorm.Runtime.Metagame
         {
             PlayerPrefs.SetString(NameKey, model.Character.Name ?? string.Empty);
             PlayerPrefs.SetInt(GenderKey, model.Character.Gender);
-            PlayerPrefs.SetInt(ClassKey, model.Character.ClassId);
             PlayerPrefs.SetInt(HeadKey, model.Character.Head);
             PlayerPrefs.SetString(AddressKey, model.ServerAddress ?? string.Empty);
             PlayerPrefs.SetInt(PortKey, model.ServerPort);

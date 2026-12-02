@@ -173,40 +173,10 @@ namespace Riftstorm.Game.Combat
             }
 
             // Self-only Spells (z. B. Buff auf sich selbst) brauchen keinen externen
-            // Target-Pick — hier den Caster als Primaerziel einsetzen. Zusaetzlich
-            // defaulten reine Friendly-Buffs OHNE explizites Ziel auf den Caster
-            // (WoW "self-cast"): Blessing of Health & Co. ohne Target wirken auf
-            // den Spieler selbst, statt mit "No target" zu scheitern. Spells, die
-            // auch Hostile targeten koennen (z. B. Dispel), bleiben ausgenommen und
-            // verlangen weiterhin ein explizites Ziel — sonst gaebe SpellCaster.
-            // CheckTarget sauber "No target" / "Target is dead" / "Invalid target"
-            // zurueck, statt das Self-Fallback faelschlich "Can't target self."
-            // zu triggern.
-            if (primaryTarget == null
-                && (SpellUtils.IsSelfOnly(spell)
-                    || (SpellUtils.CanTargetFriendly(spell) && !SpellUtils.CanTargetHostile(spell))))
-            {
-                primaryTarget = m_Stats;
-            }
-
-            // Smart-Self-Cast: Wenn der Spieler einen Buff/Friendly-Spell wirkt
-            // waehrend ein Gegner als Ziel ausgewaehlt ist, soll der Cast nicht
-            // scheitern. Stattdessen wird der Caster selbst als Ziel verwendet
-            // (WoW-Verhalten "Auto-self-cast on harm-target"). Greift nur fuer
-            // reine Friendly-Spells (kein Hostile-Targeting moeglich) — Spells,
-            // die sowohl Friendly als auch Hostile targeten koennen (z.B. Dispel),
-            // bleiben am ausgewaehlten Ziel.
-            if (primaryTarget != null
-                && primaryTarget != (ICombatUnit)m_Stats
-                && SpellUtils.CanTargetFriendly(spell)
-                && !SpellUtils.CanTargetHostile(spell))
-            {
-                ICombatUnit casterUnit = m_Stats;
-                if (casterUnit != null && primaryTarget.FactionId != casterUnit.FactionId)
-                {
-                    primaryTarget = m_Stats;
-                }
-            }
+            // Target-Pick, reine Friendly-Buffs ohne Ziel oder mit feindlichem Ziel wirken
+            // auf den Caster (WoW "self-cast"); Spells, die auch Hostile targeten koennen
+            // (z. B. Dispel), verlangen weiterhin ihr explizites Ziel.
+            primaryTarget = SpellCastTargeting.ResolvePrimaryTarget(m_Stats, spell, primaryTarget);
 
             // Wenn der Spieler bereits castet, lehnt der State silent ab
             // (Base.OnCastRequested ist no-op in Casting/Dead). Damit der
@@ -265,7 +235,8 @@ namespace Riftstorm.Game.Combat
             // damit gerichtete VFX/Projectile-Spawns einen sinnvollen Forward haben.
             FaceCurrentTarget();
 
-            if (spell.CastTime <= 0)
+            int castTimeMs = SpellTimings.CastTimeMs(spell, m_Stats);
+            if (castTimeMs <= 0)
             {
                 // Instant-Cast: keine State-Transition nötig, aber dennoch die
                 // Cast-Pose über BeginCastClientRpc fanned (castSeconds=0 ->
@@ -279,9 +250,10 @@ namespace Riftstorm.Game.Combat
             // State-Transition, damit die CastBar parallel zum Server-Timer
             // l&#228;uft. Sekunden statt Millisekunden, weil das HUD direkt
             // gegen <see cref="Time.unscaledTime"/> interpoliert.
-            BeginCastClientRpc(spellEntry, spell.CastTime / 1000f);
+            float castSeconds = castTimeMs / 1000f;
+            BeginCastClientRpc(spellEntry, castSeconds);
 
-            CastingState.ConfigureFromCast(spellEntry, spell, targetNetId, primaryTarget, destination);
+            CastingState.ConfigureFromCast(spellEntry, spell, targetNetId, primaryTarget, destination, castSeconds);
             ChangeState(CastingState);
         }
 
@@ -455,11 +427,7 @@ namespace Riftstorm.Game.Combat
             // via TryTriggerCasterParticles), also muss der Stop VOR dem Owner-Check
             // stehen — sonst wuerden Remote-Peers das endlose PSystem bis zum harten
             // 8s-Cap weiter sehen.
-            if (m_ActiveCasterParticles != null)
-            {
-                CasterParticleSpawner.Stop(m_ActiveCasterParticles);
-                m_ActiveCasterParticles = null;
-            }
+            m_ActiveCasterParticles.Stop();
             if (!completed)
             {
                 StopCasterSprites();

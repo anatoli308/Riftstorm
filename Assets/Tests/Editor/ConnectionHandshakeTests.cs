@@ -16,7 +16,7 @@ namespace Riftstorm.Tests
         [Test]
         public void Payload_RoundTripsVersionAndCharacter()
         {
-            CharacterChoice sent = new("Älva O'Neil", 1, 3, 0);
+            CharacterChoice sent = new("Älva O'Neil", 1, 0);
             byte[] payload = ConnectionPayload.Encode("0.1.0", sent);
 
             Assert.IsTrue(ConnectionPayload.TryDecode(payload, out string version, out CharacterChoice received));
@@ -46,20 +46,37 @@ namespace Riftstorm.Tests
         [Test]
         public void Payload_OversizedOrInvalidBytesAreRejected()
         {
-            byte[] oversized = ConnectionPayload.Encode("0.1.0", new CharacterChoice(new string('x', ConnectionPayload.MaxBytes), 0, 1, 0));
+            byte[] oversized = ConnectionPayload.Encode("0.1.0", new CharacterChoice(new string('x', ConnectionPayload.MaxBytes), 0, 0));
             byte[] invalidUtf8 = { 0x30, 0x0A, 0xFF, 0xFE };
 
             Assert.IsFalse(ConnectionPayload.TryDecode(oversized, out _, out _));
             Assert.IsFalse(ConnectionPayload.TryDecode(invalidUtf8, out _, out _));
         }
 
-        [TestCase("0.1.0\nchar1\nAlva\n0\n1")]
-        [TestCase("0.1.0\nchar1\nAlva\n0\n1\n0\n7")]
-        [TestCase("0.1.0\nchar9\nAlva\n0\n1\n0")]
-        [TestCase("0.1.0\nchar1\nAlva\nx\n1\n0")]
-        [TestCase("0.1.0\nchar1\nAlva\n-1\n1\n0")]
-        [TestCase("0.1.0\nchar1\nAlva\n0\n999\n0")]
-        [TestCase("0.1.0\nchar1\nAlva\n0\n1\n 0")]
+        [Test]
+        public void Payload_HasFiveFieldsWithoutAClass()
+        {
+            byte[] payload = ConnectionPayload.Encode("0.1.0", new CharacterChoice("Alva", 1, 0));
+
+            Assert.AreEqual("0.1.0\nchar2\nAlva\n1\n0", Encoding.UTF8.GetString(payload));
+        }
+
+        [TestCase("0.1.0\nchar1\nAlva\n0\n1\n0", Description = "the older layout with a class id")]
+        [TestCase("0.1.0\nchar1\nAlva\n0\n0", Description = "the older tag with the new field count")]
+        public void Payload_OfTheClassLayoutIsRejectedButTellsItsVersion(string text)
+        {
+            Assert.IsFalse(ConnectionPayload.TryDecode(Encoding.UTF8.GetBytes(text), out string version, out CharacterChoice character));
+            Assert.AreEqual("0.1.0", version);
+            Assert.AreEqual(default(CharacterChoice), character);
+        }
+
+        [TestCase("0.1.0\nchar2\nAlva\n0")]
+        [TestCase("0.1.0\nchar2\nAlva\n0\n0\n7")]
+        [TestCase("0.1.0\nchar9\nAlva\n0\n0")]
+        [TestCase("0.1.0\nchar2\nAlva\nx\n0")]
+        [TestCase("0.1.0\nchar2\nAlva\n-1\n0")]
+        [TestCase("0.1.0\nchar2\nAlva\n0\n999")]
+        [TestCase("0.1.0\nchar2\nAlva\n0\n 0")]
         public void Payload_GarbledCharacterFieldsAreRejected(string text)
         {
             Assert.IsFalse(ConnectionPayload.TryDecode(Encoding.UTF8.GetBytes(text), out string version, out _));

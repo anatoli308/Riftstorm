@@ -26,20 +26,19 @@ namespace Riftstorm.Game.Items
     }
 
     /// <summary>
-    /// Distributes the starting items of a class: an equippable item is equipped when its slot is
+    /// Distributes the starting items of a character: an equippable item is equipped when its slot is
     /// still free and the character meets its requirements; everything else goes to the inventory.
     /// </summary>
     public static class StartingItemRules
     {
         /// <summary>Plans the placement of <paramref name="items"/> in list order.</summary>
-        /// <param name="items">Starting items of the class.</param>
+        /// <param name="items">Starting items of a character.</param>
         /// <param name="findTemplate">Resolves an item entry; unknown entries are skipped.</param>
         /// <param name="characterLevel">Level of the character.</param>
-        /// <param name="characterClassId">Class id of the character.</param>
         /// <param name="isSlotOccupied">True for slots that already hold an item; may be <c>null</c>.</param>
         /// <param name="results">Receives one placement per known item; cleared first.</param>
         public static void Plan(IReadOnlyList<StartingItem> items, Func<int, ItemTemplate> findTemplate,
-            int characterLevel, int characterClassId, Func<EquipSlot, bool> isSlotOccupied, List<StartingItemPlacement> results)
+            int characterLevel, Func<EquipSlot, bool> isSlotOccupied, List<StartingItemPlacement> results)
         {
             results.Clear();
             if (items == null)
@@ -57,7 +56,7 @@ namespace Riftstorm.Game.Items
                 }
                 EquipSlot slot = EquipSlot.None;
                 if (template.IsEquippable && item.Count == 1
-                    && ItemRequirementRules.Check(template, characterLevel, characterClassId) == ItemRequirementResult.Ok)
+                    && ItemRequirementRules.Check(template, characterLevel) == ItemRequirementResult.Ok)
                 {
                     slot = FirstFreeSlot(template.EquipType, takenSlots, isSlotOccupied);
                 }

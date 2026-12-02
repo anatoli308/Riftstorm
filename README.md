@@ -29,8 +29,9 @@ Quellen: [manifest.json](Packages/manifest.json),
 1. Das Projekt mit der angegebenen Unity-Version öffnen und Pakete auflösen lassen.
 2. Über [Boot](Assets/Scenes/Boot.unity) starten. Boot hält die langlebigen Manager;
 	Clients wechseln ins Metagame und erstellen dort einen Charakter (Name, Körper,
-	Klasse), Server laden Game über den vorhandenen NGO-Fluss. Charaktere werden
-	nicht gespeichert; jede Sitzung beginnt auf Stufe 1.
+	Kopf; Klassen gibt es nicht), Server laden Game über den vorhandenen NGO-Fluss.
+	Charaktere werden nicht gespeichert, Konten gibt es nicht; jede Sitzung beginnt
+	auf Stufe 1.
 3. Den bestehenden Server-/Client-Workflow verwenden. Host ist derzeit nicht
 	offiziell unterstützt; Play Mode in Game allein ersetzt den Bootstrap nicht.
 4. Karten sind Prefabs unter Assets/Prefabs/Maps und stehen in
@@ -50,9 +51,10 @@ Quellen: [manifest.json](Packages/manifest.json),
 
 Details: [Architektur](docs/ARCHITECTURE.md), [Kampf](docs/COMBAT.md),
 [Progression und Items](docs/PROGRESSION_AND_ITEMS.md) und
-[aktueller Status](docs/PROJECT_STATUS.md). Kampfregeln, NPC-KI, Progression, Loot
-und Charaktererstellung sind seit dem 2026-12-02 implementiert, aber noch nicht
-im laufenden Spiel geprüft.
+[aktueller Status](docs/PROJECT_STATUS.md). Kampfregeln, NPC-KI, Progression, Loot,
+Charaktererstellung, Tastenbelegung und Action-Bars sind seit dem 2026-12-02
+implementiert und durch EditMode-Tests geprüft, im laufenden Spiel aber nur in
+Teilen; der Status nennt, was gesehen wurde.
 
 ## Release Veröffentlichen
 

@@ -4,11 +4,9 @@ namespace Riftstorm.Game.UI.Console
 {
     /// <summary>
     /// Prozessweiter Gate-Flag, der signalisiert, ob der Spieler aktuell im
-    /// <see cref="ConsoleHUD"/>-Eingabefeld tippt. Wird vom
-    /// <see cref="Input.PlayerInputController"/> abgefragt, damit
-    /// Spell-Hotkeys (Zahlentasten 1..0), Attack, NextTarget, ClearTarget und
-    /// MoveCommand <b>nicht</b> feuern, waehrend der Chat-Input fokussiert ist
-    /// (sonst loest jedes "1" im Chatfenster den Action-Bar-Slot 0 aus).
+    /// <see cref="ConsoleHUD"/>-Eingabefeld tippt. <see cref="Input.GameInput"/> fragt ihn ab,
+    /// damit waehrend des Tippens nur die dafuer markierten Aktionen feuern
+    /// (sonst loest jedes "1" im Chatfenster den ersten Action-Bar-Slot aus).
     /// </summary>
     /// <remarks>
     /// Statisch + ohne ServiceLocator gehalten — analog <see cref="ConsoleLog"/>:

@@ -267,7 +267,7 @@ namespace Riftstorm.Game.Items
                 return false;
             }
 
-            ItemRequirementResult requirement = ItemRequirementRules.Check(template, CharacterLevel, CharacterClassId);
+            ItemRequirementResult requirement = ItemRequirementRules.Check(template, CharacterLevel);
             if (requirement != ItemRequirementResult.Ok)
             {
                 Notify(ItemRequirementRules.Message(requirement, template));
@@ -327,7 +327,7 @@ namespace Riftstorm.Game.Items
         }
 
         /// <summary>
-        /// Server: legt eine neue Instanz direkt an, wenn ihr Slot frei ist und Level, Klasse und
+        /// Server: legt eine neue Instanz direkt an, wenn ihr Slot frei ist und Level und
         /// Combat sie zulassen (Startausruestung). Das Inventar bleibt unberuehrt.
         /// </summary>
         /// <param name="instance">Fertige Instanz eines anlegbaren Items.</param>
@@ -341,7 +341,7 @@ namespace Riftstorm.Game.Items
             }
             EquipSlot target = ResolveTargetSlot(template);
             if (target == EquipSlot.None || IsEquipped(target)
-                || ItemRequirementRules.Check(template, CharacterLevel, CharacterClassId) != ItemRequirementResult.Ok)
+                || ItemRequirementRules.Check(template, CharacterLevel) != ItemRequirementResult.Ok)
             {
                 return false;
             }
@@ -376,8 +376,6 @@ namespace Riftstorm.Game.Items
         }
 
         private int CharacterLevel => m_Progression != null ? m_Progression.Level : int.MaxValue;
-
-        private int CharacterClassId => m_Progression != null ? m_Progression.ClassId : 0;
 
         private void Notify(string message)
         {

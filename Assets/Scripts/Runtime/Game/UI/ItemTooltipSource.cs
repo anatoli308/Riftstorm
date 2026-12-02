@@ -27,6 +27,7 @@ namespace Riftstorm.Game.UI
             m_Context.QualityColor = QualityColor;
             m_Context.UseDescription = UseDescription;
             m_Context.WeaponLine = WeaponLine;
+            m_Context.BaseArmor = ItemBaseStats.ArmorOf;
         }
 
         /// <summary>Colour of an item quality: the one table of <see cref="LootConfig.QualityColor"/>.</summary>
@@ -59,7 +60,6 @@ namespace Riftstorm.Game.UI
                 return;
             }
             m_Context.PlayerLevel = m_Progression != null ? m_Progression.Level : int.MaxValue;
-            m_Context.PlayerClassId = m_Progression != null ? m_Progression.ClassId : 0;
             ItemTooltipContent content = ItemTooltipText.Build(template, instance, count, m_Context);
             panel.Show(content.Name, content.Meta, content.Description, anchor, TooltipPlacement.Above);
         }
@@ -75,7 +75,7 @@ namespace Riftstorm.Game.UI
             return string.IsNullOrWhiteSpace(description) ? spell.Name : description;
         }
 
-        /// <summary>Damage, interval and damage per second of the weapon itself; an item in a tooltip need not be equipped.</summary>
+        /// <summary>Base damage of the item (model damage scaled by item level and quality), interval and damage per second; an item in a tooltip need not be equipped.</summary>
         private static string WeaponLine(ItemTemplate template)
         {
             if (template.WeaponType <= 0 || string.IsNullOrEmpty(template.Model))
@@ -89,8 +89,9 @@ namespace Riftstorm.Game.UI
             }
             float interval = SwingTimerRules.WeaponIntervalSeconds(weapon);
             string seconds = interval.ToString("0.00", CultureInfo.InvariantCulture);
-            string perSecond = (weapon.BaseDamage / interval).ToString("0.0", CultureInfo.InvariantCulture);
-            return $"{weapon.BaseDamage} Damage  ({seconds}s)  {perSecond} DPS";
+            int damage = ItemBaseStats.WeaponDamageOf(template, weapon.BaseDamage);
+            string perSecond = (damage / interval).ToString("0.0", CultureInfo.InvariantCulture);
+            return $"Damage {damage}  ({seconds}s)  {perSecond} DPS";
         }
     }
 }

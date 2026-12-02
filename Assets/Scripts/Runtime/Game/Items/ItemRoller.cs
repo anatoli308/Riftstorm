@@ -1,5 +1,5 @@
+using System;
 using System.Collections.Generic;
-using UnityEngine;
 
 namespace Riftstorm.Game.Items
 {
@@ -14,27 +14,20 @@ namespace Riftstorm.Game.Items
     /// / Replays / Tests).
     /// </para>
     /// <para>
-    /// Slot-Konvention: <c>Affix1Id</c> = Prefix, <c>Affix2Id</c> = Suffix
-    /// (analog Source D2 — Adjektiv vorne, Nomen hinten). Bei Rarity = Magic
-    /// (1 Affix) wird zufaellig zwischen Prefix/Suffix entschieden; der
-    /// unbenutzte Slot bleibt 0. Gems bleiben in Phase 18 ungeritzt — die
-    /// Felder existieren in <see cref="ItemInstance"/>, aber das Rollen kommt
-    /// erst mit Phase 19 dazu, sobald die <c>_gems.json</c> in ein
-    /// einheitliches Schema gehoben ist.
+    /// Anzahl und Aufteilung der Affixe kommen aus <see cref="RarityTiers"/>: die Anzahl wird
+    /// gleichverteilt zwischen min und max gezogen, dann die Zahl der Prefixe gleichverteilt
+    /// innerhalb der Grenzen; Prefixe belegen die Slots 0..2, Suffixe 3..5. Gezogen wird erst
+    /// eine Familie (primaerer Stat-Typ), dann ein Affix daraus — keine Familie zweimal pro Item.
+    /// Gems werden nicht gerollt.
     /// </para>
     /// <para>
-    /// Affix-Pool wird per <see cref="ItemTemplate.ItemLevel"/> gegen
-    /// <see cref="ItemAffix.MinLevel"/>..<see cref="ItemAffix.MaxLevel"/>
-    /// gefiltert. Wenn dadurch der Pool leer wird (z. B. Item-Level
-    /// ausserhalb der Source-Range), faellt der Roller auf den
-    /// ungefilterten Pool zurueck — Designentscheidung: lieber ein Affix
-    /// "off-level" als ein leerer Slot.
+    /// Der Pool folgt dem Item-Level (<see cref="ItemBaseStatRules.ItemLevel"/>); Level ausserhalb
+    /// der Baender des Katalogs nutzen das naechste Band (<see cref="AffixPool"/>).
     /// </para>
     /// </summary>
     public static class ItemRoller
     {
-        private const string LogTag = "ItemRoller";
-        private const int FallbackItemLevel = 1;
+        private const int MaxScore = 100;
 
         /// <summary>
         /// Rollt eine konkrete Item-Instanz fuer das gegebene Template.
@@ -52,78 +45,41 @@ namespace Riftstorm.Game.Items
             ItemInstance instance = ItemInstance.FromTemplate(templateId);
             instance.Rarity = rarity;
 
-            int affixCount = RarityRules.AffixCount(rarity);
-            if (affixCount <= 0)
+            RarityTier tier = RarityTiers.Current.Of(ItemQuality.FromRarity(rarity));
+            if (tier.MaxAffixes <= 0)
             {
                 return instance;
             }
 
-            int itemLevel = ResolveItemLevel(templateId);
+            int itemLevel = ItemBaseStatRules.ItemLevel(ItemCatalogLoader.GetTemplateOrNull(templateId));
             // Seed wird auf int beschnitten — Determinismus pro (player, template, slot)
             // ist Aufrufer-Sache; hier reicht der Mix aus seed-bits.
             System.Random rng = new(unchecked((int)(seed ^ (seed >> 32))));
-
-            ushort prefixId = 0;
-            ushort suffixId = 0;
-            byte prefixScore = 0;
-            byte suffixScore = 0;
-
-            if (affixCount == 1)
-            {
-                bool pickPrefix = rng.Next(0, 2) == 0;
-                if (pickPrefix)
-                {
-                    prefixId = PickAffix(AffixCatalogLoader.PrefixIds, itemLevel, rng);
-                    if (prefixId == 0)
-                    {
-                        // Fallback: Suffix probieren, wenn Prefix-Pool leer war.
-                        suffixId = PickAffix(AffixCatalogLoader.SuffixIds, itemLevel, rng);
-                        if (suffixId != 0)
-                        {
-                            suffixScore = RollScore(rng);
-                        }
-                    }
-                    else
-                    {
-                        prefixScore = RollScore(rng);
-                    }
-                }
-                else
-                {
-                    suffixId = PickAffix(AffixCatalogLoader.SuffixIds, itemLevel, rng);
-                    if (suffixId == 0)
-                    {
-                        prefixId = PickAffix(AffixCatalogLoader.PrefixIds, itemLevel, rng);
-                        if (prefixId != 0)
-                        {
-                            prefixScore = RollScore(rng);
-                        }
-                    }
-                    else
-                    {
-                        suffixScore = RollScore(rng);
-                    }
-                }
-            }
-            else
-            {
-                prefixId = PickAffix(AffixCatalogLoader.PrefixIds, itemLevel, rng);
-                suffixId = PickAffix(AffixCatalogLoader.SuffixIds, itemLevel, rng);
-                if (prefixId != 0)
-                {
-                    prefixScore = RollScore(rng);
-                }
-                if (suffixId != 0)
-                {
-                    suffixScore = RollScore(rng);
-                }
-            }
-
-            instance.Affix1Id = prefixId;
-            instance.Affix1Score = prefixScore;
-            instance.Affix2Id = suffixId;
-            instance.Affix2Score = suffixScore;
+            RollAffixes(ref instance, tier, AffixCatalogLoader.PoolFor(itemLevel), rng);
             return instance;
+        }
+
+        /// <summary>
+        /// Rolls the modifiers of <paramref name="instance"/>: a count inside the tier's range,
+        /// split into prefixes and suffixes within the tier's limits, no family twice.
+        /// </summary>
+        /// <param name="instance">Instance whose affix slots are filled.</param>
+        /// <param name="tier">Rarity tier of the item.</param>
+        /// <param name="pool">Families of the item's level.</param>
+        /// <param name="rng">Random source; the same sequence gives the same item.</param>
+        public static void RollAffixes(ref ItemInstance instance, in RarityTier tier, AffixPool pool, System.Random rng)
+        {
+            int count = rng.Next(tier.MinAffixes, tier.MaxAffixes + 1);
+            int mostPrefixes = Math.Min(Math.Min(tier.MaxPrefixes, RarityRules.MaxPrefixSlots), count);
+            int mostSuffixes = Math.Min(tier.MaxSuffixes, RarityRules.MaxSuffixSlots);
+            int fewestPrefixes = Math.Min(mostPrefixes, Math.Max(0, count - mostSuffixes));
+            int prefixes = rng.Next(fewestPrefixes, mostPrefixes + 1);
+
+            HashSet<int> usedFamilies = new();
+            int rolledPrefixes = Fill(ref instance, pool.Prefixes, 0, prefixes, usedFamilies, rng);
+            // Fehlende Prefix-Familien werden als Suffixe nachgezogen, soweit die Stufe es erlaubt.
+            int suffixes = Math.Min(mostSuffixes, count - rolledPrefixes);
+            Fill(ref instance, pool.Suffixes, RarityRules.FirstSuffixSlot, suffixes, usedFamilies, rng);
         }
 
         /// <summary>
@@ -144,59 +100,51 @@ namespace Riftstorm.Game.Items
 
         // ---- Internals --------------------------------------------------
 
-        private static int ResolveItemLevel(int templateId)
+        /// <summary>Fills up to <paramref name="count"/> slots from <paramref name="firstSlot"/> on; returns how many found a family.</summary>
+        private static int Fill(
+            ref ItemInstance instance, IReadOnlyList<AffixFamily> families, int firstSlot, int count,
+            HashSet<int> usedFamilies, System.Random rng)
         {
-            if (ItemCatalogLoader.TryGetTemplate(templateId, out ItemTemplate template) && template != null)
+            int filled = 0;
+            while (filled < count)
             {
-                // Generierte Ausruestung traegt kein item_level; ihr required_level bestimmt das Affix-Band.
-                return template.ItemLevel > 0 ? template.ItemLevel
-                    : template.RequiredLevel > 0 ? template.RequiredLevel
-                    : FallbackItemLevel;
+                AffixFamily family = PickUnusedFamily(families, usedFamilies, rng);
+                if (family == null)
+                {
+                    break;
+                }
+                usedFamilies.Add(family.PrimaryStat);
+                int affixId = family.AffixIds[rng.Next(0, family.AffixIds.Count)];
+                instance.SetAffix(firstSlot + filled, affixId, (byte)rng.Next(0, MaxScore + 1));
+                filled++;
             }
-            return FallbackItemLevel;
+            return filled;
         }
 
-        private static ushort PickAffix(IReadOnlyList<int> pool, int itemLevel, System.Random rng)
+        private static AffixFamily PickUnusedFamily(IReadOnlyList<AffixFamily> families, HashSet<int> usedFamilies, System.Random rng)
         {
-            if (pool == null || pool.Count == 0)
+            int available = 0;
+            for (int index = 0; index < families.Count; index++)
             {
-                return 0;
+                available += usedFamilies.Contains(families[index].PrimaryStat) ? 0 : 1;
             }
-
-            // Erst level-gefiltert versuchen.
-            List<int> filtered = new();
-            for (int i = 0; i < pool.Count; i++)
+            if (available == 0)
             {
-                int id = pool[i];
-                if (!AffixCatalogLoader.TryGetAffix(id, out ItemAffix affix) || affix == null)
+                return null;
+            }
+            int pick = rng.Next(0, available);
+            for (int index = 0; index < families.Count; index++)
+            {
+                if (usedFamilies.Contains(families[index].PrimaryStat))
                 {
                     continue;
                 }
-                if (itemLevel >= affix.MinLevel && itemLevel <= affix.MaxLevel)
+                if (pick-- == 0)
                 {
-                    filtered.Add(id);
+                    return families[index];
                 }
             }
-
-            int pick;
-            if (filtered.Count > 0)
-            {
-                pick = filtered[rng.Next(0, filtered.Count)];
-            }
-            else
-            {
-                // Kein Affix in der Range — Fallback: irgendeinen aus dem Pool.
-                pick = pool[rng.Next(0, pool.Count)];
-                Debug.LogWarning($"[{LogTag}] Pool fuer ItemLevel {itemLevel} leer, falle auf vollen Pool ({pool.Count}) zurueck.");
-            }
-
-            return pick > ushort.MaxValue ? (ushort)0 : (ushort)pick;
-        }
-
-        private static byte RollScore(System.Random rng)
-        {
-            // 0..100 inklusive.
-            return (byte)rng.Next(0, 101);
+            return null;
         }
     }
 }

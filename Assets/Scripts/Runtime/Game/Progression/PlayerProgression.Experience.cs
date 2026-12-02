@@ -36,8 +36,9 @@ namespace Riftstorm.Game.Progression
             {
                 return;
             }
-            ServerAddExperience(ExperienceRules.KillExperience(
-                ProgressionTables.Current, ProgressionRules.Current, npcLevel, isElite, isBoss, m_Progress.Level, recipientCount));
+            int experience = ExperienceRules.KillExperience(
+                ProgressionTables.Current, ProgressionRules.Current, npcLevel, isElite, isBoss, m_Progress.Level, recipientCount);
+            ServerAddExperience(ExperienceRules.WithBonus(experience, m_Stats != null ? m_Stats.ExperienceBonus : 0));
         }
 
         private void ServerAnnounceLevelUp()

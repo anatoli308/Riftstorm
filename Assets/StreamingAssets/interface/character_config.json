@@ -33,8 +33,9 @@
   "statsLineHeight": 20,
   "statsFontSize": 15,
   "statsWidth": 268,
+  "statsHeight": 520,
   "statsBlockSpacing": 15,
-  "statButtonLeft": 120,
+  "statButtonLeft": 215,
   "statButtonSize": 16,
 
   "progressionLeft": 110,
@@ -56,7 +57,5 @@
   "previewBackgroundR": 0.05,
   "previewBackgroundG": 0.05,
   "previewBackgroundB": 0.07,
-  "previewBackgroundA": 0.85,
-
-  "toggleBinding": "<Keyboard>/c"
+  "previewBackgroundA": 0.85
 }

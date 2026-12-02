@@ -325,14 +325,10 @@ namespace Riftstorm.Game.Combat
             // Falls aus irgendeinem Grund noch ein altes Cast-PSystem laeuft
             // (z. B. zweiter Cast-Start ohne dazwischenliegendes Cast-End),
             // sauber stoppen bevor wir das neue spawnen.
-            if (m_ActiveCasterParticles != null)
-            {
-                CasterParticleSpawner.Stop(m_ActiveCasterParticles);
-                m_ActiveCasterParticles = null;
-            }
+            m_ActiveCasterParticles.Stop();
             float heightPx = UnitNameTag.ResolveHeadHeight(this) * SpellVisualLayout.PixelsPerUnit;
             Vector2 offset = SpellVisualLayout.ParticleOffset(kit.PsystemX, kit.PsystemY, heightPx);
-            m_ActiveCasterParticles = CasterParticleSpawner.Spawn(def, transform, offset);
+            m_ActiveCasterParticles = CasterParticleSpawner.SpawnCasting(def, transform, offset);
         }
 
         /// <summary>

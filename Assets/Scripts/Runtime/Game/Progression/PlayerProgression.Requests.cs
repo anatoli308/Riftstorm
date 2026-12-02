@@ -1,14 +1,14 @@
-using Riftstorm.Game.Player;
 using Riftstorm.Game.Spells;
 using Riftstorm.Game.UI.Console;
+using Riftstorm.Gameplay.Access;
 using Riftstorm.Gameplay.Progression;
 using Unity.Collections;
 using Unity.Netcode;
 
 namespace Riftstorm.Game.Progression
 {
-    /// <summary>Development commands the console sends to <see cref="PlayerProgression"/>.</summary>
-    public enum ProgressionDevCommand : byte
+    /// <summary>Game master commands the console sends to <see cref="PlayerProgression"/>.</summary>
+    public enum ProgressionGmCommand : byte
     {
         /// <summary>Set the level to the value.</summary>
         SetLevel = 0,
@@ -16,15 +16,31 @@ namespace Riftstorm.Game.Progression
         AddExperience = 1,
         /// <summary>Learn the spell with the value as entry, without cost.</summary>
         LearnSpell = 2,
-        /// <summary>Learn every learnable class ability, without cost.</summary>
+        /// <summary>Learn every learnable ability, without cost.</summary>
         LearnAll = 3,
         /// <summary>Add the value as stat points and as skill points.</summary>
         AddPoints = 4,
     }
 
+    /// <summary>Links <see cref="ProgressionGmCommand"/> to the console commands of <see cref="CommandAccessRules"/>.</summary>
+    public static class ProgressionGmCommands
+    {
+        /// <summary>Console command name of <paramref name="command"/>; <c>null</c> for an unknown value.</summary>
+        /// <param name="command">Command.</param>
+        public static string ConsoleName(ProgressionGmCommand command) => command switch
+        {
+            ProgressionGmCommand.SetLevel => CommandAccessRules.Level,
+            ProgressionGmCommand.AddExperience => CommandAccessRules.Experience,
+            ProgressionGmCommand.LearnSpell => CommandAccessRules.Learn,
+            ProgressionGmCommand.LearnAll => CommandAccessRules.Learn,
+            ProgressionGmCommand.AddPoints => CommandAccessRules.Points,
+            _ => null,
+        };
+    }
+
     public sealed partial class PlayerProgression
     {
-        private const int MaxDevAmount = 1_000_000;
+        private const int MaxGmAmount = 1_000_000;
 
         // ---- Checks for the HUD (server and owner) ----
 
@@ -85,14 +101,14 @@ namespace Riftstorm.Game.Progression
             }
         }
 
-        /// <summary>Owner: sends a development command; the server runs it only in the editor or a development build.</summary>
+        /// <summary>Owner: sends a game master command; the server runs it only for a sufficient access level.</summary>
         /// <param name="command">Command.</param>
-        /// <param name="value">Level, amount or spell entry; unused for <see cref="ProgressionDevCommand.LearnAll"/>.</param>
-        public void RequestDevCommand(ProgressionDevCommand command, int value)
+        /// <param name="value">Level, amount or spell entry; unused for <see cref="ProgressionGmCommand.LearnAll"/>.</param>
+        public void RequestGmCommand(ProgressionGmCommand command, int value)
         {
             if (IsSpawned && IsOwner)
             {
-                DevCommandServerRpc((byte)command, value);
+                GmCommandServerRpc((byte)command, value);
             }
         }
 
@@ -154,29 +170,34 @@ namespace Riftstorm.Game.Progression
             }
         }
 
-        // ---- Development commands ----
+        // ---- Game master commands ----
 
         [ServerRpc]
-        private void DevCommandServerRpc(byte command, int value)
+        private void GmCommandServerRpc(byte command, int value)
         {
-            if (!DevCommandGate.IsAllowed)
+            string commandName = ProgressionGmCommands.ConsoleName((ProgressionGmCommand)command);
+            if (commandName == null)
             {
-                DevReplyClientRpc(DevCommandGate.RefusedMessage, m_OwnerRpcParams);
+                GmReplyClientRpc("Unknown command.", m_OwnerRpcParams);
                 return;
             }
-            if (m_Progress == null || value < 0 || value > MaxDevAmount)
+            if (m_Identity == null || !m_Identity.ServerAuthorize(commandName))
             {
-                DevReplyClientRpc("Invalid value.", m_OwnerRpcParams);
                 return;
             }
-            DevReplyClientRpc(ServerRunDevCommand((ProgressionDevCommand)command, value), m_OwnerRpcParams);
+            if (m_Progress == null || value < 0 || value > MaxGmAmount)
+            {
+                GmReplyClientRpc("Invalid value.", m_OwnerRpcParams);
+                return;
+            }
+            GmReplyClientRpc(ServerRunGmCommand((ProgressionGmCommand)command, value), m_OwnerRpcParams);
         }
 
-        private FixedString128Bytes ServerRunDevCommand(ProgressionDevCommand command, int value)
+        private FixedString128Bytes ServerRunGmCommand(ProgressionGmCommand command, int value)
         {
             switch (command)
             {
-                case ProgressionDevCommand.SetLevel:
+                case ProgressionGmCommand.SetLevel:
                     bool leveledUp = m_Progress.SetLevel(value) > 0;
                     ServerPublish();
                     if (leveledUp)
@@ -184,10 +205,10 @@ namespace Riftstorm.Game.Progression
                         ServerAnnounceLevelUp();
                     }
                     return $"Level set to {m_Progress.Level}.";
-                case ProgressionDevCommand.AddExperience:
+                case ProgressionGmCommand.AddExperience:
                     ServerAddExperience(value);
                     return $"Added {value} experience (level {m_Progress.Level}, {m_Progress.Experience}/{m_Progress.ExperienceToNextLevel}).";
-                case ProgressionDevCommand.LearnSpell:
+                case ProgressionGmCommand.LearnSpell:
                     if (SpellCatalogLoader.GetTemplateOrNull(value) == null)
                     {
                         return $"Unknown spell {value}.";
@@ -198,9 +219,9 @@ namespace Riftstorm.Game.Progression
                     }
                     ServerPublishSpell(value);
                     return $"Learned spell {value}.";
-                case ProgressionDevCommand.LearnAll:
-                    return $"Learned {ServerLearnAllClassAbilities()} abilities.";
-                case ProgressionDevCommand.AddPoints:
+                case ProgressionGmCommand.LearnAll:
+                    return $"Learned {ServerLearnAllAbilities()} abilities.";
+                case ProgressionGmCommand.AddPoints:
                     m_Progress.GrantPoints(value, value);
                     ServerPublish();
                     return $"Added {value} stat and {value} skill points.";
@@ -209,7 +230,7 @@ namespace Riftstorm.Game.Progression
             }
         }
 
-        private int ServerLearnAllClassAbilities()
+        private int ServerLearnAllAbilities()
         {
             int learned = 0;
             foreach (SpellTemplate spell in SpellCatalogLoader.AllTemplates.Values)
@@ -224,7 +245,7 @@ namespace Riftstorm.Game.Progression
         }
 
         [ClientRpc]
-        private void DevReplyClientRpc(FixedString128Bytes message, ClientRpcParams rpcParams = default)
+        private void GmReplyClientRpc(FixedString128Bytes message, ClientRpcParams rpcParams = default)
         {
             if (IsOwner)
             {

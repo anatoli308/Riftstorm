@@ -1,0 +1,39 @@
+{
+    "_comment": [
+        "Base stats of gear by item level and quality. Item level = the template's item_level if set, else its",
+        "required_level, else 1. Keys starting with '_' are comments. A missing or invalid value keeps the default in",
+        "code (Riftstorm.Game.Items.ItemBaseStatRules) and logs one warning.",
+        "Server and clients must ship the same file: both derive weapon damage and armour from it."
+    ],
+
+    "weapons": {
+        "_comment": "damage = base_damage of the model in combat/weapons.json x (1 + damage_growth_per_level x (item level - 1)) x quality factor, rounded. The attack cooldown of the model is not changed.",
+        "damage_growth_per_level": 0.12
+    },
+
+    "armor": {
+        "_comment": "armor = armor of the model in combat/equipment.json x slot weight x (1 + armor_growth_per_level x (item level - 1)) x quality factor, rounded. unlisted_model_armor is the model armor of pieces whose model equipment.json does not list (mage alternates, pieces without model). A shield uses the model armor of the chest pieces of its material (armor_type); its block chance stays in combat/offhand_items.json.",
+        "armor_growth_per_level": 0.12,
+        "unlisted_model_armor": 3
+    },
+
+    "quality_factor": {
+        "_comment": "Factor on weapon damage and armour per item quality (1 junk .. 6 legendary).",
+        "quality_1": 0.8,
+        "quality_2": 1.0,
+        "quality_3": 1.1,
+        "quality_4": 1.2,
+        "quality_5": 1.3,
+        "quality_6": 1.45
+    },
+
+    "armor_slot_weight": {
+        "_comment": "Share of the model armour a piece of each slot gives. Necklaces, belts and rings give no armour.",
+        "chest": 1.0,
+        "legs": 0.8,
+        "head": 0.6,
+        "hands": 0.5,
+        "feet": 0.5,
+        "shield": 1.0
+    }
+}

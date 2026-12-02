@@ -133,8 +133,9 @@ namespace Riftstorm.Game.Combat
 
         /// <inheritdoc/>
         /// <remarks>
-        /// Spieler: liest <c>PlayerCombat.CurrentWeapon.BaseDamage</c>, sofern eine
-        /// Melee-Waffe equipped ist (inkl. "unarmed"-Fallback). NPCs: 0, weil sie
+        /// Spieler: Basisschaden der gefuehrten Melee-Waffe (inkl. "unarmed"-Fallback),
+        /// bei einem Item skaliert mit Item-Level und Qualitaet
+        /// (<see cref="PlayerCombat.CurrentWeaponBaseDamage"/>). NPCs: 0, weil sie
         /// ihren Schaden ueber den <see cref="WeaponDamage"/>-Stat modellieren.
         /// </remarks>
         public int BaseWeaponDamage
@@ -144,14 +145,15 @@ namespace Riftstorm.Game.Combat
                 if (m_PlayerCombat == null) { return 0; }
                 WeaponDefinition w = m_PlayerCombat.CurrentWeapon;
                 if (w == null || w.IsRanged) { return 0; }
-                return w.BaseDamage;
+                return m_PlayerCombat.CurrentWeaponBaseDamage;
             }
         }
 
         /// <inheritdoc/>
         /// <remarks>
-        /// Spieler: liest <c>PlayerCombat.CurrentRangedWeapon.BaseDamage</c> aus
-        /// dem dedizierten Ranged-Slot (Bow/Crossbow/Gun). Liegt im Slot keine
+        /// Spieler: Basisschaden der Ranged-Waffe aus dem dedizierten Ranged-Slot
+        /// (Bow/Crossbow/Gun), skaliert mit Item-Level und Qualitaet
+        /// (<see cref="PlayerCombat.CurrentRangedBaseDamage"/>). Liegt im Slot keine
         /// Ranged-Waffe, ist das Ergebnis 0 — damit blockt
         /// <c>SpellCaster.CheckEquipment</c> Ranged-Spells
         /// (<c>required_equipment=12</c>) mit <c>NoRangedWeapon</c> und das HUD
@@ -163,21 +165,20 @@ namespace Riftstorm.Game.Combat
             get
             {
                 if (m_PlayerCombat == null) { return 0; }
-                WeaponDefinition w = m_PlayerCombat.CurrentRangedWeapon;
-                if (w == null) { return 0; }
-                return w.BaseDamage;
+                return m_PlayerCombat.CurrentRangedBaseDamage;
             }
         }
 
         /// <summary>
-        /// Fortitude — Riftstorm-Attribut. Traegt <c>FRT/30 %</c> zur Block-Chance bei
-        /// (<see cref="CombatFormulas.GetBlockChance"/>).
+        /// Fortitude: Leben und Regeneration eines Spielers (<see cref="DerivedStatRules"/>) und
+        /// <c>FRT/30 %</c> Block-Chance (<see cref="CombatFormulas.GetBlockChance"/>).
         /// </summary>
         public int Fortitude => GetEffectiveStat(StatId.Fortitude);
 
         /// <summary>
-        /// Courage — Primary-Attribut (klassenspezifisch). Traegt <c>CRG/30 %</c> zur
-        /// Parry-Chance bei. Wird von Attribut-Auren (Maske 248 =
+        /// Courage: <c>CRG/30 %</c> Parry-Chance, Widerstand gegen Kontroll-Mechaniken
+        /// (<see cref="MechanicResistChance"/>) und Resistenz gegen alle Schulen. Wird von
+        /// Attribut-Auren (Maske 248 =
         /// Strength|Agility|Willpower|Intelligence|Courage, z. B. Blessing of
         /// Champions) mit erfasst.
         /// </summary>

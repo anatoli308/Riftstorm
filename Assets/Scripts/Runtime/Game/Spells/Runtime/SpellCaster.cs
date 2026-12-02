@@ -30,7 +30,16 @@ namespace Riftstorm.Game.Spells
         /// </summary>
         public static CastResult Validate(ICombatUnit caster, SpellTemplate spell, ICombatUnit target)
         {
-            return ValidateCast(caster, spell, target, checkCasterRequirements: true);
+            return ValidateCast(caster, spell, target, checkCasterRequirements: true, checkCooldowns: true);
+        }
+
+        /// <summary>
+        /// <see cref="Validate"/> ohne Cooldown, GCD und Swing-Timer. Die Action-Bar des Owners
+        /// faerbt damit ihre Slots (Mana, Ziel, Reichweite, Zustand); die Timer zeigt sie getrennt.
+        /// </summary>
+        public static CastResult ValidateIgnoringCooldowns(ICombatUnit caster, SpellTemplate spell, ICombatUnit target)
+        {
+            return ValidateCast(caster, spell, target, checkCasterRequirements: true, checkCooldowns: false);
         }
 
         /// <summary>
@@ -40,11 +49,11 @@ namespace Riftstorm.Game.Spells
         /// </summary>
         public static CastResult ValidateRelease(ICombatUnit caster, SpellTemplate spell, ICombatUnit target)
         {
-            return ValidateCast(caster, spell, target, checkCasterRequirements: false);
+            return ValidateCast(caster, spell, target, checkCasterRequirements: false, checkCooldowns: true);
         }
 
         private static CastResult ValidateCast(
-            ICombatUnit caster, SpellTemplate spell, ICombatUnit target, bool checkCasterRequirements)
+            ICombatUnit caster, SpellTemplate spell, ICombatUnit target, bool checkCasterRequirements, bool checkCooldowns)
         {
             if (caster == null) { return CastResult.InternalError; }
             if (spell == null) { return CastResult.UnknownSpell; }
@@ -59,7 +68,7 @@ namespace Riftstorm.Game.Spells
                 if (r != CastResult.Success) { return r; }
             }
 
-            r = CheckResources(caster, spell);
+            r = checkCooldowns ? CheckResources(caster, spell) : CheckCosts(caster, spell);
             if (r != CastResult.Success) { return r; }
 
             r = CheckEquipment(caster, spell);
@@ -81,7 +90,7 @@ namespace Riftstorm.Game.Spells
         }
 
         /// <summary>
-        /// Validierung fuer intern ausgeloëste Triggered-Spells. Behaelt
+        /// Validierung fuer intern ausgeloëste Triggered-Spells. Behaelt
         /// Caster-/Equipment-/Target-/Range-Gates bei, skippt aber explizit
         /// Resource-, Cooldown- und GCD-Pruefungen, weil diese bereits am
         /// ausloesenden Wrapper-Spell haengen.
@@ -189,6 +198,12 @@ namespace Riftstorm.Game.Spells
 
         static CastResult CheckResources(ICombatUnit caster, SpellTemplate spell)
         {
+            CastResult costs = CheckCosts(caster, spell);
+            return costs != CastResult.Success ? costs : CheckCooldowns(caster, spell);
+        }
+
+        static CastResult CheckCosts(ICombatUnit caster, SpellTemplate spell)
+        {
             // Mana
             int manaCost = SpellUtils.CalculateManaCost(spell, caster);
             if (manaCost > 0 && caster.Mana < manaCost) { return CastResult.NotEnoughMana; }
@@ -196,7 +211,11 @@ namespace Riftstorm.Game.Spells
             // HP
             int hpCost = SpellUtils.CalculateHealthCost(spell, caster);
             if (hpCost > 0 && caster.Health <= hpCost) { return CastResult.NotEnoughHealth; }
+            return CastResult.Success;
+        }
 
+        static CastResult CheckCooldowns(ICombatUnit caster, SpellTemplate spell)
+        {
             // Cooldowns nur fuer Players (Mob-AI ignoriert CDs)
             if (caster.IsPlayer && caster.Cooldowns != null)
             {

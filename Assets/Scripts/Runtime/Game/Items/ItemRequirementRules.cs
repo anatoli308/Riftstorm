@@ -1,5 +1,3 @@
-using Riftstorm.Gameplay.Progression;
-
 namespace Riftstorm.Game.Items
 {
     /// <summary>Outcome of checking whether a character may equip or use an item.</summary>
@@ -9,36 +7,24 @@ namespace Riftstorm.Game.Items
         Ok = 0,
         /// <summary>The character's level is below <see cref="ItemTemplate.RequiredLevel"/>.</summary>
         LevelTooLow = 1,
-        /// <summary>The item belongs to another class (<see cref="ItemTemplate.RequiredClass"/>).</summary>
-        WrongClass = 2,
     }
 
     /// <summary>
-    /// Requirements of an item template on the character that equips or uses it.
-    /// <c>required_class</c> is a class id (1..4), 0 = every class; the shipped data sets it only
-    /// on the class tomes.
+    /// Requirements of an item template on the character that equips or uses it: only the level.
+    /// There are no classes; <c>required_class</c> of the exported item data restricts nothing.
     /// </summary>
     public static class ItemRequirementRules
     {
-        /// <summary>Checks level and class of a character against <paramref name="template"/>.</summary>
+        /// <summary>Checks the level of a character against <paramref name="template"/>.</summary>
         /// <param name="template">Item template.</param>
         /// <param name="characterLevel">Level of the character.</param>
-        /// <param name="characterClassId">Class id of the character; 0 when unknown (no class check).</param>
-        public static ItemRequirementResult Check(ItemTemplate template, int characterLevel, int characterClassId)
+        public static ItemRequirementResult Check(ItemTemplate template, int characterLevel)
         {
             if (template == null)
             {
                 return ItemRequirementResult.Ok;
             }
-            if (template.RequiredLevel > characterLevel)
-            {
-                return ItemRequirementResult.LevelTooLow;
-            }
-            if (template.RequiredClass > 0 && characterClassId > 0 && template.RequiredClass != characterClassId)
-            {
-                return ItemRequirementResult.WrongClass;
-            }
-            return ItemRequirementResult.Ok;
+            return template.RequiredLevel > characterLevel ? ItemRequirementResult.LevelTooLow : ItemRequirementResult.Ok;
         }
 
         /// <summary>Message for the player; empty for <see cref="ItemRequirementResult.Ok"/>.</summary>
@@ -46,16 +32,7 @@ namespace Riftstorm.Game.Items
         /// <param name="template">Template that was checked.</param>
         public static string Message(ItemRequirementResult result, ItemTemplate template)
         {
-            switch (result)
-            {
-                case ItemRequirementResult.LevelTooLow:
-                    return $"Requires level {template.RequiredLevel}.";
-                case ItemRequirementResult.WrongClass:
-                    ClassArchetype archetype = ProgressionTables.Current.FindClass(template.RequiredClass);
-                    return archetype != null ? $"Requires class {archetype.Name}." : "Requires another class.";
-                default:
-                    return string.Empty;
-            }
+            return result == ItemRequirementResult.LevelTooLow ? $"Requires level {template.RequiredLevel}." : string.Empty;
         }
     }
 

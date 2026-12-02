@@ -100,7 +100,7 @@ namespace Riftstorm.Game.Combat
 
             // Initiale Stance aus dem server-autoritativen Modus ableiten und sofort
             // anwenden — die NetworkVariables halten zum Spawn-Zeitpunkt bereits die
-            // Startausruestung der Klasse (oder nichts), OnValueChanged feuert
+            // Startausruestung (oder nichts), OnValueChanged feuert
             // nur bei spaeteren Aenderungen.
             m_RangedStanceActive = m_Combat.IsRangedModeActive;
             ApplyStance();

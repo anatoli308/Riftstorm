@@ -10,23 +10,25 @@ Status beschreibt überprüfbare Implementierung, nicht automatisch getestetes G
 | Distribution | Version aus den Player Settings, Versionsabgleich bei der Verbindung, Release-Upload nach MinIO, Deploy-Skript und systemd-Service auf dem Game-Host ([Distribution](DISTRIBUTION.md)) | Siehe Evidenz |
 | Bewegung | Server-Commands, Owner-Prediction/Replay, Remote-Interpolation, XY-Wandsweeps; Steuerung per W/A/S/D (Standard) oder Rechtsklick, wählbar im Settings-Panel | Echter Player-Prefab-Simulationspfad für Hoch/Runter, Wandkontakt-Freigabe/Gleiten und acht FLARE-Richtungen geprüft; beide Steuerungsschemata am 2026-11-30 mit zwei Clients am Dedicated Server geprüft (siehe Evidenz); Wandsweep am 2026-12-01 korrigiert (Spieler konnte in Hindernissen stecken bleiben), drei EditMode-Tests und Laufprüfung auf der Karte; Kampf im Tastatur-Schema offen |
 | Map | 27 Karten als Prefabs aus den Original-Kartendateien, 13 davon in der Game-Szene; Kartenwechsel über Durchgänge als Teleport des Servers ([Maps](ISOMETRIC_MAP.md)) | Am 2026-12-02: 40 von 40 Kartenprüfungen bestanden, Pixelvergleich mit Referenz-Renderer auf drei Karten, Kartenwechsel im Editor als Host geprüft; nicht mit entferntem Client, keine Instanzen, keine Truhen, Wegpunkte oder Zonennamen |
-| NPCs | 817 Original-Spawns als Flare_NPC in den Karten-Prefabs; serverseitige Sichtbarkeit nach Entfernung; Lebensbalken nur für Ziel oder Gegner im Kampf; Reichweiten in Kartenzellen; seit 2026-12-02 Haltung nach `ai_type`, Spell-Slot-Plan mit Zieltypen, Evade, Respawn, Leiche, Umherlaufen, Hilferuf, Heil-Bedrohung; 25 Templates mit Riftstorm-Fähigkeiten ([Architektur](ARCHITECTURE.md), [Kampf](COMBAT.md)) | Am 2026-12-02 im Editor geprüft: Verbindung als Client, Aggro und Nahkampf-Abstand als Host (vor dem KI-Umbau). KI-Umbau: nur EditMode-Tests und Kompilierung, kein Spiel im laufenden Client; Respawn und Umherlaufen brauchen neu gebaute Karten-Prefabs ([Maps](ISOMETRIC_MAP.md)); zweiter Client, Late Join und ein ganzer Kampf offen |
+| NPCs | 817 Original-Spawns als Flare_NPC in den Karten-Prefabs; serverseitige Sichtbarkeit nach Entfernung; Lebensbalken nur für Ziel oder Gegner im Kampf; Reichweiten in Kartenzellen; seit 2026-12-02 Haltung nach `ai_type`, Spell-Slot-Plan mit Zieltypen, Evade, Respawn, Leiche, Umherlaufen, Hilferuf, Heil-Bedrohung; 25 Templates mit Riftstorm-Fähigkeiten ([Architektur](ARCHITECTURE.md), [Kampf](COMBAT.md)) | Am 2026-12-02 im Editor geprüft: Verbindung als Client, Aggro und Nahkampf-Abstand als Host (vor dem KI-Umbau). KI-Umbau: nur EditMode-Tests und Kompilierung, kein Spiel im laufenden Client; Respawn und Umherlaufen brauchen neu gebaute Karten-Prefabs ([Maps](ISOMETRIC_MAP.md)); zweiter Client, Late Join und ein ganzer Kampf offen. Am 2026-12-02 abends hat der Projektinhaber am Bild bestätigt: ein Antling greift an und stirbt mit den richtigen Animationen; als Client gemessen wurden `run`, `swing`, `hit`, `cast`, `die`. Das Modell `cursed_grave` (24 Spawns) hat weder `run` noch `swing` |
 | Rendering | Orthografische XY-Kamera, FLARE-Layer, Y-Sortierung und getrennte Map-Layer; Stufe PC ohne SSAO, Depth- und Opaque-Kopie, Client mit vSync ([Architektur](ARCHITECTURE.md)) | Renderkosten am 2026-12-01 im Editor gemessen, auch mit der Karte fanadin und 22 sichtbaren NPCs; nicht in einem Build und nicht auf einer integrierten GPU; Kartenbilder unkomprimiert (rund 317 MiB); kein kompletter Combat-Playtest |
-| Kampf / Equipment / Spells | Datengetriebene Runtime und Netcode-Pfade; Formeln am 2026-11-30 gegen den Dreadmyst-Server abgeglichen; seit 2026-12-02 Koeffizienten in `combat/formulas.json` und `npc/_scaling.json`, Schulen und Effektwerte nach den Daten, Ränge, Cast-Voraussetzungen, Mechaniken und Unterbrechungen, Absorb, Schild-Block, Kampfzustand, Swing-Timer, Regeneration, alle Reichweiten in Kartenzellen ([Kampf](COMBAT.md)) | Nur EditMode-Tests und Kompilierung, kein Spiel im laufenden Client; kein Kampf nach diesen Änderungen geprüft; Balance ungespielt (Auto-Attack deutlich schneller als zuvor); offene Regeln im Kampf-Dokument |
-| Progression | Vier Klassen, 25 Level, Erfahrung aus Kills, Stat- und Skill-Punkte, gelernte Spells mit Rängen, HUD (Erfahrungsbalken, Charakterfenster, Spellbook), Entwicklungsbefehle ([Progression und Items](PROGRESSION_AND_ITEMS.md)) | Am 2026-12-02 implementiert; nur EditMode-Tests und Kompilierung, kein Spiel im laufenden Client; keine Persistenz |
-| Loot / Items | Drop-Regeln als Daten, Boden-Loot mit Reservierung und Verfall, Aufheben, Gold, Item-Benutzung, Anlege-Regeln, Qualität = Seltenheit, Inventar per Drag-and-drop, Tooltips, Rüstung auf der Figur; HUD-Klicks wirken nicht in der Welt ([Progression und Items](PROGRESSION_AND_ITEMS.md)) | Am 2026-12-02 implementiert; nur EditMode-Tests und Kompilierung, kein Spiel im laufenden Client; Sprite-Größe und Etiketten ungesehen; keine Händler |
-| Start / Charaktererstellung | Formular für Name, Körper, Kopf und Klasse; Auswahl im Verbindungs-Payload, Server-Validierung, eindeutige Namen, frischer Charakter je Klasse, Action-Bar je Charakter ([Progression und Items](PROGRESSION_AND_ITEMS.md)) | Am 2026-12-02 implementiert; nur EditMode-Tests und Kompilierung, kein Spiel im laufenden Client; Handshake gegen einen echten Server ungeprüft; keine Vorschau der Figur |
+| Kampf / Equipment / Spells | Datengetriebene Runtime und Netcode-Pfade; Formeln am 2026-11-30 gegen den Dreadmyst-Server abgeglichen; seit 2026-12-02 Koeffizienten in `combat/formulas.json` und `npc/_scaling.json`, Schulen und Effektwerte nach den Daten, Ränge, Cast-Voraussetzungen, Mechaniken und Unterbrechungen, Absorb, Schild-Block, Kampfzustand, Swing-Timer, Regeneration, alle Reichweiten in Kartenzellen; am Abend Stat-Modell (sechs Hauptwerte mit abgeleiteten Werten, Stats 42..62 für Power, Crit-Schaden, Tempo, Steal, Thorns, Find-Stats), Zauberzeit und Cooldown je Caster, Rüstungsregel `Rüstung / (Rüstung + 40 + 15 * Level des Angreifers)`, Stat-Ids nach den Originaldaten ([Kampf](COMBAT.md)) | EditMode-Tests und Kompilierung; Spieltests über Zustandsabfragen vor den Änderungen des Abends (siehe Evidenz); am Bild bestätigt sind nur Antling-Kampf und Schadenszahlen. Stat-Modell, Rüstungsregel und Stat-Ids in keinem laufenden Kampf gemessen; Balance ungespielt; offene Regeln im Kampf-Dokument |
+| Progression | Klassenloser Charakter aus `progression/character.json` (sechs Hauptwerte, 25 Stat- und 3 Skill-Punkte zum Start), 25 Level als Daten, Erfahrung aus Kills, Stat- und Skill-Punkte, gelernte Spells mit Rängen, HUD (Erfahrungsbalken, Charakterfenster mit Stat-Blöcken, Spellbook), Zugriffsstufen 0..3 mit `gm.json` auf dem Server, Befehls-Registry mit `/help` ([Progression und Items](PROGRESSION_AND_ITEMS.md)) | Am 2026-12-02 implementiert; EditMode-Tests und Kompilierung; eine Prüfung als Client über Zustandsabfragen (frischer Charakter, `/help`, `/level`, Punkt auf Fortitude), vor dem Stat-Modell. Ablehnung für Stufe 0 nur durch Tests gedeckt; Charakterfenster ungesehen; keine Persistenz, keine Konten |
+| Loot / Items | Drop-Regeln als Daten, Boden-Loot mit Reservierung und Verfall, Aufheben, Gold, Item-Benutzung, Anlege-Regeln, Inventar per Drag-and-drop, Tooltips, Rüstung auf der Figur; HUD-Klicks wirken nicht in der Welt; am Abend Qualitätsstufen mit Affix-Zahlen als Daten (`items/_rarity.json`), sechs Affix-Plätze, Grundwerte nach Item-Level und Qualität (`items/_base_stats.json`), 80 Riftstorm-Affixe für die neuen Stats, Magic und Gold Find ([Progression und Items](PROGRESSION_AND_ITEMS.md)) | Am 2026-12-02 implementiert; EditMode-Tests und Kompilierung; Fallenlassen, Aufheben und Trank im Spieltest vor dem Abend. Die Änderungen des Abends liefen in keinem Spiel (neues Netzformat der Item-Instanz, Grundwerte, Tooltips); Sprite-Größe und Etiketten ungesehen; keine Händler; Nebenhand nur Schilde |
+| Start / Charaktererstellung | Formular für Name, Körper und Kopf ohne Klasse; Auswahl im Verbindungs-Payload (`char2`), Server-Validierung, eindeutige Namen unter Verbundenen, frischer Charakter, Action-Bars je Charakter ([Progression und Items](PROGRESSION_AND_ITEMS.md)) | Am 2026-12-02 implementiert; EditMode-Tests und Kompilierung; als Client gegen den Server im zweiten Editor verbunden (Zustandsabfragen, kein Bild); nicht gegen einen Server-Build; keine Vorschau der Figur; alte Clients erhalten „Version mismatch“ |
 | FLARE-Powers | 42 Power-Sheets als Ebenen der Spell-Grafik, Overlay-Dateien für eigene Spells und NPC-Zeilen, 23 Fähigkeiten (1001..1023) ([Architektur](ARCHITECTURE.md)) | Am 2026-12-02 implementiert; nur EditMode-Tests und Kompilierung, kein Spiel im laufenden Client; Größen, Anker und Zahlen ungespielt; 23 der 25 erweiterten NPC-Templates stehen auf keiner Karte |
 | Parallax | Ebenen-Sets je Karte aus `maps/parallax.json`, Client-Komponente an der Kamera, Einstellung „Weather effects“ ([Maps](ISOMETRIC_MAP.md)) | Am 2026-12-02 implementiert; EditMode-Tests, Kompilierung und eine Render-Probe im Editor ohne Play Mode; Nebel ist den beiden Höhlen wolf_cave_1 und goblin_cave zugeordnet, im laufenden Client ungesehen |
-| Action-Bar / Spellbook | Spellbook-Overlay (Taste P), Belegung per Drag-and-drop, Rechtsklick-Slot, lokale Speicherung je Charaktername; seit 2026-12-02 Lernen und Ränge im Spellbook, nur gelernte Spells in der Bar, Swing-Timer-Anzeige ([Architektur](ARCHITECTURE.md)) | Stand vom 2026-11-30 im Editor-Client und im Browser-Client am Dedicated Server geprüft (siehe Evidenz); die Änderungen vom 2026-12-02 nur durch EditMode-Tests und Kompilierung, kein Spiel im laufenden Client |
+| Partikel | Eigene Simulation nach der Schleife des Vorbilds (Einheiten, Schwerkraft, radiale und tangentiale Beschleunigung, Streuungen), Mesh-Emitter aus einem Pool ([Architektur](ARCHITECTURE.md)) | Am 2026-12-02 implementiert; 37 EditMode-Tests; vom Projektinhaber am selben Tag im Spiel gesehen und für richtig befunden; nicht in Build oder Browser |
+| Eingabe / Tastenbelegung / Spielmenü | Eine Aktions-Registry für jede Taste, umbelegbar mit zwei Tasten und Modifikatoren, Speicherung je Rechner, Escape-Kette, Spielmenü mit Options, Key Bindings und Leave Game ([Architektur](ARCHITECTURE.md)) | Am 2026-12-02 implementiert; EditMode-Tests und Kompilierung; im Editor als Client über simulierte Tastendrücke und den UI-Baum geprüft, ein Bildausschnitt des Menüs betrachtet; echte Tasten und Maus, Options-Seite, deutsche Tastatur, Browser und Standalone offen |
+| Action-Bar / Spellbook | Zwei Bars (unten elf, rechts zwölf Slots) für Fähigkeiten und Items, Belegung per Drag-and-drop und Klick, Slot-Zustände (Cooldown, Mana, Reichweite, Ziel, unbenutzbar), Sperre, Option „Show right action bar“, lokale Speicherung je Charaktername; Spellbook-Overlay mit Lernen und Rängen ([Architektur](ARCHITECTURE.md)) | Stand vom 2026-11-30 im Editor-Client und im Browser-Client am Dedicated Server geprüft (siehe Evidenz). Stand vom 2026-12-02 abends: EditMode-Tests und Kompilierung; als Client über Modell, simulierte Tasten und UI-Baum geprüft, zwei Bildausschnitte betrachtet; Ziehgesten, Klicks, Sperre, Tooltips und die meisten Tönungen im laufenden Spiel offen |
 | Chat | `/1 World` und `/2 Falkenfurt`, serverseitige Filterung auf die Karte des Absenders | Zehn EditMode-Tests am 2026-11-29 bestanden; Region-Routing mit mehreren Clients offen |
-| Tests | Python-Tests für Importer, Doku-Checks und Distribution; Unity-EditMode-Tests für Chat, Content-Index, Verbindungs-Handshake, HUD-Maßstab, Karten, Wandsweep, Kampfregeln, NPC-KI, Spells, Tuning, Progression, Loot, Inventar, Startablauf, Power-Sheets und Parallax (943 am 2026-12-02 bestanden, 0 fehlgeschlagen) | Prüfen reine Regeln und ausgelieferte Daten; kein Ersatz für Play-Mode- und Multiplayer-Tests |
+| Tests | Python-Tests für Importer, Doku-Checks und Distribution; Unity-EditMode-Tests für Chat, Content-Index, Verbindungs-Handshake, HUD-Maßstab, Karten, Wandsweep, Kampfregeln, NPC-KI, Spells, Tuning, Progression, Loot, Inventar, Startablauf, Power-Sheets, Parallax, Partikel, Stat-Modell, Stat-Ids, Rüstungsregel, Zugriffsstufen, Items, Tastenbelegung und Action-Bars (1209 beim letzten Lauf am 2026-12-02 bestanden, 0 fehlgeschlagen) | Prüfen reine Regeln und ausgelieferte Daten; kein Ersatz für Play-Mode- und Multiplayer-Tests |
 | Copilot-Pflege | Thematisch getrennte Regeln, aktuelle Docs, historische Referenztrennung | 5 Regressionstests, 18 Dokumente und strikte Pylance-Diagnostik am 2026-11-01 geprüft; Strukturcheck am 2026-12-02 mit 22 Dokumenten bestanden; kein semantischer Komplettaudit |
 | Unity MCP | Laufende Riftstorm-Editorverbindung | Native Console-/Menü- und Custom-Tool-Aufrufe erfolgreich; Instanz und Editorzustand gelesen |
 
-Die Zeilen mit Stand 2026-12-02 nennen in der rechten Spalte den Stand vor dem
-Spieltest desselben Tages. Was danach im laufenden Editor geprüft wurde, steht
-unter Evidenz („Spieltest 2026-12-02“); alles dort nicht Genannte bleibt ungeprüft.
+Die Zeilen mit Stand 2026-12-02 fassen in der rechten Spalte zusammen, was
+geprüft wurde. Die Einzelheiten stehen unter Evidenz („Spieltest 2026-12-02“
+und „Abend des 2026-12-02“); alles dort nicht Genannte bleibt ungeprüft.
 
 ## Nicht Als Fertig Behandeln
 
@@ -35,11 +37,29 @@ unter Evidenz („Spieltest 2026-12-02“); alles dort nicht Genannte bleibt ung
 - Persistente Charakter-/Weltzustände oder echtes Chunk-/Region-Streaming. Jede
   Sitzung beginnt mit einem frischen Charakter der Stufe 1; Level, Inventar und
   Gold werden nicht gespeichert.
+- Konten, Login und dauerhafte Charaktere: geplant, nichts implementiert. Der
+  Auth-Server eines anderen Projekts wurde nur gelesen. Zugriffsstufen hängen
+  bis dahin am Charakternamen.
+- Kanalisierte Fähigkeiten und Fähigkeiten, die man zum Zielen gedrückt hält:
+  nicht implementiert.
+- Nebenhand-Items außer Schilden: in den Daten gibt es keine (keine Kugeln,
+  Folianten, Köcher, Fackeln).
+- Fehlende Sounddateien, die Spell-Kits verlangen (118 verschiedene, 112
+  vorhanden): `alert_levelup_a.ogg` (Kit 141), `alert_useitem_a.ogg` (154),
+  `skill_empowerwater.wav` (45), `sys_gathering_success.ogg` (170),
+  `use_item.ogg` (140, 195) und der Platzhalter `0` (Kits 94, 95, 142 und
+  weitere), der als Dateiname gelesen und still nicht gefunden wird. In den
+  Sicherungen liegt keine davon. Waffen- und Item-Sounds fordert kein Code an.
 - Die am 2026-12-02 implementierten Systeme (Kampfregeln, NPC-KI, Progression,
-  Loot und Inventar, Charaktererstellung, FLARE-Powers, Parallax) im laufenden
-  Spiel: Play Mode, Dedicated Server, zweiter Client und Web-Build stehen aus.
-- Balance: Auto-Attack-Tempo, Block-Werte, Drop-Raten, Erfahrungskurve und die 23
-  neuen Fähigkeiten sind ungespielt.
+  Loot und Inventar, Charaktererstellung, FLARE-Powers, Parallax, Stat-Modell,
+  Items mit Affixen und Grundwerten, Zugriffsstufen, Tastenbelegung und
+  Spielmenü, Action-Bars) im laufenden
+  Spiel: Play Mode mit echter Bedienung, Dedicated Server, zweiter Client und
+  Web-Build stehen aus.
+- Balance: Auto-Attack-Tempo, Block-Werte, Drop-Raten, Erfahrungskurve, die 23
+  neuen Fähigkeiten, die Startwerte des klassenlosen Charakters, die neue
+  Rüstungsminderung, Waffen- und Rüstungs-Grundwerte nach Level, Affix-Werte und
+  die Werte der NPCs dagegen sind ungespielt.
 - Betretbare Dorfinteriors, Quests und vollständige NPC-Dorfinteraktionen.
 - Dungeon-Instanzen mit Gruppengröße und Levelgrenze, Truhen, Wegpunkte und
   Zonen-/Gebietsnamen; vierzehn Karten-Prefabs ohne Zugang in der Szene.
@@ -179,5 +199,42 @@ sie sind ausdrücklich nicht als fertig verifiziert, nicht pauschal als überall
 		Sprite-Größen, Zauber- und Power-Grafik, Parallax, Leiche), Bedienung
 		per Maus und Tastatur, zweiter Client, Late Join, eindeutige Namen,
 		Dedicated-Server- und Web-Build, Balance.
+- Abend des 2026-12-02 (Partikel, Schadenszahlen, klassenloser Charakter und
+	Zugriffsstufen, Stat-Modell, Items, Stat-Ids und Rüstungsregel,
+	Tastenbelegung und Spielmenü, Action-Bars): Kompilierung ohne Fehler, beim
+	letzten Lauf 1209 EditMode-Tests bestanden, 0 fehlgeschlagen. Server und
+	Client müssen gemeinsam neu gebaut werden (Payload `char2`, Netzformat der
+	Item-Instanz, neue NetworkVariable für das maximale Mana).
+	- Vom Projektinhaber am Bild bestätigt: die Partikel sehen richtig aus; ein
+		Antling greift an und stirbt mit den richtigen Animationen; Schadenszahlen
+		sind sichtbar.
+	- Als echter Client gegen den Server im zweiten Editor, über
+		Zustandsabfragen und einzelne Bildausschnitte: Antling im Nah- und
+		Fernkampf mit `run`, `swing`, `hit`, `cast`, `die`; Schadenszahlen lesbar
+		über Lebensbalken, über Lebens- und Zauberbalken und über dem eigenen
+		Namen (vorher standen sie hinter dem Stapel).
+	- Klassenloser Charakter als Client: Formular ohne Klasse, Verbindung mit
+		`char2`, frischer Charakter mit 25 und 3 Punkten, Stufe Administrator ohne
+		`gm.json`, `/help` mit 13 Befehlen, `/level 5`, Punkt auf Fortitude. Lief
+		vor dem Stat-Modell (55 Leben, 50 Mana).
+	- Tastenbelegung und Menü als Client über simulierte Tastendrücke und den
+		UI-Baum: Menü, Seite Key Bindings, Aufnahme von Shift+1, Konfliktmeldung,
+		Escape-Kette, Leave Game bis zum Charakter-Formular; ein Bildausschnitt des
+		Menüs betrachtet.
+	- Action-Bars als Client über Modell, simulierte Tasten und UI-Baum bei
+		1920x1080: Rechtecke beider Bars, des Chats, des Spielerrahmens und des
+		Inventars ohne Überlappung; Belegung und Speicherformat; Trank auf der
+		rechten Bar benutzt (Anzahl 8 auf 7, Cooldown-Anzeige); zwei
+		Bildausschnitte betrachtet. Die danach gemachte Korrektur der
+		Cooldown-Tönung ist nur durch einen EditMode-Test gedeckt.
+	- Ohne Play Mode: Stat-Modell an einer ungespeicherten Kopie des
+		Spieler-Prefabs abgefragt; 818 verschiedene Netzwerk-IDs in der Szene nach
+		dem Einfügen des Menü-Objekts.
+	- Nicht geprüft: Stat-Modell, Rüstungsregel, Steal, Thorns, Zauberzeit und
+		Cooldown-Reduktion im Kampf; Items mit Affixen und Grundwerten im Spiel;
+		Ablehnung eines GM-Befehls für Stufe 0; echte Tasten und Maus; Ziehgesten
+		und Klicks auf den Bars; Options-Seite; zweiter Client; Server- und
+		Web-Build.
+- Spieltest 2026-12-02 abends: (wird nach dem Lauf ergänzt)
 
-Reviewed: 2026-12-02 (Map, NPCs, Chat, Tests, Kampf, Action-Bar, Progression, Loot, Start, FLARE-Powers, Parallax; Spieltest nur über Zustandsabfragen im Editor, siehe Evidenz); 2026-12-01 (Rendering, Bewegung); 2026-11-30 (Bootstrap, Web-Build, HUD-Skalierung, Distribution; übrige Zeilen 2026-11-01)
+Reviewed: 2026-12-02 (Map, NPCs, Chat, Tests, Kampf, Action-Bar, Eingabe, Partikel, Progression, Loot, Start, FLARE-Powers, Parallax; Spieltests nur über Zustandsabfragen im Editor, Sichtprüfung des Inhabers nur für Partikel, Antling-Kampf und Schadenszahlen, siehe Evidenz); 2026-12-01 (Rendering, Bewegung); 2026-11-30 (Bootstrap, Web-Build, HUD-Skalierung, Distribution; übrige Zeilen 2026-11-01)

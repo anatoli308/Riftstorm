@@ -70,6 +70,10 @@ namespace Riftstorm.Game.Spells
         {
             // Welches Datenfeld den Betrag traegt, haengt vom Aura-Typ ab (SpellEffectValueRules).
             int baseValue = SpellUtils.CalculateEffectValue(eff, caster);
+            if (baseValue > 0)
+            {
+                baseValue += SpellEffectValueRules.PeriodicPowerBonus(spell, eff, caster);
+            }
             return new AuraEffect
             {
                 Slot = eff.Index,

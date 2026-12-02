@@ -1,13 +1,14 @@
 using System.Collections.Generic;
+using Riftstorm.Game.Input;
 using Riftstorm.Management.FontManagement;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
 namespace Riftstorm.Game.UI.Console
 {
     /// <summary>
-    /// World chat and local console view with a scrollable backlog and Enter/Escape input.
+    /// World chat and local console view with a scrollable backlog. The input opens and sends with
+    /// <see cref="GameActions.ChatToggle"/> (default: Enter) and closes through the <see cref="EscapeChain"/>.
     /// Layout is loaded from <see cref="ConsoleConfig"/>.
     /// </summary>
     /// <remarks>
@@ -35,11 +36,9 @@ namespace Riftstorm.Game.UI.Console
         private VisualElement m_InputRow;
         private TextField m_InputField;
         private VisualElement m_EnterButton;
+        private Label m_Title;
 
-        private InputAction m_ToggleAction;
         private bool m_InputActive;
-        // The Enter key that opens the input must not submit it in the same frame.
-        private int m_InputOpenedFrame = -1;
 
         private void OnEnable()
         {
@@ -58,14 +57,8 @@ namespace Riftstorm.Game.UI.Console
             HydrateBacklog();
             ConsoleLog.LineAppended += OnLineAppended;
             ConsoleLog.Cleared += OnLogCleared;
-
-            // Enter/NumpadEnter togglet den Chat-Input. Im aktiven Zustand wird
-            // dieselbe Aktion vom TextField-KeyDown-Hook konsumiert (Submit/Close),
-            // damit das InputAction-Performed hier nichts mehr macht.
-            m_ToggleAction = new(name: "ServerChatToggle", binding: "<Keyboard>/enter");
-            m_ToggleAction.AddBinding("<Keyboard>/numpadEnter");
-            m_ToggleAction.performed += OnToggleActionPerformed;
-            m_ToggleAction.Enable();
+            GameInput.Bindings.Changed += RefreshTitle;
+            EscapeChain.Register(this, EscapeStep.CloseChat, () => m_InputActive, () => SetInputActive(false));
 
             // Persistente Chat-Optik: Panel + Log sind immer sichtbar, nur die
             // Input-Row togglet (WoW-Style). m_Config.openOnStart bleibt nur als
@@ -77,17 +70,11 @@ namespace Riftstorm.Game.UI.Console
         {
             ConsoleLog.LineAppended -= OnLineAppended;
             ConsoleLog.Cleared -= OnLogCleared;
-
-            if (m_ToggleAction != null)
-            {
-                m_ToggleAction.performed -= OnToggleActionPerformed;
-                m_ToggleAction.Disable();
-                m_ToggleAction.Dispose();
-                m_ToggleAction = null;
-            }
+            GameInput.Bindings.Changed -= RefreshTitle;
+            EscapeChain.Unregister(this);
 
             // Falls beim Despawn noch ein Typing-Flag haengt, sauber freigeben,
-            // sonst bleibt PlayerInputController dauerhaft suppressed.
+            // sonst bleiben alle Spiel-Eingaben dauerhaft gesperrt.
             ChatFocusState.SetTyping(false);
 
             if (m_Root != null)
@@ -99,6 +86,36 @@ namespace Riftstorm.Game.UI.Console
             m_InputRow = null;
             m_InputField = null;
             m_EnterButton = null;
+            m_Title = null;
+        }
+
+        private void Update()
+        {
+            if (!GameInput.WasPressed(GameActions.ChatToggle))
+            {
+                return;
+            }
+            if (m_InputActive)
+            {
+                SubmitFromInput();
+            }
+            else
+            {
+                SetInputActive(true);
+            }
+        }
+
+        /// <summary>Title line with the current key of <see cref="GameActions.ChatToggle"/>.</summary>
+        private void RefreshTitle()
+        {
+            if (m_Title == null)
+            {
+                return;
+            }
+            InputChord chord = GameInput.Bindings.GetShown(GameActions.ChatToggle);
+            m_Title.text = chord.IsNone
+                ? "1 WORLD  |  2 REGION"
+                : $"1 WORLD  |  2 REGION  |  {InputChordText.ToDisplay(chord).ToUpperInvariant()} TO CHAT";
         }
 
         // ---------------------------------------------------------------------
@@ -133,7 +150,7 @@ namespace Riftstorm.Game.UI.Console
             m_Panel.style.borderTopRightRadius = 4;
             m_Panel.style.borderBottomLeftRadius = 4;
             m_Panel.style.borderBottomRightRadius = 4;
-            Label title = new("1 WORLD  |  2 REGION  |  ENTER TO CHAT") { name = "console-title", pickingMode = PickingMode.Ignore };
+            Label title = new() { name = "console-title", pickingMode = PickingMode.Ignore };
             title.style.position = Position.Absolute;
             title.style.left = m_Config.logInsetLeft;
             title.style.top = 8;
@@ -141,6 +158,8 @@ namespace Riftstorm.Game.UI.Console
             title.style.fontSize = m_Config.logFontSize;
             UIFonts.Apply(title, UIFonts.Heading);
             m_Panel.Add(title);
+            m_Title = title;
+            RefreshTitle();
             BuildLogView(m_Panel);
             BuildInputField(m_Panel);
             Button send = new(SubmitFromInput) { name = "console-enter", text = "Send" };
@@ -224,9 +243,8 @@ namespace Riftstorm.Game.UI.Console
                 inner.style.borderRightWidth = 0;
                 UIFonts.Apply(inner, UIFonts.Body);
             });
-            // Focus-Events koppeln das ChatFocusState-Gate, damit Spell-Hotkeys
-            // (1..0), Attack, NextTarget, ClearTarget und MoveCommand waehrend
-            // des Tippens NICHT feuern. Siehe PlayerInputController.IsSuppressedByChat.
+            // Focus-Events koppeln das ChatFocusState-Gate, damit waehrend des Tippens
+            // nur die dafuer markierten Aktionen feuern (ChordMatcher.Allowed).
             m_InputField.RegisterCallback<FocusInEvent>(_ => ChatFocusState.SetTyping(true));
             m_InputField.RegisterCallback<FocusOutEvent>(_ => ChatFocusState.SetTyping(false));
             m_InputField.RegisterCallback<KeyDownEvent>(OnInputKeyDown, TrickleDown.TrickleDown);
@@ -267,36 +285,14 @@ namespace Riftstorm.Game.UI.Console
             }
         }
 
-        private void OnToggleActionPerformed(InputAction.CallbackContext _)
-        {
-            // Wenn der Input bereits aktiv ist, hat der TextField-KeyDown-Hook
-            // Enter schon konsumiert (Submit/Close). Hier nur der Open-Fall.
-            if (m_InputActive)
-            {
-                return;
-            }
-            // Ignore only the opening key event, not the next Enter press.
-            m_InputOpenedFrame = Time.frameCount;
-            SetInputActive(true);
-        }
-
+        /// <summary>
+        /// Haelt Enter und Escape vom Textfeld fern: Senden und Schliessen entscheiden die
+        /// Tastenbelegungen (<see cref="Update"/>, <see cref="EscapeChain"/>), nicht das Feld.
+        /// </summary>
         private void OnInputKeyDown(KeyDownEvent evt)
         {
-            if (evt.keyCode == KeyCode.Return || evt.keyCode == KeyCode.KeypadEnter)
+            if (evt.keyCode == KeyCode.Return || evt.keyCode == KeyCode.KeypadEnter || evt.keyCode == KeyCode.Escape)
             {
-                if (m_InputOpenedFrame == Time.frameCount)
-                {
-                    evt.StopPropagation();
-                    return;
-                }
-                SubmitFromInput();
-                evt.StopPropagation();
-            }
-            else if (evt.keyCode == KeyCode.Escape)
-            {
-                // Cancel ohne Submit + Propagation stoppen, damit der globale
-                // ClearTarget-Input (ESC) nicht zusaetzlich den Target-Lock loest.
-                SetInputActive(false);
                 evt.StopPropagation();
             }
         }

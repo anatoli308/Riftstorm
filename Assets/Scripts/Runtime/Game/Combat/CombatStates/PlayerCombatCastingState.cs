@@ -28,6 +28,7 @@ namespace Riftstorm.Game.Combat.CombatStates
         private ulong m_PendingTargetNetId;
         private ICombatUnit m_PendingPrimaryTarget;
         private CastDestination m_PendingDestination;
+        private float m_PendingCastSeconds;
 
         /// <summary>
         /// Aktuell laufender, noch unterbrechbarer Cast-Spell. <c>null</c>, sobald die
@@ -45,14 +46,18 @@ namespace Riftstorm.Game.Combat.CombatStates
         /// <summary>
         /// Wird von <see cref="PlayerCombat.BeginCast"/> vor <see cref="ChangeState"/>
         /// gerufen, damit <see cref="Enter"/> alle nötigen Parameter zur Hand hat.
+        /// <paramref name="castSeconds"/> ist die Zauberzeit, die der Server dem Owner angekuendigt hat
+        /// (<see cref="SpellTimings.CastTimeMs"/>).
         /// </summary>
-        internal void ConfigureFromCast(int spellEntry, SpellTemplate spell, ulong targetNetId, ICombatUnit primaryTarget, CastDestination destination)
+        internal void ConfigureFromCast(int spellEntry, SpellTemplate spell, ulong targetNetId, ICombatUnit primaryTarget,
+            CastDestination destination, float castSeconds)
         {
             m_PendingSpellEntry = spellEntry;
             m_PendingSpell = spell;
             m_PendingTargetNetId = targetNetId;
             m_PendingPrimaryTarget = primaryTarget;
             m_PendingDestination = destination;
+            m_PendingCastSeconds = Mathf.Max(0f, castSeconds);
         }
 
         /// <inheritdoc/>
@@ -65,6 +70,7 @@ namespace Riftstorm.Game.Combat.CombatStates
                 m_PendingTargetNetId,
                 m_PendingPrimaryTarget,
                 m_PendingDestination,
+                m_PendingCastSeconds,
                 m_Cts.Token);
         }
 
@@ -102,11 +108,9 @@ namespace Riftstorm.Game.Combat.CombatStates
             ulong targetNetId,
             ICombatUnit primaryTarget,
             CastDestination destination,
+            float castSeconds,
             CancellationToken token)
         {
-            // SpellTemplate.CastTime ist in Millisekunden (vgl. JSON-Schema).
-            float castSeconds = spell != null ? Mathf.Max(0f, spell.CastTime / 1000f) : 0f;
-
             try
             {
                 if (castSeconds > 0f)

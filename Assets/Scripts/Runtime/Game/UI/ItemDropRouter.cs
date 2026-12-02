@@ -1,3 +1,4 @@
+using Riftstorm.Game.Input;
 using Riftstorm.Game.Items;
 using Riftstorm.Game.UI.Character;
 using Riftstorm.Game.UI.Inventory;
@@ -62,8 +63,8 @@ namespace Riftstorm.Game.UI
 
         /// <summary>
         /// End of a drag that started on an inventory slot: another inventory slot moves, merges
-        /// or swaps; a matching equipment slot equips; outside every HUD element the stack drops
-        /// to the ground.
+        /// or swaps; a matching equipment slot equips; an action bar slot takes a usable item (the
+        /// stack stays in the inventory); outside every HUD element the stack drops to the ground.
         /// </summary>
         /// <param name="fromSlot">Inventory slot the drag started on.</param>
         /// <param name="panelPosition">Panel position of the release.</param>
@@ -89,6 +90,18 @@ namespace Riftstorm.Game.UI
                 else
                 {
                     m_Actions.ShowOwnerMessage(EquipRules.CannotUseMessage);
+                }
+                return;
+            }
+            if (TryFindActionSlot(panelPosition, out ActionBarHUD actionBar, out ActionSlotRef actionSlot))
+            {
+                if (template.HasUseEffect)
+                {
+                    actionBar.Assign(actionSlot, ActionSlotContent.Item(template.Entry));
+                }
+                else
+                {
+                    m_Actions.ShowOwnerMessage(PlayerItemActions.NotUsableMessage);
                 }
                 return;
             }
@@ -136,6 +149,13 @@ namespace Riftstorm.Game.UI
         {
             InventoryHUD hud = Object.FindFirstObjectByType<InventoryHUD>();
             slot = -1;
+            return hud != null && hud.TryGetSlotAt(panelPosition, out slot);
+        }
+
+        private static bool TryFindActionSlot(Vector2 panelPosition, out ActionBarHUD hud, out ActionSlotRef slot)
+        {
+            hud = Object.FindFirstObjectByType<ActionBarHUD>();
+            slot = default;
             return hud != null && hud.TryGetSlotAt(panelPosition, out slot);
         }
 

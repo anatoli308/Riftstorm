@@ -145,13 +145,12 @@ namespace Riftstorm.Gameplay.Combat
         /// das Proxy-Signal "hat Schild" (siehe <see cref="HasShield"/>).</summary>
         int ShieldSkill => 0;
 
-        /// <summary>Fortitude (FRT). Skaliert HP-Pool — Riftstorm-Erweiterung:
-        /// trägt zusätzlich <c>FRT/30 %</c> zur Block-Chance bei, damit das
-        /// Display-Attribut Combat-relevant wird.</summary>
+        /// <summary>Fortitude (FRT): Leben und Regeneration eines Spielers
+        /// (<see cref="DerivedStatRules"/>) und <c>FRT/30 %</c> Block-Chance.</summary>
         int Fortitude => 0;
 
-        /// <summary>Courage (CRG). Klassen-Stat — Riftstorm-Erweiterung: trägt
-        /// <c>CRG/30 %</c> zur Parry-Chance bei.</summary>
+        /// <summary>Courage (CRG): <c>CRG/30 %</c> Parry-Chance, Widerstand gegen
+        /// Kontroll-Mechaniken und Resistenz gegen alle Schulen (<see cref="DerivedStatRules"/>).</summary>
         int Courage => 0;
 
         /// <summary>True, wenn die Einheit überhaupt parieren <em>könnte</em>
@@ -216,5 +215,55 @@ namespace Riftstorm.Gameplay.Combat
 
         /// <summary>Summe aller <c>ModifyHealingRecvPct</c>-Auren auf dem Heilziel.</summary>
         int HealingReceivedPctMod => 0;
+
+        // ---------------------------------------------------------------------
+        // Power- und Zusatz-Stats. Die Vorgaben leiten die Power-Werte aus den
+        // Attributen ab; alles andere ist ohne Quelle 0.
+        // ---------------------------------------------------------------------
+
+        /// <summary>Attack power: physischer Schadensbonus (<see cref="PowerRules.PhysicalDamageBonus"/>).</summary>
+        int AttackPower => DerivedStatRules.AttackPower(Strength);
+
+        /// <summary>Ranged power: Schadensbonus mit der Fernkampfwaffe (<see cref="PowerRules.RangedDamageBonus"/>).</summary>
+        int RangedPower => DerivedStatRules.RangedPower(Agility);
+
+        /// <summary>Spell power: magischer Schadensbonus (<see cref="PowerRules.MagicDamageBonus"/>).</summary>
+        int SpellPower => DerivedStatRules.SpellPower(Intelligence);
+
+        /// <summary>Healing power: Heilbonus (<see cref="PowerRules.HealingBonus"/>).</summary>
+        int HealingPower => DerivedStatRules.HealingPower(Intelligence, Willpower);
+
+        /// <summary>Prozentpunkte auf den Crit-Faktor fuer Schaden und Heilung (<see cref="PowerRules.CriticalFactor"/>).</summary>
+        int CriticalDamage => 0;
+
+        /// <summary>Prozentpunkte Trefferchance, physisch wie magisch, innerhalb der Grenzen der Trefferchance.</summary>
+        int HitRating => 0;
+
+        /// <summary>Prozent kuerzere Zauberzeiten (<see cref="SpeedRules.CastTimeMs"/>).</summary>
+        int CastSpeed => 0;
+
+        /// <summary>Prozent kuerzere Spell-Cooldowns (<see cref="SpeedRules.CooldownMs"/>).</summary>
+        int CooldownReduction => 0;
+
+        /// <summary>Prozent des direkten physischen Schadens, die der Angreifer als Leben zurueckbekommt.</summary>
+        int LifeSteal => 0;
+
+        /// <summary>Prozent des direkten physischen Schadens, die der Angreifer als Mana zurueckbekommt.</summary>
+        int ManaSteal => 0;
+
+        /// <summary>Flacher physischer Schaden an einen Nahkampf-Angreifer je erlittenem Waffentreffer.</summary>
+        int Thorns => 0;
+
+        /// <summary>Resistenz gegen jede magische Schule, zusaetzlich zur Resistenz der Schule.</summary>
+        int ResistAll => 0;
+
+        /// <summary>Prozent, um die Gegenstaende hoeherer Qualitaet wahrscheinlicher fallen.</summary>
+        int MagicFind => 0;
+
+        /// <summary>Prozent mehr Gold aus Drops, die fuer diese Einheit reserviert sind.</summary>
+        int GoldFind => 0;
+
+        /// <summary>Prozent mehr Erfahrung aus Kills.</summary>
+        int ExperienceBonus => 0;
     }
 }

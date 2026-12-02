@@ -77,6 +77,13 @@
   "actionBarRightSlotsColOffsetY": 0,
   "actionBarRightSlotOffsetsY": [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 0, 0],
 
+  "actionSlotCountFontSize": 11,
+  "actionSlotStateInterval": 0.2,
+  "actionBarLockButtonWidth": 18,
+  "actionBarLockButtonHeight": 18,
+  "actionBarLockButtonGap": 18,
+  "actionBarLockButtonFontSize": 11,
+
   "actionSlotIconIdleTexture": "interface/icons/gameicon40_idle",
   "actionSlotIconHoverTexture": "interface/icons/gameicon40_hover",
   "actionSlotIconPressTexture": "interface/icons/gameicon40_press",

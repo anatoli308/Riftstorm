@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Riftstorm.Game.Combat;
 using Riftstorm.Game.Input;
+using Riftstorm.Game.Player;
 using Riftstorm.Gameplay.Progression;
 using Unity.Netcode;
 using UnityEngine;
@@ -9,9 +10,10 @@ using UnityEngine;
 namespace Riftstorm.Game.Progression
 {
     /// <summary>
-    /// Server-authoritative character progression of a player: class, level, experience, stat
-    /// and skill points, known abilities with their rank. Level and class are readable on every
-    /// peer; everything else only on the server and the owning client. The rules live in
+    /// Server-authoritative character progression of a player: level, experience, stat and skill
+    /// points, known abilities with their rank. There are no classes: every character starts
+    /// from <see cref="CharacterStart"/>. The level is readable on every peer; everything else
+    /// only on the server and the owning client. The rules live in
     /// <see cref="CharacterProgress"/>, <see cref="ExperienceRules"/> and <see cref="ProgressionTables"/>;
     /// this component replicates the state, validates requests and writes the resulting base
     /// values into <see cref="UnitStats"/>.
@@ -20,18 +22,10 @@ namespace Riftstorm.Game.Progression
     [RequireComponent(typeof(UnitStats))]
     public sealed partial class PlayerProgression : NetworkBehaviour
     {
-        /// <summary>Class of a player nobody chose a class for (Paladin).</summary>
-        public const int DefaultClassId = 1;
-
         private static readonly IReadOnlyDictionary<int, int> s_NoSpells = new Dictionary<int, int>();
 
         private readonly NetworkVariable<byte> m_Level = new(
             value: 1,
-            readPerm: NetworkVariableReadPermission.Everyone,
-            writePerm: NetworkVariableWritePermission.Server);
-
-        private readonly NetworkVariable<byte> m_ClassId = new(
-            value: 0,
             readPerm: NetworkVariableReadPermission.Everyone,
             writePerm: NetworkVariableWritePermission.Server);
 
@@ -49,24 +43,18 @@ namespace Riftstorm.Game.Progression
 
         // Server: massgeblicher Stand. Owner-Client: Spiegel der replizierten Werte. Sonst null.
         private CharacterProgress m_Progress;
-        private int m_PendingClassId = DefaultClassId;
         private bool m_MirrorsOwnerState;
 
         private UnitStats m_Stats;
         private PlayerCombat m_Combat;
         private PlayerSpellInput m_SpellInput;
         private FloatingCombatText m_FloatingText;
+        private PlayerIdentity m_Identity;
 
         // ---- Read API (every peer) ----
 
         /// <summary>Character level; correct on every peer.</summary>
         public int Level => m_Level.Value;
-
-        /// <summary>Id of the class; 0 while unknown. Correct on every peer.</summary>
-        public int ClassId => m_ClassId.Value;
-
-        /// <summary>Display name of the class; empty while unknown.</summary>
-        public string ClassName => CurrentClass != null ? CurrentClass.Name : string.Empty;
 
         /// <summary>Rank title of the current level; empty at level 1.</summary>
         public string Title => ProgressionTables.Current.GetLevel(Level).Title;
@@ -111,9 +99,6 @@ namespace Riftstorm.Game.Progression
         /// <summary>Every peer: the level changed; argument is the new level.</summary>
         public event Action<int> LevelChanged;
 
-        /// <summary>Every peer: the class changed; argument is the new class id.</summary>
-        public event Action<int> ClassChanged;
-
         /// <summary>Server and owner: experience, unspent or spent points changed.</summary>
         public event Action ProgressChanged;
 
@@ -131,25 +116,16 @@ namespace Riftstorm.Game.Progression
 
         internal UnitStats Stats => m_Stats;
 
-        private ClassArchetype CurrentClass => ProgressionTables.Current.FindClass(m_ClassId.Value);
-
         /// <summary>
-        /// Server: chooses the class and starts the character at level 1. Before the network spawn
-        /// the class is only remembered (repeatable); without a call <see cref="DefaultClassId"/>
-        /// is used. After the spawn a different class restarts the character.
+        /// Server: makes the character a fresh level 1 character (starting points, always known
+        /// abilities, full health and mana). Nothing is persisted, so every spawn starts this way.
         /// </summary>
-        /// <param name="classId">Id of the class from <c>progression/classes.json</c>.</param>
-        public void ServerInitialise(int classId)
+        private void ServerStartFreshCharacter()
         {
-            if (!IsSpawned)
-            {
-                m_PendingClassId = classId;
-                return;
-            }
-            if (IsServer && classId != m_ClassId.Value)
-            {
-                ServerStartCharacter(classId);
-            }
+            m_Progress.Reset(CharacterStart.Current);
+            ServerPublishAllSpells();
+            ServerPublish();
+            ServerRestoreVitals();
         }
 
         private void Awake()
@@ -158,6 +134,7 @@ namespace Riftstorm.Game.Progression
             m_Combat = GetComponent<PlayerCombat>();
             m_SpellInput = GetComponent<PlayerSpellInput>();
             m_FloatingText = GetComponent<FloatingCombatText>();
+            m_Identity = GetComponent<PlayerIdentity>();
         }
 
         /// <inheritdoc/>
@@ -166,12 +143,11 @@ namespace Riftstorm.Game.Progression
             m_OwnerClientIds[0] = OwnerClientId;
             m_OwnerRpcParams = new ClientRpcParams { Send = new ClientRpcSendParams { TargetClientIds = m_OwnerClientIds } };
             m_Level.OnValueChanged += OnLevelValueChanged;
-            m_ClassId.OnValueChanged += OnClassValueChanged;
 
             if (IsServer)
             {
                 m_Progress = new CharacterProgress(ProgressionTables.Current, ProgressionRules.Current);
-                ServerStartCharacter(m_PendingClassId);
+                ServerStartFreshCharacter();
                 KillExperienceService.Register(this);
             }
             else if (IsOwner)
@@ -194,7 +170,6 @@ namespace Riftstorm.Game.Progression
         public override void OnNetworkDespawn()
         {
             m_Level.OnValueChanged -= OnLevelValueChanged;
-            m_ClassId.OnValueChanged -= OnClassValueChanged;
             if (m_MirrorsOwnerState)
             {
                 m_OwnerState.OnValueChanged -= OnOwnerStateValueChanged;
@@ -211,11 +186,11 @@ namespace Riftstorm.Game.Progression
 
         /// <summary>
         /// Server and owner: ranks and known abilities drive spell formulas, tooltips, the cast
-        /// gate and the action bar. Without class data nothing is gated.
+        /// gate and the action bar. Depends on no data lookup: remote peers have no progress.
         /// </summary>
         private void BindAbilityConsumers()
         {
-            if (m_Progress == null || CurrentClass == null)
+            if (m_Progress == null)
             {
                 return;
             }
@@ -252,15 +227,6 @@ namespace Riftstorm.Game.Progression
                 MirrorOwnerState();
             }
             LevelChanged?.Invoke(current);
-        }
-
-        private void OnClassValueChanged(byte previous, byte current)
-        {
-            if (!IsServer)
-            {
-                ApplyBaseValues();
-            }
-            ClassChanged?.Invoke(current);
         }
 
         private void OnOwnerStateValueChanged(OwnerProgressState previous, OwnerProgressState current)
@@ -308,38 +274,17 @@ namespace Riftstorm.Game.Progression
         }
 
         /// <summary>
-        /// Writes level and class base values into <see cref="UnitStats"/>. Remote clients know no
-        /// spent points and get the plain class values; health and mana are the same everywhere.
+        /// Writes the base values of the level into <see cref="UnitStats"/>. Remote clients know no
+        /// spent points and get the plain start values; health and mana are the same everywhere.
         /// </summary>
         private void ApplyBaseValues()
         {
-            ClassArchetype archetype = CurrentClass;
             int level = m_Level.Value;
-            if (archetype == null)
-            {
-                m_Stats.ApplyPlayerLevel(level);
-                return;
-            }
-            PlayerBaseValues values = ProgressionTables.Current.BaseValues(archetype, level, m_Progress);
+            PlayerBaseValues values = ProgressionTables.Current.BaseValues(CharacterStart.Current, level, m_Progress);
             m_Stats.ApplyPlayerBaseValues(level, in values);
         }
 
         // ---- Server state changes ----
-
-        private void ServerStartCharacter(int classId)
-        {
-            ProgressionTables tables = ProgressionTables.Current;
-            ClassArchetype archetype = tables.FindClass(classId) ?? tables.FindClass(DefaultClassId);
-            if (archetype == null)
-            {
-                Debug.LogWarning($"[PlayerProgression] No class data for class {classId}; the prefab values stay active.", this);
-            }
-            m_ClassId.Value = archetype != null ? (byte)archetype.Id : (byte)0;
-            m_Progress.Reset(archetype);
-            ServerPublishAllSpells();
-            ServerPublish();
-            ServerRestoreVitals();
-        }
 
         /// <summary>Server: replicates level, experience and points and recomputes the base values.</summary>
         private void ServerPublish()

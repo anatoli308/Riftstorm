@@ -120,7 +120,10 @@ namespace Riftstorm.Gameplay.Combat
 
         // ---- mitigation ----
 
-        /// <summary>Armor constant per victim level in <c>armor / (armor + constant * level)</c>.</summary>
+        /// <summary>Level-independent part of the constant in <c>armor / (armor + base + per level * attacker level)</c>.</summary>
+        public float ArmorConstantBase { get; }
+
+        /// <summary>Part of the armor constant per attacker level.</summary>
         public float ArmorConstantPerLevel { get; }
 
         /// <summary>Upper bound of the damage reduction by armor in percent.</summary>
@@ -140,25 +143,22 @@ namespace Riftstorm.Gameplay.Combat
         /// <summary>Smallest damage a hit that lands can deal.</summary>
         public int MinDamage { get; }
 
-        /// <summary>Strength points that add 1 damage to physical hits.</summary>
-        public int StrengthPerPhysicalDamagePoint { get; }
+        /// <summary>Attack power that adds 1 damage to physical hits.</summary>
+        public int AttackPowerPerDamagePoint { get; }
 
-        /// <summary>Agility points that add 1 damage to hits with a ranged weapon.</summary>
-        public int AgilityPerRangedDamagePoint { get; }
+        /// <summary>Ranged power that adds 1 damage to hits with a ranged weapon.</summary>
+        public int RangedPowerPerDamagePoint { get; }
 
-        /// <summary>Intelligence points that add 1 damage to magic spells.</summary>
-        public int IntelligencePerSpellDamagePoint { get; }
+        /// <summary>Spell power that adds 1 damage to magic spells.</summary>
+        public int SpellPowerPerDamagePoint { get; }
 
         // ---- healing ----
 
         /// <summary>Spread around the base heal as a fraction (0.05 = ±5 %) when the spell names none.</summary>
         public float HealVarianceFraction { get; }
 
-        /// <summary>Willpower points that add 1 healing.</summary>
-        public int WillpowerPerHealingPoint { get; }
-
-        /// <summary>Intelligence points that add 1 healing.</summary>
-        public int IntelligencePerHealingPoint { get; }
+        /// <summary>Healing power that adds 1 healing.</summary>
+        public int HealingPowerPerHealingPoint { get; }
 
         /// <summary>Willpower points that give 1 % heal crit chance.</summary>
         public int WillpowerPerHealCritPercent { get; }
@@ -192,6 +192,11 @@ namespace Riftstorm.Gameplay.Combat
 
         /// <summary>Smallest attack speed factor; bounds the interval under slows of -100 % and more.</summary>
         public float SwingMinSpeedFactor { get; }
+
+        // ---- attributes, stats ----
+
+        /// <summary>Coefficients of the stat model (groups <c>attributes</c> and <c>stats</c>).</summary>
+        public StatTuning Stats { get; }
 
         /// <summary>
         /// Reads the settings from <paramref name="json"/>, reports missing, invalid and unknown
@@ -254,20 +259,20 @@ namespace Riftstorm.Gameplay.Combat
             ResistResistancePerChancePercent = source.Int("resist", "resistance_per_resist_chance_percent", 10, 1);
             ResistMaxChancePercent = source.Int("resist", "max_chance_percent", 75, 0, PercentMax);
 
-            ArmorConstantPerLevel = source.PositiveFloat("mitigation", "armor_constant_per_level", 400f);
+            ArmorConstantBase = source.Float("mitigation", "armor_constant_base", 40f, 0f);
+            ArmorConstantPerLevel = source.PositiveFloat("mitigation", "armor_constant_per_level", 15f);
             MaxArmorReductionPercent = source.Int("mitigation", "max_armor_reduction_percent", 75, 0, PercentMax);
             ResistConstant = source.PositiveFloat("mitigation", "resist_constant", 100f);
             MaxResistReductionPercent = source.Int("mitigation", "max_resist_reduction_percent", 75, 0, PercentMax);
 
             DamageVarianceFraction = source.Float("damage", "variance_fraction", 0.10f, 0f, 1f);
             MinDamage = source.Int("damage", "min_damage", 1, 0);
-            StrengthPerPhysicalDamagePoint = source.Int("damage", "strength_per_physical_damage_point", 10, 1);
-            AgilityPerRangedDamagePoint = source.Int("damage", "agility_per_ranged_damage_point", 14, 1);
-            IntelligencePerSpellDamagePoint = source.Int("damage", "intelligence_per_spell_damage_point", 20, 1);
+            AttackPowerPerDamagePoint = source.Int("damage", "attack_power_per_damage_point", 10, 1);
+            RangedPowerPerDamagePoint = source.Int("damage", "ranged_power_per_damage_point", 14, 1);
+            SpellPowerPerDamagePoint = source.Int("damage", "spell_power_per_damage_point", 20, 1);
 
             HealVarianceFraction = source.Float("healing", "variance_fraction", 0.05f, 0f, 1f);
-            WillpowerPerHealingPoint = source.Int("healing", "willpower_per_healing_point", 15, 1);
-            IntelligencePerHealingPoint = source.Int("healing", "intelligence_per_healing_point", 30, 1);
+            HealingPowerPerHealingPoint = source.Int("healing", "healing_power_per_healing_point", 30, 1);
             WillpowerPerHealCritPercent = source.Int("healing", "willpower_per_heal_crit_percent", 40, 1);
 
             CritMultiplier = source.Float("multipliers", "critical", 2f, 0f);
@@ -280,6 +285,8 @@ namespace Riftstorm.Gameplay.Combat
             SwingFallbackIntervalMs = source.Int("swing_timer", "fallback_interval_ms", 2000, 1);
             SwingMinIntervalMs = source.Int("swing_timer", "min_interval_ms", 500, 1);
             SwingMinSpeedFactor = source.PositiveFloat("swing_timer", "min_speed_factor", 0.1f);
+
+            Stats = new StatTuning(source);
         }
     }
 }

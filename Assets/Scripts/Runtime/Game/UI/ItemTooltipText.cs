@@ -13,9 +13,6 @@ namespace Riftstorm.Game.UI
         /// <summary>Level of the viewing character; requirements above it are shown in red.</summary>
         public int PlayerLevel = int.MaxValue;
 
-        /// <summary>Class id of the viewing character; 0 when unknown (no class is marked wrong).</summary>
-        public int PlayerClassId;
-
         /// <summary>Resolves an affix id, as the stat aggregation does.</summary>
         public Func<int, ItemAffix> FindAffix = ItemAffixStats.FindInCatalog;
 
@@ -27,12 +24,15 @@ namespace Riftstorm.Game.UI
 
         /// <summary>Damage line of a weapon template; unset or empty hides the line.</summary>
         public Func<ItemTemplate, string> WeaponLine;
+
+        /// <summary>Base armour of an armour piece or shield; unset or 0 hides the line.</summary>
+        public Func<ItemTemplate, int> BaseArmor;
     }
 
     /// <summary>The three text blocks of a tooltip (<see cref="TooltipPanel.Show"/>); lines carry rich-text colours.</summary>
     public readonly struct ItemTooltipContent
     {
-        /// <summary>Item name with its affix names, in the quality colour.</summary>
+        /// <summary>Item name with its best prefix and best suffix, in the quality colour.</summary>
         public readonly string Name;
 
         /// <summary>Quality label, slot and item level.</summary>
@@ -51,8 +51,9 @@ namespace Riftstorm.Game.UI
     }
 
     /// <summary>
-    /// Builds the tooltip of an item instance: the name with its rolled affixes in the quality
-    /// colour, the template stats, each affix bonus as its own line (through
+    /// Builds the tooltip of an item instance: the name with its best prefix and suffix in the
+    /// quality colour, the base lines (damage, armour), the template stats, each affix bonus as
+    /// its own line (through
     /// <see cref="ItemAffixStats.Accumulate"/>, the code the stat aggregation uses), requirements,
     /// use effect, stack and price. Pure text; inventory, character window and loot share it.
     /// </summary>
@@ -69,26 +70,16 @@ namespace Riftstorm.Game.UI
 
         private const string Separator = " \u2022 ";
         private const string SingleNounArticle = "the ";
+        private const string SuffixJoin = " of ";
 
-        /// <summary>Label of a quality: 1 Junk, 2 Common, 3 Uncommon, 4 Rare, 5 Epic, 6 Legendary.</summary>
+        /// <summary>Display name of a quality from the rarity tiers (<c>items/_rarity.json</c>).</summary>
         /// <param name="quality">Value of <see cref="ItemTemplate.Quality"/>.</param>
-        public static string QualityLabel(int quality)
-        {
-            if (quality >= ItemQuality.Legendary) { return "Legendary"; }
-            return quality switch
-            {
-                ItemQuality.Epic => "Epic",
-                ItemQuality.Rare => "Rare",
-                ItemQuality.Uncommon => "Uncommon",
-                ItemQuality.Common => "Common",
-                _ => "Junk",
-            };
-        }
+        public static string QualityLabel(int quality) => RarityTiers.Current.Name(quality);
 
         /// <summary>
-        /// Name of an instance as the item data names it: the template name, then "of" and the
-        /// names of its affixes. An affix flagged <c>name_single_noun</c> takes the article
-        /// ("Chainmail of the Novice"), the others do not ("Chainmail of Burning Light").
+        /// Name of an instance: "&lt;prefix&gt; &lt;base&gt; of &lt;suffix&gt;" with the prefix and the suffix of
+        /// the highest roll score; further modifiers only show in the modifier list. A suffix flagged
+        /// <c>name_single_noun</c> takes the article ("Chainmail of the Novice").
         /// </summary>
         /// <param name="template">Template of the item.</param>
         /// <param name="instance">Rolled instance; an empty one gives the plain template name.</param>
@@ -104,19 +95,41 @@ namespace Riftstorm.Game.UI
             {
                 return baseName;
             }
-            StringBuilder name = null;
-            for (int affixSlot = 0; affixSlot < RarityRules.MaxAffixSlots; affixSlot++)
+            ItemAffix prefix = BestNamedAffix(instance, 0, RarityRules.FirstSuffixSlot, findAffix);
+            ItemAffix suffix = BestNamedAffix(instance, RarityRules.FirstSuffixSlot, RarityRules.MaxAffixSlots, findAffix);
+            if (prefix == null && suffix == null)
             {
-                (ushort affixId, byte _) = instance.GetAffix(affixSlot);
-                ItemAffix affix = affixId != 0 ? findAffix(affixId) : null;
-                if (affix == null || string.IsNullOrWhiteSpace(affix.Name))
-                {
-                    continue;
-                }
-                name = name == null ? new StringBuilder(baseName).Append(" of ") : name.Append(" and ");
-                name.Append(affix.NameSingleNoun != 0 ? SingleNounArticle : string.Empty).Append(affix.Name);
+                return baseName;
             }
-            return name != null ? name.ToString() : baseName;
+            StringBuilder name = new(64);
+            if (prefix != null)
+            {
+                name.Append(prefix.Name).Append(' ');
+            }
+            name.Append(baseName);
+            if (suffix != null)
+            {
+                name.Append(SuffixJoin).Append(suffix.NameSingleNoun != 0 ? SingleNounArticle : string.Empty).Append(suffix.Name);
+            }
+            return name.ToString();
+        }
+
+        /// <summary>Named affix with the highest score among the slots <paramref name="firstSlot"/>..<paramref name="endSlot"/> - 1; the first one on a tie.</summary>
+        private static ItemAffix BestNamedAffix(in ItemInstance instance, int firstSlot, int endSlot, Func<int, ItemAffix> findAffix)
+        {
+            ItemAffix best = null;
+            int bestScore = -1;
+            for (int affixSlot = firstSlot; affixSlot < endSlot; affixSlot++)
+            {
+                (int affixId, byte score) = instance.GetAffix(affixSlot);
+                ItemAffix affix = affixId != 0 ? findAffix(affixId) : null;
+                if (affix != null && !string.IsNullOrWhiteSpace(affix.Name) && score > bestScore)
+                {
+                    best = affix;
+                    bestScore = score;
+                }
+            }
+            return best;
         }
 
         /// <summary>Builds name, meta line and description of an item for <paramref name="context"/>.</summary>
@@ -155,6 +168,8 @@ namespace Riftstorm.Game.UI
         {
             StringBuilder text = new(192);
             AppendLine(text, context.WeaponLine?.Invoke(template), null);
+            int baseArmor = context.BaseArmor?.Invoke(template) ?? 0;
+            AppendLine(text, baseArmor > 0 ? "Armor " + baseArmor.ToString(CultureInfo.InvariantCulture) : null, null);
             AppendStat(text, template.StatType1, template.StatValue1, null);
             AppendStat(text, template.StatType2, template.StatValue2, null);
             AppendStat(text, template.StatType3, template.StatValue3, null);
@@ -188,11 +203,6 @@ namespace Riftstorm.Game.UI
                 bool unmet = context.PlayerLevel < template.RequiredLevel;
                 AppendLine(text, ItemRequirementRules.Message(ItemRequirementResult.LevelTooLow, template), unmet ? UnmetColor : null);
             }
-            if (template.RequiredClass > 0)
-            {
-                bool unmet = context.PlayerClassId > 0 && context.PlayerClassId != template.RequiredClass;
-                AppendLine(text, ItemRequirementRules.Message(ItemRequirementResult.WrongClass, template), unmet ? UnmetColor : null);
-            }
         }
 
         private static void AppendStat(StringBuilder text, int statType, int value, string color)
@@ -202,7 +212,8 @@ namespace Riftstorm.Game.UI
                 return;
             }
             string sign = value > 0 ? "+" : string.Empty;
-            AppendLine(text, sign + value.ToString(CultureInfo.InvariantCulture) + " " + StatLabel(statType), color);
+            string unit = StatCatalog.IsPercent(statType) ? "% " : " ";
+            AppendLine(text, sign + value.ToString(CultureInfo.InvariantCulture) + unit + StatCatalog.Name(statType), color);
         }
 
         private static void AppendLine(StringBuilder text, string line, string color)
@@ -235,46 +246,5 @@ namespace Riftstorm.Game.UI
                 _ => Enum.IsDefined(typeof(EquipSlot), slot) ? slot.ToString() : $"Equip #{(int)template.EquipType}",
             };
         }
-
-        /// <summary>Display name of a stat id of the item data (<see cref="StatId"/>).</summary>
-        /// <param name="statType">Stat type of a template or affix.</param>
-        public static string StatLabel(int statType) => (StatId)statType switch
-        {
-            StatId.Mana => "Mana",
-            StatId.Health => "Health",
-            StatId.ArmorValue => "Armor",
-            StatId.Strength => "Strength",
-            StatId.Agility => "Agility",
-            StatId.Willpower => "Willpower",
-            StatId.Intelligence => "Intelligence",
-            StatId.Courage => "Courage",
-            StatId.Regeneration => "Regeneration",
-            StatId.Meditate => "Meditate",
-            StatId.WeaponValue => "Weapon Damage",
-            StatId.RangedWeaponValue => "Ranged Damage",
-            StatId.MeleeCritical => "Melee Crit",
-            StatId.RangedCritical => "Ranged Crit",
-            StatId.SpellCritical => "Spell Crit",
-            StatId.DodgeRating => "Dodge",
-            StatId.BlockRating => "Block",
-            StatId.ParryRating => "Parry",
-            StatId.ResistFrost => "Frost Resist",
-            StatId.ResistFire => "Fire Resist",
-            StatId.ResistShadow => "Shadow Resist",
-            StatId.ResistHoly => "Holy Resist",
-            StatId.Fortitude => "Fortitude",
-            StatId.StaffSkill => "Staff Skill",
-            StatId.MaceSkill => "Mace Skill",
-            StatId.AxesSkill => "Axe Skill",
-            StatId.SwordSkill => "Sword Skill",
-            StatId.RangedSkill => "Ranged Skill",
-            StatId.DaggerSkill => "Dagger Skill",
-            StatId.WandSkill => "Wand Skill",
-            StatId.ShieldSkill => "Shield Skill",
-            StatId.Bartering => "Bartering",
-            StatId.Lockpicking => "Lockpicking",
-            StatId.Perception => "Perception",
-            _ => $"Stat #{statType}",
-        };
     }
 }

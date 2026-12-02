@@ -10,11 +10,11 @@ using UnityEngine.UIElements;
 namespace Riftstorm.Game.UI
 {
     /// <summary>
-    /// WoW-Style Player-Portrait oben links. Zeigt Name, Level, Klasse mit Rang-Titel, HP- und
+    /// WoW-Style Player-Portrait oben links. Zeigt Name, Level, Rang-Titel, HP- und
     /// Mana-Bar des lokalen Spielers. Reagiert ausschliesslich auf
     /// <see cref="UnitStats.HpChanged"/> / <see cref="UnitStats.ManaChanged"/> /
     /// <see cref="PlayerIdentity.DisplayNameChanged"/> /
-    /// <see cref="PlayerProgression.LevelChanged"/> / <see cref="PlayerProgression.ClassChanged"/>. Kein Polling, kein
+    /// <see cref="PlayerProgression.LevelChanged"/>. Kein Polling, kein
     /// Update-Tick fuer Werte; einzig das Binden des LocalPlayer-Objekts
     /// passiert in <see cref="Update"/>, bis NGO den lokalen Spieler gespawnt
     /// hat \u2014 danach laeuft alles eventbasiert.
@@ -28,8 +28,8 @@ namespace Riftstorm.Game.UI
     [RequireComponent(typeof(UIDocument))]
     public sealed class PlayerFrameUI : MonoBehaviour
     {
-        /// <summary>Farbe der Klassen-Zeile; gleicher Ton wie die Target-of-Target-Zeile im Target-Frame.</summary>
-        private static readonly Color s_ClassLabelColor = new(0.95f, 0.78f, 0.3f, 1f);
+        /// <summary>Farbe der Titel-Zeile; gleicher Ton wie die Target-of-Target-Zeile im Target-Frame.</summary>
+        private static readonly Color s_TitleLabelColor = new(0.95f, 0.78f, 0.3f, 1f);
 
         private UIDocument m_Document;
 
@@ -46,7 +46,7 @@ namespace Riftstorm.Game.UI
         private VisualElement m_Frame;
         private Label m_NameLabel;
         private Label m_LevelLabel;
-        private Label m_ClassLabel;
+        private Label m_TitleLabel;
         private VisualElement m_HpFill;
         private Label m_HpValueLabel;
         private VisualElement m_ManaRow;
@@ -144,16 +144,16 @@ namespace Riftstorm.Game.UI
             UIFonts.Apply(m_NameLabel, UIFonts.Heading);
             m_Frame.Add(m_NameLabel);
 
-            // Klasse und Rang-Titel direkt unter der Mana-Bar, oberhalb der Aura-Leiste.
-            m_ClassLabel = new Label(string.Empty) { name = "player-frame-class" };
-            m_ClassLabel.style.position = Position.Absolute;
-            m_ClassLabel.style.left = c.hpBarInset;
-            m_ClassLabel.style.top = c.playerClassTop;
-            m_ClassLabel.style.width = c.hpBarWidth;
-            m_ClassLabel.style.color = s_ClassLabelColor;
-            m_ClassLabel.style.fontSize = c.playerClassFontSize;
-            UIFonts.Apply(m_ClassLabel, UIFonts.Body);
-            m_Frame.Add(m_ClassLabel);
+            // Rang-Titel direkt unter der Mana-Bar, oberhalb der Aura-Leiste.
+            m_TitleLabel = new Label(string.Empty) { name = "player-frame-title" };
+            m_TitleLabel.style.position = Position.Absolute;
+            m_TitleLabel.style.left = c.hpBarInset;
+            m_TitleLabel.style.top = c.playerClassTop;
+            m_TitleLabel.style.width = c.hpBarWidth;
+            m_TitleLabel.style.color = s_TitleLabelColor;
+            m_TitleLabel.style.fontSize = c.playerClassFontSize;
+            UIFonts.Apply(m_TitleLabel, UIFonts.Body);
+            m_Frame.Add(m_TitleLabel);
 
             // HP-Bar (linksbuendig).
             VisualElement hpRow = HudStyle.BuildTexturedBar(
@@ -239,7 +239,6 @@ namespace Riftstorm.Game.UI
             {
                 m_BoundProgression = progression;
                 m_BoundProgression.LevelChanged += OnLevelChanged;
-                m_BoundProgression.ClassChanged += OnClassChanged;
             }
             UpdateProgressionVisual(m_BoundProgression != null ? m_BoundProgression.Level : stats.Level);
 
@@ -272,24 +271,22 @@ namespace Riftstorm.Game.UI
             if (m_BoundProgression != null)
             {
                 m_BoundProgression.LevelChanged -= OnLevelChanged;
-                m_BoundProgression.ClassChanged -= OnClassChanged;
                 m_BoundProgression = null;
             }
         }
 
         private void OnLevelChanged(int level) => UpdateProgressionVisual(level);
-        private void OnClassChanged(int classId) => UpdateProgressionVisual(m_BoundProgression.Level);
 
-        /// <summary>Level-Badge sowie Klasse und Rang-Titel des lokalen Spielers.</summary>
+        /// <summary>Level-Badge und Rang-Titel des lokalen Spielers.</summary>
         private void UpdateProgressionVisual(int level)
         {
             if (m_LevelLabel != null)
             {
                 m_LevelLabel.text = level.ToString();
             }
-            if (m_ClassLabel != null && m_BoundProgression != null)
+            if (m_TitleLabel != null && m_BoundProgression != null)
             {
-                m_ClassLabel.text = ProgressionHudText.ClassAndTitle(m_BoundProgression.ClassName, m_BoundProgression.Title);
+                m_TitleLabel.text = m_BoundProgression.Title;
             }
         }
 

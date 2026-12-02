@@ -31,13 +31,11 @@ namespace Riftstorm.Tests.Editor
             RequiredLevel = 10, StatType1 = 3, StatValue1 = 25, SellPrice = 12.5f,
         };
 
-        private static ItemInstance Rolled(int templateId, ushort affix1, byte score1, ushort affix2, byte score2)
+        private static ItemInstance Rolled(int templateId, int prefix, byte prefixScore, int suffix, byte suffixScore)
         {
             ItemInstance instance = ItemInstance.FromTemplate(templateId);
-            instance.Affix1Id = affix1;
-            instance.Affix1Score = score1;
-            instance.Affix2Id = affix2;
-            instance.Affix2Score = score2;
+            instance.SetAffix(0, prefix, prefixScore);
+            instance.SetAffix(RarityRules.FirstSuffixSlot, suffix, suffixScore);
             return instance;
         }
 
@@ -54,8 +52,8 @@ namespace Riftstorm.Tests.Editor
         // ---- Tooltip ----
 
         [TestCase(1, "Junk")]
-        [TestCase(2, "Common")]
-        [TestCase(3, "Uncommon")]
+        [TestCase(2, "Normal")]
+        [TestCase(3, "Magic")]
         [TestCase(4, "Rare")]
         [TestCase(5, "Epic")]
         [TestCase(6, "Legendary")]
@@ -71,13 +69,13 @@ namespace Riftstorm.Tests.Editor
         }
 
         [Test]
-        public void DisplayName_SingleNounAffixTakesTheArticle()
+        public void DisplayName_PrefixLeadsAndSingleNounSuffixTakesTheArticle()
         {
-            Assert.AreEqual("Chainmail of Burning Light",
+            Assert.AreEqual("Burning Light Chainmail",
                 ItemTooltipText.DisplayName(Chainmail(), Rolled(500, AbstractAffix, 50, 0, 0), FindAffix));
             Assert.AreEqual("Chainmail of the Novice",
                 ItemTooltipText.DisplayName(Chainmail(), Rolled(500, 0, 0, SingleNounAffix, 50), FindAffix));
-            Assert.AreEqual("Chainmail of Burning Light and the Novice",
+            Assert.AreEqual("Burning Light Chainmail of the Novice",
                 ItemTooltipText.DisplayName(Chainmail(), Rolled(500, AbstractAffix, 50, SingleNounAffix, 50), FindAffix));
         }
 

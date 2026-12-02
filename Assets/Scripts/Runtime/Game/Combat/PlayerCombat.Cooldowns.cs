@@ -18,7 +18,7 @@ namespace Riftstorm.Game.Combat
         private void ServerMirrorCooldowns(int spellEntry, SpellTemplate spell)
         {
             bool autoAttack = SpellMechanicRules.IsAutoAttack(spell);
-            int cooldownMs = spell.Cooldown > 0 ? spell.Cooldown : 0;
+            int cooldownMs = SpellTimings.CooldownMs(spell, m_Stats);
             int gcdMs = !autoAttack && (spell.Attributes & SpellAttributes.Triggered) == 0
                 ? CooldownManager.GcdDurationMs
                 : 0;

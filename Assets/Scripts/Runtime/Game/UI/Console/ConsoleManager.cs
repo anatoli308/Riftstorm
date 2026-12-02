@@ -72,7 +72,7 @@ namespace Riftstorm.Game.UI.Console
             m_ActiveState = new ConsoleActiveState();
             InitializeStates(new State<ConsoleManager>[] { m_InactiveState, m_ActiveState }, m_InactiveState);
 
-            RegisterBuiltInCommands();
+            BuiltInConsoleCommands.RegisterAll(m_ActiveState.Registry);
 
             ConsoleLog.CommandSubmitted += OnCommandSubmitted;
             ChatFocusState.Changed += OnChatFocusChanged;
@@ -86,26 +86,6 @@ namespace Riftstorm.Game.UI.Console
             {
                 s_Instance = null;
             }
-        }
-
-        /// <summary>
-        /// Registriert die ab Werk mitgelieferten Console-Commands. Neue Commands
-        /// werden hier eingehaengt — bewusst kein Reflection-Scan, damit Reihenfolge
-        /// und Abhaengigkeiten explizit bleiben (siehe copilot-instructions: keine
-        /// Reflection in Runtime-Gameplay-Systemen).
-        /// </summary>
-        private void RegisterBuiltInCommands()
-        {
-            m_ActiveState.RegisterCommand(new WeaponCommand());
-            m_ActiveState.RegisterCommand(new OffhandCommand());
-            m_ActiveState.RegisterCommand(new GiveCommand());
-            m_ActiveState.RegisterCommand(new InventoryCommand());
-            m_ActiveState.RegisterCommand(new EquipCommand());
-            m_ActiveState.RegisterCommand(new UnequipCommand());
-            m_ActiveState.RegisterCommand(new LevelCommand());
-            m_ActiveState.RegisterCommand(new ExperienceCommand());
-            m_ActiveState.RegisterCommand(new LearnCommand());
-            m_ActiveState.RegisterCommand(new PointsCommand());
         }
 
         private void OnCommandSubmitted(string raw)

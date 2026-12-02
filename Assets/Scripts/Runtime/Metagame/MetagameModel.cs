@@ -15,6 +15,6 @@ namespace Tolik.Riftstorm.Runtime.Metagame
         public ushort ServerPort = 7777;
 
         /// <summary>Character being created; the name is whatever the field holds, validated on Play.</summary>
-        public CharacterChoice Character = new(string.Empty, 0, 1, 0);
+        public CharacterChoice Character = new(string.Empty, 0, 0);
     }
 }

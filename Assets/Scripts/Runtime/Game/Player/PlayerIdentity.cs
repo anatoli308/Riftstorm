@@ -4,6 +4,7 @@ using System.Text;
 using Riftstorm.Core.Characters;
 using Riftstorm.Game.UI.Console;
 using Riftstorm.Game.World;
+using Riftstorm.Gameplay.Access;
 using Tolik.Riftstorm.Runtime.ApplicationLifecycle;
 using Tolik.Riftstorm.Runtime.ConnectionManagement;
 using Unity.Collections;
@@ -49,6 +50,49 @@ namespace Riftstorm.Game.Player
             value: 0,
             readPerm: NetworkVariableReadPermission.Everyone,
             writePerm: NetworkVariableWritePermission.Server);
+
+        private readonly NetworkVariable<byte> m_AccessLevel = new(
+            value: 0,
+            readPerm: NetworkVariableReadPermission.Owner,
+            writePerm: NetworkVariableWritePermission.Server);
+
+        /// <summary>Access level for console commands; known on the server and the owning client, <see cref="GmLevel.Player"/> elsewhere.</summary>
+        public GmLevel AccessLevel => GmLevels.FromByte(m_AccessLevel.Value);
+
+        /// <summary>Server: sets the access level of this player.</summary>
+        /// <param name="level">Level from the server's access list.</param>
+        public void ServerSetAccessLevel(GmLevel level)
+        {
+            if (IsServer && IsSpawned)
+            {
+                m_AccessLevel.Value = (byte)level;
+            }
+        }
+
+        /// <summary>
+        /// Server: whether this player may use the console command <paramref name="command"/>
+        /// (<see cref="CommandAccessRules"/>). A refused player is told so.
+        /// </summary>
+        /// <param name="command">Command name without the slash.</param>
+        public bool ServerAuthorize(string command)
+        {
+            if (!IsServer || !IsSpawned)
+            {
+                return false;
+            }
+            if (CommandAccessRules.IsAllowed(command, AccessLevel))
+            {
+                return true;
+            }
+            CommandRefusedClientRpc(OwnerRpcParams());
+            return false;
+        }
+
+        [ClientRpc]
+        private void CommandRefusedClientRpc(ClientRpcParams rpcParams = default)
+        {
+            ConsoleLog.Warning(CommandAccessRules.RefusedMessage);
+        }
 
         /// <summary>Gender of the body (index in the appearance data); correct on every peer once spawned.</summary>
         public int Gender => m_Gender.Value;

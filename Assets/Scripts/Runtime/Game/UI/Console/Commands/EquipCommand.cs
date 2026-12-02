@@ -1,4 +1,5 @@
 using Riftstorm.Game.Items;
+using Riftstorm.Gameplay.Access;
 using Unity.Netcode;
 
 namespace Riftstorm.Game.UI.Console.Commands
@@ -20,7 +21,13 @@ namespace Riftstorm.Game.UI.Console.Commands
         public string Name => "equip";
 
         /// <inheritdoc/>
-        public string Usage => "/equip <inventorySlot>  (e.g. /equip 0)";
+        public string Usage => "/equip <inventory slot>";
+
+        /// <inheritdoc/>
+        public string Description => "Equip the item in an inventory slot, e.g. /equip 0 (same rules as dragging it).";
+
+        /// <inheritdoc/>
+        public GmLevel MinimumLevel => CommandAccessRules.MinimumLevel(Name);
 
         /// <inheritdoc/>
         public void Execute(string[] args)

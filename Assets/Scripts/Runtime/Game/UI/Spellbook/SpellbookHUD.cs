@@ -1,13 +1,12 @@
 using System.Collections.Generic;
 using Riftstorm.Game.Combat;
+using Riftstorm.Game.Input;
 using Riftstorm.Game.Progression;
 using Riftstorm.Game.Spells;
-using Riftstorm.Game.UI.Console;
 using Riftstorm.Gameplay.Progression;
 using Riftstorm.Management.FontManagement;
 using Unity.Netcode;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
 namespace Riftstorm.Game.UI.Spellbook
@@ -20,7 +19,7 @@ namespace Riftstorm.Game.UI.Spellbook
     /// Lernstand des lokalen Spielers aus <see cref="PlayerProgression"/>: gelernt mit Rang oder nicht
     /// gelernt (ausgegraut) mit "Learn"-Button, dazu "+" zum Erhoehen des Rangs. Ein gelernter Spell
     /// wird mit gedrueckter linker Maustaste auf einen Slot der <see cref="ActionBarHUD"/> gezogen.
-    /// Toggle per Taste aus <see cref="SpellbookConfig.toggleBinding"/> (Default: P).
+    /// Auf und zu geht es ueber <see cref="GameActions.ToggleSpellbook"/> (Default: P).
     /// </summary>
     /// <remarks>
     /// Lernen und Rang-Erhoehen sind Anfragen an den Server
@@ -48,7 +47,6 @@ namespace Riftstorm.Game.UI.Spellbook
         private readonly List<SpellbookEntryView> m_Entries = new();
         private SpellbookEntryView m_HoveredEntry;
 
-        private InputAction m_ToggleAction;
         private bool m_Visible;
 
         private UnitStats m_BoundStats;
@@ -64,21 +62,12 @@ namespace Riftstorm.Game.UI.Spellbook
         {
             BuildVisualTree();
             ApplyVisibility(false);
-
-            m_ToggleAction = new(name: "SpellbookToggle", type: InputActionType.Button, binding: m_Config.toggleBinding);
-            m_ToggleAction.performed += OnToggleSpellbook;
-            m_ToggleAction.Enable();
+            EscapeChain.Register(this, EscapeStep.CloseWindows, () => m_Visible, () => ApplyVisibility(false));
         }
 
         private void OnDisable()
         {
-            if (m_ToggleAction != null)
-            {
-                m_ToggleAction.performed -= OnToggleSpellbook;
-                m_ToggleAction.Disable();
-                m_ToggleAction.Dispose();
-                m_ToggleAction = null;
-            }
+            EscapeChain.Unregister(this);
 
             UnbindLocalPlayer();
             m_Root?.RemoveFromHierarchy();
@@ -93,6 +82,10 @@ namespace Riftstorm.Game.UI.Spellbook
 
         private void Update()
         {
+            if (GameInput.WasPressed(GameActions.ToggleSpellbook))
+            {
+                ApplyVisibility(!m_Visible);
+            }
             if (m_BoundProgression == null)
             {
                 TryBindLocalPlayer();
@@ -306,9 +299,9 @@ namespace Riftstorm.Game.UI.Spellbook
 
         private void OnSpellDropped(int spellEntry, Vector2 panelPosition)
         {
-            if (m_ActionBar != null && m_ActionBar.TryGetSlotAt(panelPosition, out int slotIndex))
+            if (m_ActionBar != null && m_ActionBar.TryGetSlotAt(panelPosition, out ActionSlotRef slot))
             {
-                m_ActionBar.AssignSpell(slotIndex, spellEntry);
+                m_ActionBar.Assign(slot, ActionSlotContent.Ability(spellEntry));
             }
         }
 
@@ -343,15 +336,6 @@ namespace Riftstorm.Game.UI.Spellbook
                 SpellbookTooltipText.Description(spell, caster, m_BoundProgression),
                 entry.Root.worldBound,
                 TooltipPlacement.Below);
-        }
-
-        private void OnToggleSpellbook(InputAction.CallbackContext _)
-        {
-            if (ChatFocusState.IsTyping)
-            {
-                return;
-            }
-            ApplyVisibility(!m_Visible);
         }
 
         private void ApplyVisibility(bool visible)

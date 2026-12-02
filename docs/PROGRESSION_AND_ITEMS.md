@@ -1,12 +1,15 @@
 # Progression, Items Und Startablauf
 
 Dieses Dokument gehört den Regeln für Charaktererstellung, Level, gelernte
-Spells, Items, Drops, Boden-Loot und Inventar. Kampfformeln stehen in
+Spells, Zugriffsstufen und Konsolenbefehle, Items, Drops, Boden-Loot und
+Inventar. Kampfformeln und die Wirkung jedes Stats stehen in
 [Kampf](COMBAT.md), Owner und Szenenfluss in [Architektur](ARCHITECTURE.md).
 
 Stand 2026-12-02: Alles hier ist an diesem Tag implementiert und durch
-Kompilierung und EditMode-Tests geprüft. Nichts davon wurde in einem laufenden
-Spiel gesehen; siehe Nachweis. Es gibt keine Persistenz: jede Sitzung beginnt mit
+Kompilierung und EditMode-Tests geprüft. Am Abend wurden die Klassen entfernt
+und Zugriffsstufen, Item-Grundwerte, sechs Affix-Plätze und die Riftstorm-Affixe
+eingeführt; davon lief im Spiel nur eine kurze Prüfung als Client (siehe
+Nachweis). Es gibt keine Persistenz und keine Konten: jede Sitzung beginnt mit
 einem frischen Charakter der Stufe 1.
 
 ## Owner
@@ -15,7 +18,8 @@ einem frischen Charakter der Stufe 1.
 |---|---|
 | Auswahl, Validierung (Client und Server) | [CharacterChoice](../Assets/Scripts/Runtime/Core/Characters/CharacterChoice.cs), [CharacterChoiceRules](../Assets/Scripts/Runtime/Core/Characters/CharacterChoiceRules.cs) |
 | Handshake | [ConnectionPayload](../Assets/Scripts/Runtime/Management/ConnectionManagement/ConnectionPayload.cs), [ApprovedCharacters](../Assets/Scripts/Runtime/Management/ConnectionManagement/ApprovedCharacters.cs) |
-| Frischer Charakter auf dem Server | [FreshCharacterSetup](../Assets/Scripts/Runtime/Game/Player/FreshCharacterSetup.cs) |
+| Frischer Charakter auf dem Server | [FreshCharacterSetup](../Assets/Scripts/Runtime/Game/Player/FreshCharacterSetup.cs), Startwerte in [CharacterStart](../Assets/Scripts/Runtime/Gameplay/Progression/CharacterStart.cs) |
+| Zugriffsstufen und Befehlsrechte | [GmLevel](../Assets/Scripts/Runtime/Gameplay/Access/GmLevel.cs) (mit `CommandAccessRules`), [ServerGmAccess](../Assets/Scripts/Runtime/Gameplay/Access/ServerGmAccess.cs), [ConsoleCommandRegistry](../Assets/Scripts/Runtime/Game/UI/Console/Commands/ConsoleCommandRegistry.cs) |
 | Level, Erfahrung, Punkte, gelernte Spells | [PlayerProgression](../Assets/Scripts/Runtime/Game/Progression/PlayerProgression.cs) auf dem Player-Prefab |
 | Reine Regeln und Tabellen | [ExperienceRules](../Assets/Scripts/Runtime/Gameplay/Progression/ExperienceRules.cs), [ProgressionRules](../Assets/Scripts/Runtime/Gameplay/Progression/ProgressionRules.cs), [ProgressionTables](../Assets/Scripts/Runtime/Gameplay/Progression/ProgressionTables.cs) |
 | Erfahrung aus Kills | [KillExperienceService](../Assets/Scripts/Runtime/Game/Progression/KillExperienceService.cs) |
@@ -23,24 +27,28 @@ einem frischen Charakter der Stufe 1.
 | Boden-Loot (Register und Darstellung) | [GroundLoot](../Assets/Scripts/Runtime/Game/Loot/GroundLoot.cs), [GroundLootView](../Assets/Scripts/Runtime/Game/Loot/GroundLootView.cs) |
 | Aufheben, Ablegen, Benutzen, Verschieben | [PlayerItemActions](../Assets/Scripts/Runtime/Game/Items/PlayerItemActions.cs) |
 | Gold | [PlayerWallet](../Assets/Scripts/Runtime/Game/Items/PlayerWallet.cs) |
-| Qualität, Affixe, Anlege-Regeln | [ItemQuality](../Assets/Scripts/Runtime/Game/Items/ItemQuality.cs), [ItemRequirementRules](../Assets/Scripts/Runtime/Game/Items/ItemRequirementRules.cs) |
+| Qualität, Affixe, Grundwerte, Anlege-Regeln | [RarityTiers](../Assets/Scripts/Runtime/Game/Items/RarityTiers.cs), [ItemRoller](../Assets/Scripts/Runtime/Game/Items/ItemRoller.cs), [ItemBaseStatRules](../Assets/Scripts/Runtime/Game/Items/ItemBaseStatRules.cs), [ItemInstance](../Assets/Scripts/Runtime/Game/Items/ItemInstance.cs), [ItemRequirementRules](../Assets/Scripts/Runtime/Game/Items/ItemRequirementRules.cs) |
 
 Der Server entscheidet alles; Clients senden Anfragen (`Request*`) und zeigen
-Ergebnisse. Erfahrung, Punkte, gelernte Spells, Inventar und Gold sieht nur der
-Owner; Level, Klasse, Geschlecht und Kopf sehen alle.
+Ergebnisse. Erfahrung, Punkte, gelernte Spells, Inventar, Gold und die eigene
+Zugriffsstufe sieht nur der Owner; Level, Geschlecht und Kopf sehen alle.
 
 ## Charaktererstellung Und Handshake
 
 Der Metagame-Screen zeigt „Create your character“: Name, Körper (Male / Female),
-Kopf (nur bei mehr als einer Wahl), Klasse mit einer Zeile Kennwerten, darunter
-Serveradresse und Port, PLAY und SETTINGS. PLAY prüft mit derselben Funktion wie
+Kopf (nur bei mehr als einer Wahl), eine Hinweiszeile mit den Startpunkten aus
+`character.json` („Every character starts with 25 stat points and 3 skill points
+to spend.“), darunter Serveradresse und Port, PLAY und SETTINGS. Eine Klasse
+wählt man nicht: ein Charakter entsteht aus den Punkten und Fähigkeiten, die
+sein Spieler verteilt. PLAY prüft mit derselben Funktion wie
 der Server, speichert die Wahl in den PlayerPrefs und verbindet. Der Server prüft
 erneut und lehnt ab oder genehmigt. Eine Vorschau der Figur gibt es nicht.
 
-Payload: UTF-8-Text, höchstens 256 Bytes, Felder durch `\n` getrennt:
-`version, "char1", name, gender, class id, head` (Zahlen 0..255). Die Version wird
-auch aus einem älteren Payload gelesen, damit veraltete Clients „Version
-mismatch“ erhalten. Ablehnungsgründe: `InvalidRequest`, `VersionMismatch:<v>`,
+Payload: UTF-8-Text, höchstens 256 Bytes, fünf Felder durch `\n` getrennt:
+`version, "char2", name, gender, head` (Zahlen 0..255). Ein älterer
+`char1`-Payload (sechs Felder mit Klasse) wird nicht gelesen: bei abweichender
+Version antwortet der Server „Version mismatch“, sonst `InvalidRequest`.
+Ablehnungsgründe: `InvalidRequest`, `VersionMismatch:<v>`,
 `ServerFull`, `Character:<Meldung>` (bleibt auf dem Screen stehen).
 
 | Regel, in dieser Reihenfolge | Meldung |
@@ -51,35 +59,42 @@ mismatch“ erhalten. Ablehnungsgründe: `InvalidRequest`, `VersionMismatch:<v>`
 | Leerzeichen am Rand oder doppelt | No spaces at the start or end and no double spaces. |
 | Mehr als 29 UTF-8-Bytes | The name is too long for these letters. |
 | Körper nicht in `appearance.json` | Choose a body. |
-| Klasse nicht in `classes.json` | Choose a class. |
 | Kopf nicht unter den Köpfen des Körpers | That head is not available. |
 | Nur Server: Name eines verbundenen Spielers, ohne Groß-/Kleinschreibung | That name is in use. |
 
 Ein Name ist nur reserviert, solange sein Client verbunden ist.
 
-Frischer Charakter (`FreshCharacterSetup.ServerApply`, nach dem Spawn): Stufe 1
-der gewählten Klasse, volles Leben und Mana, die Startgegenstände aus
-`classes.json`. Alle Klassen erhalten je fünf Minor Life und Minor Mana Potions
-und tragen das Stoff-Set (Handwraps, Pants, Shoes, Shirt).
+Frischer Charakter (`FreshCharacterSetup.ServerApply`, nach dem Spawn), alles aus
+[character.json](../Assets/StreamingAssets/progression/character.json):
 
-| Klasse | Leben / Mana je Level | STR / AGI / WIL / INT / CRG | Waffen | Action-Bar ohne gespeicherte Belegung |
-|---|---|---|---|---|
-| Paladin | 75 / 30 | 15 / 10 / 5 / 5 / 15 | Blade + Barricade (Buckler) | 81, 13 Mighty Blow, 10 Radiance, 9 Holy Wrath |
-| Mage | 40 / 70 | 5 / 5 / 15 / 20 / 10 | Staff | 81, 31 Chains of Ice, 27 Ignite, 29 Fireball |
-| Ranger | 60 / 45 | 10 / 15 / 10 / 10 / 10 | Dagger + Shortbow | 81, 82, 60 Mark Target, 46 Entangling Shot, 43 Sinister Strike |
-| Bishop | 45 / 65 | 10 / 5 / 20 / 15 / 5 | Mace + Barricade (Buckler) | 81, 69 Holy Bolt, 79 Plague, 77 Rejuvenation |
+| Größe | Wert |
+|---|---|
+| Level | 1, volles Leben und Mana |
+| Leben / Mana je Level | 55 / 50, dazu 6 Leben je Fortitude und 4 Mana je Willpower ([Kampf](COMBAT.md)): auf Stufe 1 85 / 70 |
+| Hauptwerte | Strength, Agility, Willpower, Intelligence, Courage, Fortitude je 5 |
+| Offene Punkte | 25 Stat-Punkte, 3 Skill-Punkte |
+| Bekannte Spells | `always_known_spells` aus `rules.json` (81, 82, 245 Sleep, 273 Pick Lock); `starting_spells` ist leer |
+| Angelegt | Shirt, Pants, Shoes, Handwraps, Blade (Haupthand), Barricade (Schild), Shortbow (Fernkampf) |
+| Im Inventar | Staff, je fünf Minor Life und Minor Mana Potions |
+| Action-Bar ohne gespeicherte Belegung | 81 Melee Swing, 82 Ranged Attack |
+| Zugriffsstufe | aus `gm.json` nach dem Namen (siehe Zugriffsstufen) |
 
-Die Action-Bar wird je Charaktername lokal gespeichert
-(`Riftstorm.ActionBar.Loadout.<name in Kleinbuchstaben>`); nicht gelernte Spells
-werden aus der Belegung entfernt. Ohne Waffe kämpft der Spieler mit `unarmed`.
+Startgegenstände werden in der Reihenfolge der Datei vergeben: ein anlegbares
+Item wird angelegt, wenn sein Slot noch frei ist, alles andere geht ins Inventar.
+Die Belegung der Action-Bars wird je Charaktername lokal gespeichert; nicht
+gelernte Spells werden daraus entfernt (Format: [Architektur](ARCHITECTURE.md)).
+Ohne Waffe kämpft der Spieler mit `unarmed`.
 
 ## Level, Erfahrung Und Punkte
 
-- Höchststufe 25. Leben = `health_per_level * Level * vitals_factor`, Mana
-  entsprechend; die fünf Hauptwerte = Klassenwert + ausgegebene Punkte.
+- Höchststufe = Zeilenzahl von `levels.json`, derzeit 25. Leben =
+  `health_per_level * Level * vitals_factor` (Stufe 25: 2063), Mana entsprechend
+  (1875), jeweils vor dem Beitrag von Fortitude und Willpower; die sechs
+  Hauptwerte = Startwert + ausgegebene Punkte.
 - Kill-Erfahrung je Empfänger = `kill_exp(NPC-Level, begrenzt 1..25)` mal Rang
   (Boss 5, Elite 2, sonst 1; ein Elite-Boss zählt 5) mal Level-Faktor, geteilt
-  durch die Empfänger, kaufmännisch gerundet, mindestens 1 bei Faktor über 0.
+  durch die Empfänger, kaufmännisch gerundet, mindestens 1 bei Faktor über 0;
+  danach mal `1 + ExperienceBonus/100` des Empfängers.
 - Level-Faktor mit `d = NPC-Level − Spieler-Level`: `d ≤ −10` → 0; `d < 0` →
   `max(0,1, 1 + 0,1 * d)`; `d ≥ 0` → `min(1,5, 1 + 0,1 * d)`.
 - Empfänger: lebende Beteiligte im Umkreis von 40 Zellen; ist die Liste leer,
@@ -87,21 +102,26 @@ werden aus der Belegung entfernt. Ohne Waffe kämpft der Spieler mit `unarmed`.
 - Aufstieg, solange Erfahrung ≥ `exp(Level)`: abziehen, Level + 1, 5 Stat-Punkte,
   1 Skill-Punkt; danach neue Grundwerte, volles Leben und Mana (nicht bei Toten),
   „Level N“ für alle, „+N XP“ für den Owner. Auf Stufe 25 bleibt die Erfahrung 0.
-- Stat-Punkt: +1 auf einen der fünf Hauptwerte.
+- Stat-Punkt: +1 auf einen der sechs Hauptwerte (`spendable_stats`); was ein
+  Punkt bewirkt, steht in [Kampf](COMBAT.md).
 - Lernen: 1 Skill-Punkt, Spell mit `abilities_tab == 1`, ausführbar, noch
-  unbekannt → Rang 1. Es gibt keine Klassenbindung: jede Klasse kann jede
+  unbekannt → Rang 1. Klassen gibt es nicht: jeder Charakter kann jede
   Fähigkeit lernen.
 - Rang erhöhen: 1 Skill-Punkt, Spell mit `can_level_up`, neuer Rang ≤ 10 und
   ≤ Level. Der Rang ist `splvl` in den Formeln (siehe [Kampf](COMBAT.md)).
-- Bekannt ab Start: 81, 82, 245 Sleep, 273 Pick Lock und die Start-Spells der
-  Klasse, jeweils Rang 1. Ein Cast eines unbekannten Spells wird abgelehnt
+- Bekannt ab Start: 81, 82, 245 Sleep, 273 Pick Lock, jeweils Rang 1; weitere
+  Fähigkeiten erst durch die drei Start-Skill-Punkte. Ein Cast eines unbekannten Spells wird abgelehnt
   („You have not learned that ability.“); NPCs und serverinterne Casts sind nicht
   betroffen.
 - Regeneration: [Kampf](COMBAT.md).
 
-HUD: Erfahrungsbalken in der Action-Bar mit Hinweis auf offene Punkte, Klasse und
-Titel im Spielerrahmen, „+“-Knöpfe im Charakterfenster (C), „Learn“ und Rang-„+“
-im Spellbook (P), Banner beim Aufstieg. Knöpfe sind nur aktiv, wenn die
+HUD: Erfahrungsbalken in der Action-Bar mit Hinweis auf offene Punkte, Rang-Titel
+im Spielerrahmen (auf Stufe 1 leer; Tooltip und Charakterfenster zeigen
+„Sergeant — Level 5“), „+“-Knöpfe an den sechs Hauptwerten im Charakterfenster
+(C), „Learn“ und Rang-„+“ im Spellbook (P), Banner beim Aufstieg. Das
+Charakterfenster listet die Stats in den Blöcken Offense, Defense, Resources und
+Utility mit vollen Namen in einer scrollbaren Spalte; Namen und Gruppen kommen
+aus dem `StatCatalog`. Knöpfe sind nur aktiv, wenn die
 Prüfung (`CheckSpendStatPoint`, `CheckLearnSpell`, `CheckRaiseSpellRank`) Ok
 liefert. Layoutzahlen stehen in `interface/hud_config.json`,
 `character_config.json` und `spellbook_config.json`.
@@ -110,14 +130,16 @@ liefert. Layoutzahlen stehen in `interface/hud_config.json`,
 
 Unter `Assets/StreamingAssets/progression`, geladen von
 [ProgressionLoader](../Assets/Scripts/Runtime/Gameplay/Progression/ProgressionLoader.cs)
-vor der ersten Szene; Schlüssel mit `_` sind Kommentare. Fehlen Level oder
-Klassen, bleiben die Prefab-Werte und nichts wird gesperrt (Warnung im Log).
+vor der ersten Szene; Schlüssel mit `_` sind Kommentare. Fehlen die Level,
+bleiben die Prefab-Werte und nichts wird gesperrt (Warnung im Log). Fehlt
+`character.json`, gelten dieselben Werte aus dem Code (`CharacterStart.Default`);
+eine defekte Datei oder ein ungültiger Wert meldet zusätzlich eine Warnung.
 
 | Datei | Format |
 |---|---|
 | [levels.json](../Assets/StreamingAssets/progression/levels.json) | `{ "levels": [ { level, exp, kill_exp, title, vitals_factor } ] }`, 25 Zeilen in Reihenfolge 1..N |
-| [classes.json](../Assets/StreamingAssets/progression/classes.json) | `{ "classes": [ { id, name, health_per_level, mana_per_level, stats{strength, agility, willpower, intelligence, courage}, starting_spells[], starting_items[{item, count}] } ] }`, 4 Klassen |
-| [rules.json](../Assets/StreamingAssets/progression/rules.json) | oberste Ebene: `stat_points_per_level` 5, `skill_points_per_level` 1, `starting_skill_points` 0, `max_spell_rank` 10, `spendable_stats`, `always_known_spells`; Gruppen `experience` und `regeneration` |
+| [character.json](../Assets/StreamingAssets/progression/character.json) | `{ health_per_level, mana_per_level, stats{strength, agility, willpower, intelligence, courage, fortitude}, starting_stat_points, starting_skill_points, starting_spells[], starting_items[{item, count}] }` |
+| [rules.json](../Assets/StreamingAssets/progression/rules.json) | oberste Ebene: `stat_points_per_level` 5, `skill_points_per_level` 1, `max_spell_rank` 10, `spendable_stats` (sechs Namen), `always_known_spells`; Gruppen `experience` und `regeneration` |
 | [appearance.json](../Assets/StreamingAssets/progression/appearance.json) | `{ "genders": [ { name, atlas_folder, texture_folder, heads: [ { atlas, name } ] } ] }`; Geschlecht und Kopf reisen als Index |
 
 `experience`: `grey_level_difference` 10, `penalty_per_level_below` 0,1,
@@ -128,32 +150,209 @@ Klassen, bleiben die Prefab-Werte und nichts wird gesperrt (Warnung im Log).
 `out_of_combat_mana_percent` 5, `out_of_combat_stat_divisor` 2,
 `npc_in_combat_mana_percent` 5.
 
-## Entwicklungsbefehle
+### Grenzen, Die Daten Sind
 
-Konsole: `/level N`, `/xp N`, `/points N`, `/learn all | <entry>` und `/give`.
-Der Server führt sie nur aus, wenn
-[DevCommandGate](../Assets/Scripts/Runtime/Game/Player/DevCommandGate.cs) es
-erlaubt (`Application.isEditor || Debug.isDebugBuild`); sonst antwortet er
-„Development commands are disabled on this server.“ `/learn <entry>` lehrt jeden
-vorhandenen Spell, `/learn all` nur lernbare Fähigkeiten.
+Im Code steht keine Levelgrenze. Die Höchststufe ist die Zeilenzahl von
+`levels.json`; das Level wird als Byte repliziert, die Tabelle deshalb nach 255
+Zeilen mit einer Warnung abgeschnitten. NPC-Level über der Tabelle nutzen für
+die Kill-Erfahrung die letzte Zeile. Wer über Stufe 25 hinaus will, muss mehr
+als `levels.json` erweitern:
+
+| Datei | Endet heute bei |
+|---|---|
+| `progression/levels.json` | 25 Zeilen (exp, kill_exp, Titel, vitals_factor) |
+| `items/_templates.json`, `_templates_handauthored.json` | `required_level` 1..25, `item_level` 0..25 |
+| `items/_affixes.json`, `_affixes_riftstorm.json` | Level-Bänder bis 25; ein Item darüber würfelt aus dem obersten Band |
+| `items/_material_chance_armor.json`, `_material_chance_weapon.json` | eine Gewichtszeile je Level 1..25 |
+| `items/_drop_rules.json` | `gear.max_item_level` 25: Ausrüstungs-Drops begrenzen das NPC-Level darauf |
+
+NPC-Templates reichen schon bis Level 30; ihre Kill-Erfahrung nutzt Zeile 25,
+ihre Ausrüstungs-Drops sind Level 25. Keine Levelgrenze, aber eine Kappung:
+`max_spell_rank` 10 (die Spell-Formeln kennen höchstens Rang 10).
+
+## Zugriffsstufen Und Befehle
+
+Vier Stufen ([GmLevel](../Assets/Scripts/Runtime/Gameplay/Access/GmLevel.cs)):
+0 Player, 1 Moderator, 2 GameMaster, 3 Administrator. Die Stufe eines Charakters
+vergibt der Server beim Spawn nach dem Namen und repliziert sie nur dem Owner
+(`PlayerIdentity.AccessLevel`). Die frühere Prüfung „nur im Editor oder
+Development-Build“ gibt es nicht mehr.
+
+`gm.json` liegt nur auf dem Server, nicht in StreamingAssets:
+`{ "default_level": 0, "characters": { "Name": 0..3 } }`; Schlüssel mit `_`
+werden übergangen, Namen ohne Groß-/Kleinschreibung. Gesucht wird beim ersten
+Gebrauch im Serverprozess (erster Spieler-Spawn) im Arbeitsverzeichnis, sonst in
+`Application.persistentDataPath`; eine Änderung braucht einen Neustart des
+Servers.
+
+| Zustand | Ergebnis |
+|---|---|
+| keine Datei, Editor oder Development-Build | jeder Charakter Stufe 3 |
+| keine Datei, Release-Build | jeder Charakter Stufe 0 |
+| defektes JSON | niemand bekommt eine Stufe, Warnung |
+| ungültiger Eintrag | übersprungen, Warnung; fehlendes `default_level` = 0 |
+
+Befehle stehen in einer Registry (`ConsoleActiveState.Registry`); `/help` wird
+daraus erzeugt und zeigt nur, was die eigene Stufe darf. Die Mindeststufe eines
+Befehls ist `CommandAccessRules.MinimumLevel(name)`; ein dort nicht genannter
+Befehl braucht Stufe 0.
+
+| Befehl | Argumente | Mindeststufe | Wirkung |
+|---|---|---|---|
+| `/help` | `[command]` | 0 | erlaubte Befehle auflisten oder einen erklären |
+| `/1`, `/2` | `[message]` | 0 | World- bzw. Regionskanal wählen, mit Text sofort senden |
+| `/inventory` | – | 0 | Inventar mit Slot-Nummern auflisten |
+| `/equip` | `<inventory slot>` | 0 | Item anlegen (derselbe RPC wie das Ziehen) |
+| `/unequip` | `<slot>` | 0 | angelegtes Item ins Inventar legen |
+| `/give` | `<entry or model> [count]` | 2 | Item ins eigene Inventar |
+| `/weapon` | `<id>` | 2 | Waffe des Waffenkatalogs ohne Item führen |
+| `/offhand` | `<id or none>` | 2 | Nebenhand des Katalogs ohne Item halten |
+| `/level` | `<level>` | 2 | eigenes Level setzen |
+| `/xp` | `<amount>` | 2 | Erfahrung geben |
+| `/learn` | `<all or spell entry>` | 2 | eine Fähigkeit oder alle lernbaren ohne Kosten lernen; `<entry>` lehrt jeden vorhandenen Spell |
+| `/points` | `<amount>` | 2 | Stat- und Skill-Punkte geben |
+
+Die Stufen 1 und 3 haben noch keinen eigenen Befehl. Der Server prüft mit
+`PlayerIdentity.ServerAuthorize(commandName)` am Anfang der RPCs für die
+Progression-Befehle, `/give`, `/weapon` und `/offhand`; die Ablehnung geht an die
+Konsole des Owners: „You do not have permission to use that command.“ Die
+Konsole lehnt mit demselben Text schon vorher ab.
+
+Eine Namensliste ist nur so vertrauenswürdig wie der Name: es gibt keine Konten,
+und Namen sind nur unter verbundenen Spielern eindeutig. Wer sich zuerst mit
+einem gelisteten Namen verbindet, bekommt dessen Stufe. Ein erreichbarer
+Development-Server braucht eine `gm.json` mit `"default_level": 0`.
+
+Einen neuen Befehl legt man als `IConsoleCommand` (`Name`, `Usage`,
+`Description`, `MinimumLevel`, `Execute`) an und registriert ihn in
+`BuiltInConsoleCommands.RegisterAll`; für einen Befehl mit Server-Wirkung kommen
+die Zeile in `CommandAccessRules` und der `ServerAuthorize`-Aufruf im RPC hinzu.
 
 ## Items
 
-- Qualität = Seltenheit, eine Zuordnung (`ItemQuality.ToRarity`): 2 Common, 3
-  Magic, 4 Rare, 5 Epic, 6 Legendary. Affixe: bis Qualität 2 keine, 3 eines, 4
-  bis 6 zwei; nur anlegbare Items würfeln, das Band ist `item_level`, sonst
-  `required_level`. `ItemFactory` erzeugt Instanzen für Drops, `/give`,
-  Startgegenstände.
-- Anlegen: Level („Requires level N.“), Klasse falls gesetzt, und der Kampf muss
+- `ItemFactory` erzeugt Instanzen für Drops, `/give` und Startgegenstände. Eine
+  Instanz trägt Template, Qualität und bis zu sechs Affixe; Grundwerte werden
+  nicht gespeichert, sondern aus Template und Regeln abgeleitet.
+- Anlegen: Level („Requires level N.“), und der Kampf muss
   das Modell kennen (Haupthand und Fernkampf in `combat/weapons.json`, Nebenhand
   in `combat/offhand_items.json` und kein Zweihänder), sonst „You cannot equip
   that.“ Ein Zweihänder verlangt Platz für Nebenhand und Fernkampfwaffe.
-  `required_class` tragen nur die 80 nicht anlegbaren Folianten.
+  `required_class` wird gelesen, aber von keiner Regel benutzt; die 80 Folianten,
+  die es tragen, kann jeder ab ihrem Level benutzen.
 - Benutzen: Item mit `spell_1`, Level erfüllt, dann der normale Cast (Prüfungen,
   Cooldown, Zauberzeit) ohne die Gelernt-Sperre; ein Stück wird verbraucht, wenn
   der Spell gewirkt hat.
 - Inventar stapelt nach identischer Instanz, nicht nur nach Template.
 - Gold: `PlayerWallet`, höchstens 999 999 999. Händler gibt es nicht.
+
+Die beiden Regeldateien lädt
+[ItemRulesLoader](../Assets/Scripts/Runtime/Game/Items/ItemRulesLoader.cs) vor
+der ersten Szene; ihre Vorgaben stehen gleichlautend im Code.
+
+### Qualitätsstufen Und Affixe
+
+[items/_rarity.json](../Assets/StreamingAssets/items/_rarity.json), Gruppen
+`quality_1` bis `quality_6` mit `name`, `min_affixes`, `max_affixes`,
+`max_prefixes`, `max_suffixes`:
+
+| Qualität | Name | Affixe | höchstens Präfixe / Suffixe |
+|---|---|---|---|
+| 1 | Junk | 0 | 0 / 0 |
+| 2 | Normal | 0 | 0 / 0 |
+| 3 | Magic | 1 bis 2 | 1 / 1 |
+| 4 | Rare | 3 bis 4 | 3 / 3 |
+| 5 | Epic | 4 bis 5 | 3 / 3 |
+| 6 | Legendary | 6 | 3 / 3 |
+
+- Eine Instanz hat sechs Affix-Plätze: 0..2 Präfixe, 3..5 Suffixe; das ist die
+  feste Obergrenze im Code. Eine ungültige Stufe (min über max, max über
+  Präfixe + Suffixe) behält mit einer Warnung die Vorgabe.
+- Wurf ([ItemRoller](../Assets/Scripts/Runtime/Game/Items/ItemRoller.cs),
+  [AffixPool](../Assets/Scripts/Runtime/Game/Items/AffixPool.cs)): Anzahl
+  gleichverteilt in min..max, Präfix-Anteil gleichverteilt innerhalb der Grenzen.
+  Je Platz zuerst eine Familie (erster Stat des Affixes) unter den Familien der
+  Art, die das Item noch nicht trägt, dann ein Affix der Familie, Score 0..100.
+  Dadurch hat jeder Stat dieselbe Chance, und kein Stat kommt zweimal vor. Nur
+  anlegbare Items würfeln.
+- Band = Item-Level, in die Level der Affix-Tabelle (1..25) geklemmt. Der
+  gewürfelte Wert ist 50 bis 100 % des Tabellenwerts.
+- Name: „<bestes Präfix> <Grundname> of [the] <bestes Suffix>“ (höchster Score),
+  z. B. „Quick Longsword of the Leech“. Die Qualitätsbezeichnung im Tooltip kommt
+  aus der Datei (Normal und Magic statt früher Common und Uncommon).
+- Netzformat der Instanz (Version 2): eine Platz-Maske und nur belegte Affixe;
+  16 Bytes ohne Affix, 46 mit sechs. Server und Client müssen zusammen neu
+  gebaut werden.
+
+Affix-Tabellen: der Export
+`items/_affixes.json` (7145 Einträge, fünf Bänder, Stats 1..35) bleibt
+unverändert. [items/_affixes_riftstorm.json](../Assets/StreamingAssets/items/_affixes_riftstorm.json)
+ergänzt 80 Einträge derselben Form für 20 Stats in vier Bändern (1–5, 6–13,
+14–19, 20–25): Fortitude (41) und die Stats 42..62 (48 und 49 sind nicht
+vergeben). Eintrag = `100000 + Stat-Id * 10 + Band`; Einträge ab 100000 sind
+für Riftstorm reserviert und werden nach Schlüssel ergänzt oder ersetzt
+([AffixCatalogLoader](../Assets/Scripts/Runtime/Game/Items/AffixCatalogLoader.cs)).
+
+| Stat | Art | Tabellenwert Band 1 → 4 |
+|---|---|---|
+| Attack, Ranged, Spell Power (42..44), Thorns (55) | Präfix | 4 → 5,5 |
+| Healing Power (45) | Präfix | 6 → 8,25 |
+| Attack Speed, Cast Speed % (50, 51) | Präfix | 4 → 12 |
+| Movement Speed % (56) | Präfix | 3 → 6 |
+| Max Health, Max Mana % (61, 62) | Präfix | 2 → 5 |
+| Critical Damage, Magic Find % (46, 57) | Suffix | 6 → 16 |
+| Hit Chance, Experience % (47, 59) | Suffix | 2 → 5 |
+| Cooldown Reduction % (52) | Suffix | 4 → 8 |
+| Life Steal, Mana Steal % (53, 54) | Suffix | 2 → 3,2 |
+| Gold Find % (58) | Suffix | 8 → 20 |
+| All Resistances (60), Fortitude (41) | Suffix | 2 → 2,75 |
+
+Die Datei wird erzeugt, nicht von Hand gepflegt:
+`.venv\Scripts\python.exe Tools\Scripts\item_tools\generate_riftstorm_affixes.py`
+([Skript](../Tools/Scripts/item_tools/generate_riftstorm_affixes.py); `--check`
+vergleicht nur). Das Skript bricht ab bei einem Namen, den der Export schon
+benutzt, bei doppelten Einträgen und bei einem Wert, dessen kleinster Wurf 0
+ergäbe. Die Affix-Daten kennen keine Slot-Bindung: Lauftempo kann auf jedem
+Teil stehen.
+
+### Grundwerte Nach Item-Level
+
+[items/_base_stats.json](../Assets/StreamingAssets/items/_base_stats.json),
+Regeln in [ItemBaseStatRules](../Assets/Scripts/Runtime/Game/Items/ItemBaseStatRules.cs):
+
+| Gruppe | Werte |
+|---|---|
+| weapons | `damage_growth_per_level` 0,12 |
+| armor | `armor_growth_per_level` 0,12, `unlisted_model_armor` 3 |
+| quality_factor | Qualität 1..6: 0,8 / 1,0 / 1,1 / 1,2 / 1,3 / 1,45 |
+| armor_slot_weight | chest 1,0, legs 0,8, head 0,6, hands 0,5, feet 0,5, shield 1,0 |
+
+- Item-Level = `item_level`, wenn über 0, sonst `required_level`, sonst 1.
+- Waffenschaden = `Modell-Grundschaden * (1 + 0,12 * (Level - 1)) *
+  Qualitätsfaktor`, gerundet, mindestens 1; das Intervall bleibt das des Modells.
+- Rüstung = `Modell-Rüstung * Slot-Gewicht * (1 + 0,12 * (Level - 1)) *
+  Qualitätsfaktor`, gerundet, mindestens 1; Kette, Gürtel und Ring 0.
+  Modell-Rüstung aus `combat/equipment.json`
+  ([ArmorModelCatalog](../Assets/Scripts/Runtime/Gameplay/Combat/ArmorModelCatalog.cs));
+  Modelle, die dort fehlen, und Teile ohne Modell nutzen `unlisted_model_armor`.
+- Schild: Modell-Rüstung der Brustteile mit demselben `armor_type`, Gewicht
+  `shield`; die Block-Chance bleibt in `offhand_items.json`.
+- Wirkung: Rüstung zählt als ArmorValue der Ausrüstung; der Waffenschaden gilt,
+  wenn das Modell des angelegten Items das geführte ist. Tooltip: „Damage N
+  (1.50s)  X DPS“ bzw. „Armor N“ als erste Zeile.
+
+| Beispiel | Level 1 | Level 10 | Level 25 |
+|---|---|---|---|
+| Langschwert (Modell 9), Normal / Legendary | 9 / 13 | 19 / 27 | 35 / 51 |
+| Platten-Brustteil (Modell 8), Normal / Legendary | 8 / 12 | 17 / 24 | 31 / 45 |
+
+Was die Rüstung eines ganzen Sets mindert, steht in [Kampf](COMBAT.md).
+
+### Nebenhand
+
+Alle 127 Templates mit `equip_type` 10 sind Schilde (Modelle buckler,
+iron_buckler, shield). Kugeln, Folianten, Köcher oder Fackeln für die Nebenhand
+gibt es in den Daten nicht; `OffhandType` kennt Torch, Quiver und Orb ohne
+Eintrag.
 
 ## Drop-Regeln
 
@@ -175,6 +374,12 @@ Eigene Zeilen (`items/_loot.json`): jede Zeile ohne Bedingung der `lootId` des
 Templates würfelt mit eigener Chance und Anzahl. `loot_*_chance` des Templates
 gibt je einen Zusatzwurf für Qualität 3 bis 6. Der Schmuck-Anteil ist eine
 Riftstorm-Ergänzung, weil Ringe, Ketten und Gürtel sonst nie fielen.
+
+MagicFind und GoldFind zählen vom Spieler, für den die Drops reserviert sind
+(der Killer, sonst der erste Beteiligte): das Gewicht einer Qualität `q ≥ 3`
+wird mit `1 + MagicFind/100 * (q - 2) / 4` multipliziert (Teiler in
+`combat/formulas.json`, Gruppe `stats`), Gold mit `1 + GoldFind/100`, gerundet.
+Die festen Qualitätswürfe der NPC-Templates ändert MagicFind nicht.
 
 ## Boden-Loot
 
@@ -217,12 +422,14 @@ und zeigen den Beutel.
 | Inventar: auf anderen Slot ziehen | verschieben, Stapel vereinen (Rest bleibt), tauschen |
 | Inventar: auf passenden Ausrüstungs-Slot ziehen | anlegen; falscher Slot → „You cannot equip that.“ |
 | Inventar: außerhalb jedes HUD-Elements loslassen | Stapel ablegen; mit Shift ein Stück |
+| Inventar: auf einen Action-Bar-Slot ziehen | Slot hält das Item-Template, der Stapel bleibt im Inventar; ohne `spell_1` „You cannot use that.“ ([Architektur](ARCHITECTURE.md)) |
 | Charakterfenster: Linksklick | ablegen in den ersten freien Slot |
 | Charakterfenster: auf leeren Inventar-Slot ziehen | ablegen dorthin; auf ein Item desselben Slots → tauschen |
 
 Der Tooltip nennt Name mit Affixen in der Qualitätsfarbe, Qualität, Slot,
-Item-Level, Waffenwerte, Stats, jeden Affix-Bonus, Anforderungen (rot, wenn nicht
-erfüllt), „Use:“, Stapel, Verkaufswert. Slots tragen einen Rand in der
+Item-Level, Grundwert (Schaden oder Rüstung), Stats, jeden Affix-Bonus (Prozent-
+Stats mit Prozentzeichen; Namen aus dem `StatCatalog`), Anforderungen (rot, wenn
+nicht erfüllt), „Use:“, Stapel, Verkaufswert. Slots tragen einen Rand in der
 Qualitätsfarbe.
 
 Rüstung auf der Figur
@@ -233,8 +440,9 @@ ein leerer Slot oder ein unbekanntes Modell stellt den Standard-Layer wieder her
 
 ## Nachweis
 
-943 von 943 EditMode-Tests am 2026-12-02 bestanden, Kompilierung ohne Fehler.
-Zahlen aus den Arbeitsberichten des Tages:
+Beim letzten Lauf am 2026-12-02 bestanden 1209 EditMode-Tests, 0 schlugen fehl;
+Kompilierung ohne Fehler. Zahlen aus den Arbeitsberichten des Tages (die
+Tests mit Klassen wurden am Abend auf einen festen Test-Charakter umgestellt):
 
 | Thema | Tests |
 |---|---|
@@ -244,7 +452,10 @@ Zahlen aus den Arbeitsberichten des Tages:
 | Affixe, Reservierung, Aufheben, Stapeln, Gold, Anlege-Regeln, Startgegenstände | `ItemRulesTests` (26) |
 | Loot-Sprites je Template (alle 17179), Etiketten, Farben | `GroundLootViewTests` (81 Fälle) |
 | Tooltip, Verschieben, Slot-Regeln, Rüstungs-Modelle in beiden Körpern, HUD-Sperre | `InventoryUiTests` (45) |
-| Namensregeln, Payload, eindeutige Namen, Startausrüstung und Start-Bar je Klasse | `StartFlowTests`, `ConnectionHandshakeTests` (46 neue Fälle) |
+| Namensregeln, Payload, eindeutige Namen, Startausrüstung und Start-Bar | `StartFlowTests`, `ConnectionHandshakeTests` |
+| Klassenloser Start: ausgelieferte `character.json` gegen den Item-Katalog, sechs Hauptwerte | `ClasslessCharacterTests` (11) |
+| Zugriffsstufen: `gm.json`, Mindeststufen, `/help` | `GmAccessTests` (20) |
+| Qualitätsstufen, Affix-Wurf (300 Seeds je Qualität), Grundwerte, Overlay, alle 127 Schilde, Netzformat | `ItemModifierTests` (34 Fälle), `ItemInstanceWireTests` (4) |
 
 Im Editor ohne Play Mode zusätzlich: die Loader lesen die ausgelieferten Dateien
 ohne Warnung; PlayerCharacter.prefab hat keine fehlenden Skripte, die
@@ -254,10 +465,27 @@ eingesetzten Testdaten gebaut; der Connect-Screen lädt mit allen abgefragten
 Elementen.
 
 Spieltest am 2026-12-02 im Editor über Abfragen des Spielzustands (Einzelheiten
-im [Projektstatus](PROJECT_STATUS.md)): als Client gegen den Server im zweiten
+im [Projektstatus](PROJECT_STATUS.md)), noch mit Klassen: als Client gegen den
+Server im zweiten
 Editor Charaktererstellung, Handshake, Startausrüstung, Level-Aufstieg per
-Entwicklungsbefehl, Stat-Punkte, Lernen und Rang, Fallenlassen und Aufheben; als
+Befehl, Stat-Punkte, Lernen und Rang, Fallenlassen und Aufheben; als
 Host Erfahrung und Beute aus einem Kill, Gold-Einsammeln, Trank-Benutzung.
+
+Nach dem Entfernen der Klassen, am Abend desselben Tages als echter Client gegen
+den Server im zweiten Editor, Werte auf dem Client abgefragt, kein Bild
+betrachtet: Hinweiszeile des Formulars, Verbindung mit dem `char2`-Payload;
+frischer Charakter mit Stufe Administrator (keine `gm.json`), Level 1, 25 Stat-
+und 3 Skill-Punkten, 55 / 55 Leben und 50 / 50 Mana (vor dem Stat-Modell, das 85
+/ 70 ergibt), Spells 81, 82, 245, 273, der Ausrüstung und dem Inventar der
+Tabelle oben; `/help` listete die 13 Befehle, `/help give` nannte die
+Mindeststufe; `/level 5` ergab den Titel „Sergeant“; ein Punkt auf Fortitude
+ergab 6. Nicht gelaufen: die Ablehnung des Servers für einen Spieler der Stufe 0
+(nur durch Regel- und Konsolentests gedeckt), `/weapon` und `/offhand`.
+
+Die Item-Änderungen vom Abend (Grundwerte, sechs Affixe, Qualitätsstufen,
+Riftstorm-Affixe, Find-Stats) liefen in keinem Spiel: Replikation des neuen
+Instanz-Formats, Grundwerte im Kampf und im Charakterfenster, Tooltips und das
+Laden der neuen Dateien im Browser sind ungeprüft.
 
 Nicht geprüft: alles auf dem Bildschirm (Formular, Balken, Fenster, Etiketten,
 Sprite-Größe, Rüstung auf der Figur mit dem Auge), Bedienung per Maus (Ziehen,
@@ -267,16 +495,31 @@ Dedicated-Server- und Web-Build.
 
 ## Offen
 
-- Keine Persistenz: Charakter, Level, Inventar und Gold gehen mit der Sitzung
-  verloren; gespeicherte Action-Bar-Slots mit nicht mehr bekannten Spells werden
-  beim Login geleert.
+- Keine Persistenz und keine Konten: Charakter, Level, Inventar und Gold gehen
+  mit der Sitzung verloren; gespeicherte Action-Bar-Slots mit nicht mehr
+  bekannten Spells werden beim Login geleert. Zugriffsstufen hängen am Namen
+  (siehe Zugriffsstufen).
+- Wertregel der exportierten Affixe unbelegt: sie geben in jedem Band flach 2
+  bis 3 Punkte, Werte unter 1 (Waffenwert 0,33 bis 0,5, Crit 0,67 bis 1,0)
+  runden auf 0 oder 1. Die Quelle hat sie vermutlich mit dem Level skaliert;
+  bewiesen ist das nicht, geändert wurde nichts. Neben Grundwerten, die 12 % je
+  Level wachsen, sind sie auf hohem Level schwach.
+- Das fünfte Band des Exports (25–25) überlappt 20–25: ein Level-25-Item würfelt
+  aus beiden, die Riftstorm-Stats haben dort nur einen Eintrag.
+- Grundwerte sind abgeleitet: wer später die Qualität eines Templates ändert,
+  ändert die Werte vorhandener Instanzen.
+- Bartering, Lockpicking und Perception haben keine Wirkung und gehören in
+  keinen Affix-Pool, bis es Händler, verschlossene Truhen und
+  Stealth-Entdeckung gibt.
+- Balance der Items, Affix-Werte und Startwerte ist ungespielt.
 - Keine Händler; der Verkaufswert im Tooltip hat keine Funktion.
 - Die Schlüssel 1134 und 1139 haben keine Loot-Zeile und sind nicht erhältlich.
   18 `lootId`s von NPC-Templates haben keine Zeilen; elf Zeilen mit Bedingung
   werden übersprungen.
 - Keine Vorschau der Figur im Ersteller (Metagame referenziert Game nicht).
-- Klassenloses Lernen: jede Klasse kann jede Fähigkeit lernen. 80
-  Schriftrollen wirken Klassen-Fähigkeiten ohne Lernen, wie in den Daten.
+- Kein Lernbaum: jeder Charakter kann jede Fähigkeit lernen. 80
+  Schriftrollen wirken Fähigkeiten ohne Lernen, wie in den Daten; was die 80
+  Folianten bewirken, wurde nicht geprüft.
 - `spriteScale` 1/3 und das Aussehen der Etiketten sind ungesehen. Ruhender Loot
   liegt unter jedem Layer-3-Tile; hinter einer Wand findet man ihn nur am Etikett.
 - Etiketten und Nametags sind IMGUI: sie sind gegen Klicks gesperrt, werden aber
@@ -287,4 +530,4 @@ Dedicated-Server- und Web-Build.
 - Keine Begrenzung der Anfragerate für Aufheben, Ablegen, Verschieben.
 - Kein Ton für Aufstieg und Loot (keine passende Datei vorhanden).
 
-Reviewed: 2026-12-02 (neu; gegen Code-Stand, Datendateien und Arbeitsberichte des Tages; Spieltest nur über Zustandsabfragen im Editor)
+Reviewed: 2026-12-02 (gegen Code-Stand, Datendateien und Arbeitsberichte des Tages; abends klassenloser Charakter, Zugriffsstufen, Qualitätsstufen, Affixe und Grundwerte ergänzt; Spieltest nur über Zustandsabfragen im Editor)

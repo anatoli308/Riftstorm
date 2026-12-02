@@ -19,7 +19,7 @@ namespace Riftstorm.Game.Items
     /// </summary>
     public sealed class ItemAffix
     {
-        /// <summary>Stable Id (Source: <c>entry</c>). Im Bereich 1..65535 — passt in <see cref="ushort"/>.</summary>
+        /// <summary>Stable Id (Source: <c>entry</c>). Export 7541..14685; Riftstorm-Affixe ab 100000 (<see cref="AffixCatalogLoader.RiftstormFirstEntry"/>).</summary>
         [JsonProperty("entry")]
         public int Entry { get; set; }
 

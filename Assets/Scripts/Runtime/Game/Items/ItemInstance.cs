@@ -8,15 +8,15 @@ namespace Riftstorm.Game.Items
     /// <see cref="EquipSlot"/>. Der Template-Base (bis zu 4 Stats aus
     /// <c>_templates.json</c>) wird ueber <see cref="TemplateId"/> weiterhin
     /// per <c>ItemCatalogLoader</c> aufgeloest — diese Struktur traegt nur
-    /// die *zusaetzlichen* Rolls: Rarity, bis zu 2 Affixe (Prefix/Suffix) und
-    /// bis zu 4 Gems. Jedes Affix referenziert per Id eine Definition im
-    /// <c>AffixCatalogLoader</c> (siehe <c>_affixes.json</c>) und tragt
-    /// einen 0..100 Score (D2-"quality") mit dem die Min/Max-Stat-Ranges
-    /// linear interpoliert werden.
+    /// die *zusaetzlichen* Rolls: Rarity, bis zu sechs Affixe (Slots 0..2
+    /// Prefixe, 3..5 Suffixe) und bis zu 4 Gems. Jedes Affix referenziert per
+    /// Id eine Definition im <c>AffixCatalogLoader</c> und traegt einen 0..100
+    /// Score, mit dem <see cref="ItemAffixStats"/> die Katalogwerte skaliert.
     /// <para>
-    /// Wire-Size: 1 + 4 + 1 + 2*(2+1) + 4*2 + 1 = <b>21 Byte</b>. Liegt damit
-    /// deutlich unter dem 64-Byte-Budget fuer
-    /// <see cref="NetworkList{T}"/>-Elemente.
+    /// Wire-Size (Version 2): 1 + 4 + 1 + 1 (Affix-Maske) + 5 je belegtem
+    /// Affix + 4*2 + 1 = <b>16 Byte</b> ohne Affix bis <b>46 Byte</b> mit
+    /// sechs; unter dem 64-Byte-Budget fuer <see cref="NetworkList{T}"/>-Elemente.
+    /// Version 1 (zwei Affixe mit 16-Bit-Ids, fest 21 Byte) wird weiterhin gelesen.
     /// </para>
     /// <para>
     /// <c>Empty</c> entspricht einem leeren Slot (TemplateId 0, Common,
@@ -30,12 +30,11 @@ namespace Riftstorm.Game.Items
     /// </summary>
     public struct ItemInstance : INetworkSerializable, IEquatable<ItemInstance>
     {
-        /// <summary>
-        /// Format-Version fuer Save/Load und ggf. spaeteres NetworkList-
-        /// Migration-Handling. Wird mitserialisiert, damit aeltere Klienten
-        /// neue Felder verweigern statt zu crashen.
-        /// </summary>
-        public const byte CurrentVersion = 1;
+        /// <summary>Format-Version, die geschrieben wird; wird mitserialisiert.</summary>
+        public const byte CurrentVersion = 2;
+
+        /// <summary>Format mit zwei Affixen (Prefix, Suffix) und 16-Bit-Affix-Ids.</summary>
+        public const byte TwoAffixVersion = 1;
 
         /// <summary>Wire-Versionstag (immer <see cref="CurrentVersion"/> beim Erzeugen).</summary>
         public byte Version;
@@ -43,20 +42,21 @@ namespace Riftstorm.Game.Items
         /// <summary>Item-Template-Id (1:1 zum bestehenden <c>NetworkList&lt;int&gt; m_EquippedTemplates</c>). 0 = leerer Slot.</summary>
         public int TemplateId;
 
-        /// <summary>Gerollte Rarity — steuert AffixCount/GemCount via <see cref="RarityRules"/>.</summary>
+        /// <summary>Gerollte Rarity, abgeleitet aus der Template-Qualitaet (<see cref="ItemQuality.ToRarity"/>).</summary>
         public ItemRarity Rarity;
 
-        /// <summary>Affix-Id Slot 1 (Prefix) — 0 wenn nicht belegt. Aufloesbar via <c>AffixCatalogLoader</c>.</summary>
-        public ushort Affix1Id;
-
-        /// <summary>Score 0..100 fuer Affix-Slot 1; interpoliert linear Min/Max der gerollten Stat-Werte.</summary>
-        public byte Affix1Score;
-
-        /// <summary>Affix-Id Slot 2 (Suffix) — 0 wenn nicht belegt.</summary>
-        public ushort Affix2Id;
-
-        /// <summary>Score 0..100 fuer Affix-Slot 2.</summary>
-        public byte Affix2Score;
+        private int m_Affix0Id;
+        private int m_Affix1Id;
+        private int m_Affix2Id;
+        private int m_Affix3Id;
+        private int m_Affix4Id;
+        private int m_Affix5Id;
+        private byte m_Affix0Score;
+        private byte m_Affix1Score;
+        private byte m_Affix2Score;
+        private byte m_Affix3Score;
+        private byte m_Affix4Score;
+        private byte m_Affix5Score;
 
         /// <summary>Gem-Affix-Id Socket 0 — 0 = leerer Socket.</summary>
         public ushort Gem0Id;
@@ -81,18 +81,54 @@ namespace Riftstorm.Game.Items
         public static readonly ItemInstance Empty = default;
 
         /// <summary>True, wenn dieser Slot leer ist (TemplateId &lt;= 0).</summary>
-        public bool IsEmpty => TemplateId <= 0;
+        public readonly bool IsEmpty => TemplateId <= 0;
+
+        /// <summary>Anzahl belegter Affix-Slots.</summary>
+        public readonly int AffixCount
+        {
+            get
+            {
+                int count = 0;
+                for (int slot = 0; slot < RarityRules.MaxAffixSlots; slot++)
+                {
+                    count += GetAffix(slot).id != 0 ? 1 : 0;
+                }
+                return count;
+            }
+        }
 
         /// <summary>
-        /// Liest den Affix-Eintrag (Id, Score) fuer Slot 0 oder 1. Andere
-        /// Indizes liefern (0, 0). Score 0..100.
+        /// Liest den Affix-Eintrag (Id, Score 0..100) eines Slots: 0..2 sind Prefixe, 3..5
+        /// Suffixe (<see cref="RarityRules.IsPrefixSlot"/>). Andere Indizes liefern (0, 0).
         /// </summary>
-        public readonly (ushort id, byte score) GetAffix(int slotIndex) => slotIndex switch
+        public readonly (int id, byte score) GetAffix(int slotIndex) => slotIndex switch
         {
-            0 => (Affix1Id, Affix1Score),
-            1 => (Affix2Id, Affix2Score),
-            _ => ((ushort)0, (byte)0),
+            0 => (m_Affix0Id, m_Affix0Score),
+            1 => (m_Affix1Id, m_Affix1Score),
+            2 => (m_Affix2Id, m_Affix2Score),
+            3 => (m_Affix3Id, m_Affix3Score),
+            4 => (m_Affix4Id, m_Affix4Score),
+            5 => (m_Affix5Id, m_Affix5Score),
+            _ => (0, (byte)0),
         };
+
+        /// <summary>Belegt einen Affix-Slot; Id 0 leert ihn. Andere Indizes als 0..5 werden ignoriert.</summary>
+        /// <param name="slotIndex">0..2 Prefix, 3..5 Suffix.</param>
+        /// <param name="id">Affix-Entry oder 0.</param>
+        /// <param name="score">Roll 0..100.</param>
+        public void SetAffix(int slotIndex, int id, byte score)
+        {
+            byte kept = id != 0 ? score : (byte)0;
+            switch (slotIndex)
+            {
+                case 0: m_Affix0Id = id; m_Affix0Score = kept; break;
+                case 1: m_Affix1Id = id; m_Affix1Score = kept; break;
+                case 2: m_Affix2Id = id; m_Affix2Score = kept; break;
+                case 3: m_Affix3Id = id; m_Affix3Score = kept; break;
+                case 4: m_Affix4Id = id; m_Affix4Score = kept; break;
+                case 5: m_Affix5Id = id; m_Affix5Score = kept; break;
+            }
+        }
 
         /// <summary>Liest die Gem-Affix-Id fuer Socket 0..3. Andere Indizes liefern 0.</summary>
         public readonly ushort GetGem(int socketIndex) => socketIndex switch
@@ -127,10 +163,14 @@ namespace Riftstorm.Game.Items
             {
                 Rarity = (ItemRarity)rarity;
             }
-            serializer.SerializeValue(ref Affix1Id);
-            serializer.SerializeValue(ref Affix1Score);
-            serializer.SerializeValue(ref Affix2Id);
-            serializer.SerializeValue(ref Affix2Score);
+            if (serializer.IsReader && Version == TwoAffixVersion)
+            {
+                ReadTwoAffixLayout(serializer);
+            }
+            else
+            {
+                SerializeAffixes(serializer);
+            }
             serializer.SerializeValue(ref Gem0Id);
             serializer.SerializeValue(ref Gem1Id);
             serializer.SerializeValue(ref Gem2Id);
@@ -138,15 +178,64 @@ namespace Riftstorm.Game.Items
             serializer.SerializeValue(ref EnchantLevel);
         }
 
+        private void SerializeAffixes<T>(BufferSerializer<T> serializer) where T : IReaderWriter
+        {
+            byte mask = 0;
+            for (int slot = 0; slot < RarityRules.MaxAffixSlots; slot++)
+            {
+                mask |= (byte)(GetAffix(slot).id != 0 ? 1 << slot : 0);
+            }
+            serializer.SerializeValue(ref mask);
+            for (int slot = 0; slot < RarityRules.MaxAffixSlots; slot++)
+            {
+                (int id, byte score) = GetAffix(slot);
+                if ((mask & (1 << slot)) != 0)
+                {
+                    serializer.SerializeValue(ref id);
+                    serializer.SerializeValue(ref score);
+                }
+                else
+                {
+                    id = 0;
+                    score = 0;
+                }
+                if (serializer.IsReader)
+                {
+                    SetAffix(slot, id, score);
+                }
+            }
+        }
+
+        private void ReadTwoAffixLayout<T>(BufferSerializer<T> serializer) where T : IReaderWriter
+        {
+            ushort prefixId = 0;
+            byte prefixScore = 0;
+            ushort suffixId = 0;
+            byte suffixScore = 0;
+            serializer.SerializeValue(ref prefixId);
+            serializer.SerializeValue(ref prefixScore);
+            serializer.SerializeValue(ref suffixId);
+            serializer.SerializeValue(ref suffixScore);
+            for (int slot = 0; slot < RarityRules.MaxAffixSlots; slot++)
+            {
+                SetAffix(slot, 0, 0);
+            }
+            SetAffix(0, prefixId, prefixScore);
+            SetAffix(RarityRules.FirstSuffixSlot, suffixId, suffixScore);
+            Version = CurrentVersion;
+        }
+
         /// <inheritdoc/>
-        public bool Equals(ItemInstance other) =>
+        public readonly bool Equals(ItemInstance other) =>
             Version == other.Version
             && TemplateId == other.TemplateId
             && Rarity == other.Rarity
-            && Affix1Id == other.Affix1Id
-            && Affix1Score == other.Affix1Score
-            && Affix2Id == other.Affix2Id
-            && Affix2Score == other.Affix2Score
+            && m_Affix0Id == other.m_Affix0Id && m_Affix0Score == other.m_Affix0Score
+            && m_Affix1Id == other.m_Affix1Id && m_Affix1Score == other.m_Affix1Score
+            && m_Affix2Id == other.m_Affix2Id && m_Affix2Score == other.m_Affix2Score
+            && m_Affix3Id == other.m_Affix3Id && m_Affix3Score == other.m_Affix3Score
+            && m_Affix4Id == other.m_Affix4Id && m_Affix4Score == other.m_Affix4Score
+            && m_Affix5Id == other.m_Affix5Id && m_Affix5Score == other.m_Affix5Score
             && Gem0Id == other.Gem0Id
             && Gem1Id == other.Gem1Id
             && Gem2Id == other.Gem2Id
@@ -159,10 +248,11 @@ namespace Riftstorm.Game.Items
         /// <inheritdoc/>
         public override int GetHashCode()
         {
-            // HashCode.Combine erlaubt max 8 Argumente — wir falten in zwei Runden.
-            int h1 = HashCode.Combine(Version, TemplateId, (byte)Rarity, Affix1Id, Affix1Score, Affix2Id, Affix2Score, Gem0Id);
-            int h2 = HashCode.Combine(Gem1Id, Gem2Id, Gem3Id, EnchantLevel);
-            return HashCode.Combine(h1, h2);
+            // HashCode.Combine erlaubt max 8 Argumente — in Runden falten.
+            int head = HashCode.Combine(Version, TemplateId, (byte)Rarity, EnchantLevel, Gem0Id, Gem1Id, Gem2Id, Gem3Id);
+            int ids = HashCode.Combine(m_Affix0Id, m_Affix1Id, m_Affix2Id, m_Affix3Id, m_Affix4Id, m_Affix5Id);
+            int scores = HashCode.Combine(m_Affix0Score, m_Affix1Score, m_Affix2Score, m_Affix3Score, m_Affix4Score, m_Affix5Score);
+            return HashCode.Combine(head, ids, scores);
         }
 
         /// <inheritdoc/>

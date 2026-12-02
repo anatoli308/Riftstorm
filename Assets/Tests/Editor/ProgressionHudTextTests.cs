@@ -43,22 +43,14 @@ namespace Riftstorm.Tests
             Assert.That(ProgressionHudText.Experience(0, 0), Is.EqualTo("Maximum level"));
         }
 
-        // ---- Class, title, banner -------------------------------------------------
+        // ---- Title, banner --------------------------------------------------------
 
         [Test]
-        public void ClassAndLevelLeaveOutAnUnknownClass()
+        public void TitleAndLevelLeaveOutAMissingTitle()
         {
-            Assert.That(ProgressionHudText.ClassAndLevel("Paladin", 3), Is.EqualTo("Paladin  \u2014  Level 3"));
-            Assert.That(ProgressionHudText.ClassAndLevel(string.Empty, 3), Is.EqualTo("Level 3"));
-        }
-
-        [Test]
-        public void ClassAndTitleLeaveOutEmptyParts()
-        {
-            Assert.That(ProgressionHudText.ClassAndTitle("Paladin", "Sergeant"), Is.EqualTo("Paladin, Sergeant"));
-            Assert.That(ProgressionHudText.ClassAndTitle("Paladin", string.Empty), Is.EqualTo("Paladin"));
-            Assert.That(ProgressionHudText.ClassAndTitle(string.Empty, "Sergeant"), Is.EqualTo("Sergeant"));
-            Assert.That(ProgressionHudText.ClassAndTitle(null, null), Is.Empty);
+            Assert.That(ProgressionHudText.TitleAndLevel("Sergeant", 5), Is.EqualTo("Sergeant  \u2014  Level 5"));
+            Assert.That(ProgressionHudText.TitleAndLevel(string.Empty, 1), Is.EqualTo("Level 1"));
+            Assert.That(ProgressionHudText.TitleAndLevel(null, 1), Is.EqualTo("Level 1"));
         }
 
         [Test]

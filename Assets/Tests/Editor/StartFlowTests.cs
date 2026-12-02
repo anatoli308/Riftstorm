@@ -14,15 +14,15 @@ namespace Riftstorm.Tests
 {
     /// <summary>
     /// Covers the start of a character: the choice a player makes, its validation on client and
-    /// server, unique names, the starting action bar and the starting items of every class.
+    /// server, unique names, the starting action bar and the starting items of a new character.
     /// </summary>
     public sealed class StartFlowTests
     {
-        private static readonly CharacterOptions s_Options = new(new[] { 1, 2, 3, 4 }, new[] { 2, 1 });
+        private static readonly CharacterOptions s_Options = new(new[] { 2, 1 });
 
-        private static CharacterChoiceError Validate(string name, int gender = 0, int classId = 1, int head = 0)
+        private static CharacterChoiceError Validate(string name, int gender = 0, int head = 0)
         {
-            return CharacterChoiceRules.Validate(new CharacterChoice(name, gender, classId, head), s_Options);
+            return CharacterChoiceRules.Validate(new CharacterChoice(name, gender, head), s_Options);
         }
 
         [TestCase("Al")]
@@ -74,19 +74,17 @@ namespace Riftstorm.Tests
         }
 
         [Test]
-        public void Choice_NeedsExistingGenderClassAndHead()
+        public void Choice_NeedsExistingGenderAndHead()
         {
-            Assert.AreEqual(CharacterChoiceError.None, Validate("Alva", gender: 0, classId: 4, head: 1));
-            Assert.AreEqual(CharacterChoiceError.None, Validate("Alva", gender: 1, classId: 2, head: 0));
+            Assert.AreEqual(CharacterChoiceError.None, Validate("Alva", gender: 0, head: 1));
+            Assert.AreEqual(CharacterChoiceError.None, Validate("Alva", gender: 1, head: 0));
             Assert.AreEqual(CharacterChoiceError.UnknownGender, Validate("Alva", gender: 2));
             Assert.AreEqual(CharacterChoiceError.UnknownGender, Validate("Alva", gender: -1));
-            Assert.AreEqual(CharacterChoiceError.UnknownClass, Validate("Alva", classId: 0));
-            Assert.AreEqual(CharacterChoiceError.UnknownClass, Validate("Alva", classId: 5));
             Assert.AreEqual(CharacterChoiceError.UnknownHead, Validate("Alva", gender: 1, head: 1));
             Assert.AreEqual(CharacterChoiceError.UnknownHead, Validate("Alva", head: -1));
             Assert.AreEqual(CharacterChoiceError.UnknownGender,
-                CharacterChoiceRules.Validate(new CharacterChoice("Alva", 0, 1, 0), CharacterOptions.Empty));
-            Assert.IsFalse(CharacterChoiceRules.IsNameError(CharacterChoiceError.UnknownClass));
+                CharacterChoiceRules.Validate(new CharacterChoice("Alva", 0, 0), CharacterOptions.Empty));
+            Assert.IsFalse(CharacterChoiceRules.IsNameError(CharacterChoiceError.UnknownHead));
         }
 
         [Test]
@@ -105,7 +103,7 @@ namespace Riftstorm.Tests
         public void Names_AreUniqueAmongApprovedClientsIgnoringCase()
         {
             ApprovedCharacters approved = new();
-            approved.Set(7, new CharacterChoice("Älva", 0, 1, 0), now: 0d);
+            approved.Set(7, new CharacterChoice("Älva", 0, 0), now: 0d);
 
             Assert.IsTrue(approved.IsNameTaken("Älva"));
             Assert.IsTrue(approved.IsNameTaken("älva"));
@@ -124,9 +122,9 @@ namespace Riftstorm.Tests
         public void Names_OfConnectionsThatNeverArrivedAreFreedAfterTheGracePeriod()
         {
             ApprovedCharacters approved = new();
-            approved.Set(1, new CharacterChoice("Connected", 0, 1, 0), now: 0d);
-            approved.Set(2, new CharacterChoice("Lost", 0, 1, 0), now: 0d);
-            approved.Set(3, new CharacterChoice("Arriving", 0, 1, 0), now: 95d);
+            approved.Set(1, new CharacterChoice("Connected", 0, 0), now: 0d);
+            approved.Set(2, new CharacterChoice("Lost", 0, 0), now: 0d);
+            approved.Set(3, new CharacterChoice("Arriving", 0, 0), now: 95d);
             ulong[] connected = { 1 };
 
             approved.RemoveStale(connected, now: 100d);
@@ -173,11 +171,10 @@ namespace Riftstorm.Tests
         }
 
         [Test]
-        public void Options_ListTheShippedClassesAndHeads()
+        public void Options_ListTheShippedHeads()
         {
-            CharacterOptions options = CharacterAppearance.Default.ToOptions(LoadTables());
+            CharacterOptions options = CharacterAppearance.Default.ToOptions();
 
-            CollectionAssert.AreEqual(new[] { 1, 2, 3, 4 }, options.ClassIds);
             Assert.AreEqual(2, options.GenderCount);
             Assert.AreEqual(2, options.HeadCount(0));
             Assert.AreEqual(1, options.HeadCount(1));
@@ -185,42 +182,38 @@ namespace Riftstorm.Tests
         }
 
         [Test]
-        public void ClassSummary_NamesVitalsAndTheFiveStats()
+        public void StartSummary_NamesThePointsOfAFreshCharacter()
         {
-            ClassArchetype paladin = LoadTables().FindClass(1);
+            Assert.AreEqual("25 stat points and 3 skill points to spend", LoadStart().SummaryLine());
 
-            Assert.AreEqual("75 health, 30 mana per level  STR 15  AGI 10  WIL 5  INT 5  COU 15", ClassSummaryText.Line(paladin));
-            Assert.IsEmpty(ClassSummaryText.Line(null));
+            CharacterStart single = new(1, 0, new int[PrimaryStats.Count], 1, 1, new int[0], new StartingItem[0]);
+            Assert.AreEqual("1 stat point and 1 skill point to spend", single.SummaryLine());
         }
 
-        [TestCase(1, new[] { 81, 13, 10, 9 })]
-        [TestCase(2, new[] { 81, 31, 27, 29 })]
-        [TestCase(3, new[] { 81, 82, 60, 46, 43 })]
-        [TestCase(4, new[] { 81, 69, 79, 77 })]
-        public void ActionBar_OfAFreshCharacterHoldsAutoAttacksThenClassAbilities(int classId, int[] expected)
+        [Test]
+        public void ActionBar_OfAFreshCharacterHoldsTheTwoAutoAttacks()
         {
-            ClassArchetype archetype = LoadTables().FindClass(classId);
             ProgressionRules rules = ProgressionRules.FromJson(ReadProgression(ProgressionLoader.RulesFileName), Assert.Fail);
 
-            int[] bar = StartingActionBar.Build(archetype, rules.AlwaysKnownSpells, ItemCatalogLoader.GetTemplateOrNull, PlayerInputController.SpellSlotCount);
+            int[] bar = StartingActionBar.Build(LoadStart(), rules.AlwaysKnownSpells, PlayerInputController.SpellSlotCount);
 
             Assert.AreEqual(PlayerInputController.SpellSlotCount, bar.Length);
-            for (int slot = 0; slot < bar.Length; slot++)
+            Assert.AreEqual(StartingActionBar.MeleeAttackSpell, bar[0]);
+            Assert.AreEqual(StartingActionBar.RangedAttackSpell, bar[1]);
+            for (int slot = 2; slot < bar.Length; slot++)
             {
-                Assert.AreEqual(slot < expected.Length ? expected[slot] : 0, bar[slot], $"slot {slot}");
-            }
-            foreach (int spell in expected)
-            {
-                CollectionAssert.Contains(archetype.StartingSpells, spell, "The bar only holds what the class knows.");
+                Assert.AreEqual(0, bar[slot], $"slot {slot}");
             }
         }
 
         [Test]
-        public void ActionBar_WithoutClassHoldsOnlyTheMeleeAttack()
+        public void ActionBar_AddsStartingAbilitiesThatAreNotAlwaysKnown()
         {
-            int[] bar = StartingActionBar.Build(null, null, ItemCatalogLoader.GetTemplateOrNull, 3);
+            CharacterStart start = new(1, 0, new int[PrimaryStats.Count], 0, 0, new[] { 245, 13, 81, 10 }, new StartingItem[0]);
 
-            CollectionAssert.AreEqual(new[] { StartingActionBar.MeleeAttackSpell, 0, 0 }, bar);
+            int[] bar = StartingActionBar.Build(start, new[] { 81, 82, 245, 273 }, 5);
+
+            CollectionAssert.AreEqual(new[] { 81, 82, 13, 10, 0 }, bar);
         }
 
         [Test]
@@ -231,37 +224,35 @@ namespace Riftstorm.Tests
             StringAssert.EndsWith(".alva", StartingActionBar.LoadoutKey("Alva"));
         }
 
-        [TestCase(1, new[] { EquipSlot.Hands, EquipSlot.Legs, EquipSlot.Boots, EquipSlot.Chest, EquipSlot.Offhand, EquipSlot.MainHand })]
-        [TestCase(2, new[] { EquipSlot.Hands, EquipSlot.Legs, EquipSlot.Boots, EquipSlot.Chest, EquipSlot.MainHand })]
-        [TestCase(3, new[] { EquipSlot.Hands, EquipSlot.Legs, EquipSlot.Boots, EquipSlot.Chest, EquipSlot.Ranged, EquipSlot.MainHand })]
-        [TestCase(4, new[] { EquipSlot.Hands, EquipSlot.Legs, EquipSlot.Boots, EquipSlot.Chest, EquipSlot.Offhand, EquipSlot.MainHand })]
-        public void StartingItems_ResolveAndEquipAtLevelOne(int classId, EquipSlot[] expectedSlots)
+        [Test]
+        public void StartingItems_EquipClothBladeBarricadeAndShortbow_StaffAndPotionsGoToTheInventory()
         {
-            ClassArchetype archetype = LoadTables().FindClass(classId);
+            CharacterStart start = LoadStart();
             List<StartingItemPlacement> placements = new();
 
-            StartingItemRules.Plan(archetype.StartingItems, ItemCatalogLoader.GetTemplateOrNull, 1, classId, null, placements);
+            StartingItemRules.Plan(start.StartingItems, ItemCatalogLoader.GetTemplateOrNull, 1, null, placements);
 
-            Assert.AreEqual(archetype.StartingItems.Count, placements.Count, "Every starting item has a template.");
-            List<EquipSlot> equipped = new();
-            int potionStacks = 0;
-            foreach (StartingItemPlacement placement in placements)
+            (string Name, EquipSlot Slot, int Count)[] expected =
             {
-                ItemTemplate template = ItemCatalogLoader.GetTemplateOrNull(placement.Item);
+                ("Shirt", EquipSlot.Chest, 1), ("Pants", EquipSlot.Legs, 1), ("Shoes", EquipSlot.Boots, 1),
+                ("Handwraps", EquipSlot.Hands, 1), ("Blade", EquipSlot.MainHand, 1), ("Barricade", EquipSlot.Offhand, 1),
+                ("Shortbow", EquipSlot.Ranged, 1), ("Staff", EquipSlot.None, 1),
+                ("Minor Life Potion", EquipSlot.None, 5), ("Minor Mana Potion", EquipSlot.None, 5),
+            };
+            Assert.AreEqual(expected.Length, placements.Count, "Every starting item has a template.");
+            for (int index = 0; index < expected.Length; index++)
+            {
+                ItemTemplate template = ItemCatalogLoader.GetTemplateOrNull(placements[index].Item);
+                Assert.AreEqual(expected[index].Name, template.Name, $"item {index}");
+                Assert.AreEqual(expected[index].Slot, placements[index].Slot, template.Name);
+                Assert.AreEqual(expected[index].Count, placements[index].Count, template.Name);
+                Assert.LessOrEqual(template.RequiredLevel, 1, template.Name);
                 if (!template.IsEquippable)
                 {
                     Assert.IsTrue(template.HasUseEffect, template.Name);
-                    Assert.AreEqual(5, placement.Count, template.Name);
-                    Assert.LessOrEqual(placement.Count, template.StackCount, template.Name);
-                    potionStacks++;
-                    continue;
+                    Assert.LessOrEqual(placements[index].Count, template.StackCount, template.Name);
                 }
-                Assert.AreEqual(1, template.RequiredLevel, template.Name);
-                Assert.AreNotEqual(EquipSlot.None, placement.Slot, $"{template.Name} is equipped");
-                equipped.Add(placement.Slot);
             }
-            Assert.AreEqual(2, potionStacks, "Minor Life and Minor Mana Potions.");
-            CollectionAssert.AreEqual(expectedSlots, equipped);
         }
 
         [Test]
@@ -271,32 +262,30 @@ namespace Riftstorm.Tests
             Dictionary<string, bool> offhands = ReadCombatIds("offhand_items.json");
             Assert.IsTrue(weapons.ContainsKey("unarmed"), "A character without a weapon fights unarmed.");
 
-            foreach (ClassArchetype archetype in LoadTables().Classes)
+            List<StartingItemPlacement> placements = new();
+            StartingItemRules.Plan(LoadStart().StartingItems, ItemCatalogLoader.GetTemplateOrNull, 1, null, placements);
+            foreach (StartingItemPlacement placement in placements)
             {
-                foreach (StartingItem item in archetype.StartingItems)
+                ItemTemplate template = ItemCatalogLoader.GetTemplateOrNull(placement.Item);
+                switch (placement.Slot)
                 {
-                    ItemTemplate template = ItemCatalogLoader.GetTemplateOrNull(item.Item);
-                    switch (template.EquipType.ToEquipSlot())
-                    {
-                        case EquipSlot.MainHand:
-                            Assert.IsTrue(weapons.TryGetValue(template.Model, out bool twoHanded), $"{archetype.Name}: {template.Model}");
-                            Assert.IsFalse(twoHanded, $"{archetype.Name}: a two-hander would push the off-hand out");
-                            break;
-                        case EquipSlot.Ranged:
-                            Assert.IsTrue(weapons.ContainsKey(template.Model), $"{archetype.Name}: {template.Model}");
-                            break;
-                        case EquipSlot.Offhand:
-                            Assert.IsTrue(offhands.ContainsKey(template.Model), $"{archetype.Name}: {template.Model}");
-                            break;
-                    }
+                    case EquipSlot.MainHand:
+                        Assert.IsTrue(weapons.TryGetValue(template.Model, out bool twoHanded), template.Model);
+                        Assert.IsFalse(twoHanded, "a two-hander would push off-hand and ranged weapon out");
+                        break;
+                    case EquipSlot.Ranged:
+                        Assert.IsTrue(weapons.ContainsKey(template.Model), template.Model);
+                        break;
+                    case EquipSlot.Offhand:
+                        Assert.IsTrue(offhands.ContainsKey(template.Model), template.Model);
+                        break;
                 }
             }
         }
 
-        private static ProgressionTables LoadTables()
+        private static CharacterStart LoadStart()
         {
-            return ProgressionTables.FromJson(
-                ReadProgression(ProgressionLoader.LevelsFileName), ReadProgression(ProgressionLoader.ClassesFileName), Assert.Fail);
+            return CharacterStart.FromJson(ReadProgression(ProgressionLoader.CharacterFileName), Assert.Fail);
         }
 
         private static string ReadProgression(string fileName)

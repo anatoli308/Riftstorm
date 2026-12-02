@@ -1,5 +1,5 @@
 {
-  "_comment": "One row per level. exp = experience needed to reach the next level, kill_exp = base experience for killing an NPC of this level, title = rank title, vitals_factor = factor on health_per_level x level and mana_per_level x level of the class.",
+  "_comment": "One row per level; the number of rows is the highest level (at most 255). exp = experience needed to reach the next level, kill_exp = base experience for killing an NPC of this level (an NPC above the table counts as the last row), title = rank title, vitals_factor = factor on health_per_level x level and mana_per_level x level of character.json.",
   "levels": [
     {"level": 1, "exp": 100, "kill_exp": 20, "title": "", "vitals_factor": 1.0},
     {"level": 2, "exp": 100, "kill_exp": 20, "title": "Private", "vitals_factor": 1.0},

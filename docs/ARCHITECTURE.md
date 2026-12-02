@@ -16,6 +16,12 @@
 | NPC-KI | [NpcController](../Assets/Scripts/Runtime/Game/Npc/NpcController.cs) |
 | Level / gelernte Spells | [PlayerProgression](../Assets/Scripts/Runtime/Game/Progression/PlayerProgression.cs) |
 | Boden-Loot | [GroundLoot](../Assets/Scripts/Runtime/Game/Loot/GroundLoot.cs) |
+| Eingabe-Aktionen und Tastenbelegung | [GameActions](../Assets/Scripts/Runtime/Game/Input/Bindings/GameActions.cs), [GameInput](../Assets/Scripts/Runtime/Game/Input/Bindings/GameInput.cs), [KeyBindingStore](../Assets/Scripts/Runtime/Game/Input/Bindings/KeyBindingStore.cs) |
+| Escape-Kette / Spielmenü | [EscapeChain](../Assets/Scripts/Runtime/Game/Input/EscapeChain.cs), [GameMenuHUD](../Assets/Scripts/Runtime/Game/UI/Menu/GameMenuHUD.cs) |
+| Action-Bars (Belegung / Anzeige) | [PlayerSpellInput](../Assets/Scripts/Runtime/Game/Input/PlayerSpellInput.cs), [ActionBarHUD](../Assets/Scripts/Runtime/Game/UI/ActionBarHUD.cs) |
+| Zugriffsstufen | [ServerGmAccess](../Assets/Scripts/Runtime/Gameplay/Access/ServerGmAccess.cs), [PlayerIdentity](../Assets/Scripts/Runtime/Game/Player/PlayerIdentity.cs) |
+| Stat-Beschreibungen | [StatCatalog](../Assets/Scripts/Runtime/Game/Combat/StatCatalog.cs) |
+| Partikel-Simulation | [ParticleSimulation](../Assets/Scripts/Runtime/Gameplay/Combat/Spells/Visuals/ParticleSimulation.cs) |
 
 ApplicationEntryPoint bleibt mit DontDestroyOnLoad bestehen. Awake registriert
 Services, indexiert Texturen und Sounds und beginnt die Katalog-Preloads. Im
@@ -28,8 +34,8 @@ Einstieg nicht offiziell unterstützt. Der Transport ist WebSocket für alle Rol
 
 ## Start Und Charakter
 
-Der Metagame-Screen ist ein Charakter-Formular (Name, Körper, Kopf, Klasse,
-Server), kein bloßer Connect-Screen mehr. Die Auswahl ist ein
+Der Metagame-Screen ist ein Charakter-Formular (Name, Körper, Kopf,
+Server), kein bloßer Connect-Screen mehr. Klassen gibt es nicht. Die Auswahl ist ein
 [CharacterChoice](../Assets/Scripts/Runtime/Core/Characters/CharacterChoice.cs)
 in Core, weil Management weder Gameplay noch Game sieht; die erlaubten Werte
 veröffentlicht der Progression-Loader als `CharacterOptions.Current`.
@@ -41,22 +47,39 @@ veröffentlicht der Progression-Loader als `CharacterOptions.Current`.
    Ablehnung mit Grund oder Genehmigung.
 3. Nach dem Spawn (`GamePlayerBootstrap.OnNetworkPostSpawn`): der Server macht
    den Spieler über [FreshCharacterSetup](../Assets/Scripts/Runtime/Game/Player/FreshCharacterSetup.cs)
-   zu einem Charakter der Stufe 1 mit Klasse und Startgegenständen.
+   zu einem Charakter der Stufe 1 mit den Startwerten und Startgegenständen aus
+   `progression/character.json` und vergibt die Zugriffsstufe nach dem Namen.
    [PlayerIdentity](../Assets/Scripts/Runtime/Game/Player/PlayerIdentity.cs)
-   repliziert Name, Geschlecht und Kopf; jeder Client baut den Körper aus dem
+   repliziert Name, Geschlecht und Kopf an alle und die Zugriffsstufe nur an den
+   Owner; jeder Client baut den Körper aus dem
    Ordner des Geschlechts. Das Prefab trägt keine Standardausrüstung mehr.
 
 Regeln, Payload und Startausrüstung: [Progression und Items](PROGRESSION_AND_ITEMS.md).
-Implementiert am 2026-12-02; der Ablauf gegen einen echten Server ist ungeprüft.
+Implementiert am 2026-12-02; am selben Abend als Client gegen den Server im
+zweiten Editor über Zustandsabfragen geprüft, nicht gegen einen Server-Build.
+
+### Zugriffsstufen
+
+Vier Stufen (Player, Moderator, GameMaster, Administrator). Die reinen Regeln
+liegen in Gameplay (`Gameplay/Access`: `GmLevel`, `CommandAccessRules`,
+`GmAccessList`), die Liste des Servers in `ServerGmAccess`. Sie liest `gm.json`
+mit System.IO aus dem Arbeitsverzeichnis des Servers, nicht über RuntimeContent:
+die Datei ist kein Content und wird nie ausgeliefert. Jeder RPC mit
+GM-Wirkung beginnt mit `PlayerIdentity.ServerAuthorize(commandName)`; die
+Konsole prüft dieselbe Regel vorab gegen die replizierte Stufe. Stufen hängen am
+Charakternamen, weil es keine Konten gibt. Befehlstabelle und Dateiformat:
+[Progression und Items](PROGRESSION_AND_ITEMS.md).
 
 ## Datengetriebene Regeln
 
 Balance-Zahlen liegen in StreamingAssets, nicht im Code: `combat/formulas.json`,
-`npc/_scaling.json`, `progression/*.json`, `items/_drop_rules.json`. Statische
+`npc/_scaling.json`, `progression/*.json`, `items/_drop_rules.json`,
+`items/_rarity.json`, `items/_base_stats.json`. Statische
 Loader lesen sie vor der ersten Szene über RuntimeContent (im Browser nach dem
 Boot-Preload) in unveränderliche Einstellungen mit einem Zugriffspunkt
 (`CombatTuning.Current`, `NpcTuning.Current`, `ProgressionRules.Current`,
-`DropRules.Current`); reine Regeln und Tests berühren keine Datei.
+`CharacterStart.Current`, `DropRules.Current`, `RarityTiers.Current`); reine
+Regeln und Tests berühren keine Datei.
 [TuningJson](../Assets/Scripts/Runtime/Core/Configuration/TuningJson.cs) liest
 das gemeinsame Format. Die reinen Progression-Regeln und ihr Loader liegen in der
 Gameplay-Assembly, die Netzwerk-Komponenten in Game. Server und Clients lesen
@@ -68,9 +91,19 @@ ersetzt ([SpellDataOverlay](../Assets/Scripts/Runtime/Gameplay/Combat/Spells/Spe
 [NpcTemplateOverlay](../Assets/Scripts/Runtime/Game/Npc/NpcTemplateOverlay.cs)):
 `spells/_templates_riftstorm.json`, `_visuals_riftstorm.json`,
 `_visual_kits_riftstorm.json` und `npc/_templates_riftstorm.json`. Spell- und
-Kit-Ids 1000..1999 sind für Riftstorm reserviert. Stand 2026-12-02: 23
-Fähigkeiten (1001..1023) und 25 NPC-Teilzeilen; nur zwei dieser NPC-Templates
-(Antipede 97, Fasthorn 91) stehen auf einer Karte.
+Kit-Ids 1000..1999 sind für Riftstorm reserviert. Dasselbe gilt für Affixe:
+`items/_affixes_riftstorm.json` mit Einträgen ab 100000 wird aus einem Skript
+erzeugt ([Progression und Items](PROGRESSION_AND_ITEMS.md)). Stand 2026-12-02: 23
+Fähigkeiten (1001..1023), 80 Affixe und 25 NPC-Teilzeilen; nur zwei dieser
+NPC-Templates (Antipede 97, Fasthorn 91) stehen auf einer Karte.
+
+[StatCatalog](../Assets/Scripts/Runtime/Game/Combat/StatCatalog.cs) ist die
+einzige Beschreibung jedes Stats: Name, Gruppe (Attributes, Offense, Defense,
+Resources, Utility), Prozent-Kennzeichen, Beschreibung und die Regel, wann das
+Charakterfenster ihn zeigt. Tooltips und Charakterfenster lesen von dort; einen
+Namens-Switch an anderer Stelle gibt es nicht. Ein neuer Stat braucht den
+`StatId`-Wert, den Katalog-Eintrag und seine Wirkung in den Regeln
+([Kampf](COMBAT.md)).
 
 ## Abhängigkeiten
 
@@ -210,7 +243,13 @@ und entweder das Ziel des lokalen Spielers ist oder gegen ihn kämpft (sein
 aktuelles Ziel ist der lokale Spieler, oder er hat ein Ziel und der lokale
 Spieler steht auf seiner Bedrohungsliste).
 
-Tab wählt reihum die nächste lebende feindliche Einheit (Fraktion Hostile), die
+Schadenszahlen ([FloatingCombatText](../Assets/Scripts/Runtime/Game/Combat/FloatingCombatText.cs))
+beginnen über der Oberkante dieses Stapels (`UnitNameTag.TryGetOverlayTop`) und
+werden vor ihm gezeichnet. Am 2026-12-02 standen sie zeitweise hinter Name und
+Lebensbalken, nachdem der Balken über den Namen gewandert war.
+
+Die Aktion `target.next` (Vorgabe Tab) wählt reihum die nächste lebende
+feindliche Einheit (Fraktion Hostile), die
 auf dem Bildschirm und höchstens 40 Kartenzellen entfernt ist; freundliche NPCs und
 andere Spieler werden per Klick gewählt.
 
@@ -251,41 +290,176 @@ Prediction, Server-Commands und Replay dahinter sind für beide Schemata gleich.
 Das Schema steht in
 [ControlSettings](../Assets/Scripts/Runtime/Core/Settings/ControlSettings.cs)
 (PlayerPrefs, vom ApplicationEntryPoint registriert) und wird im Settings-Panel
-des Metagame-Screens gewählt:
+des Metagame-Screens oder im Spielmenü unter Options gewählt:
 
-- Tastatur (Standard): W/A/S/D nach Tastenposition, Bildschirm-oben ist Welt-+Y.
+- Tastatur (Standard): die vier Bewegungs-Aktionen (Vorgabe W/A/S/D nach
+  Tastenposition), Bildschirm-oben ist Welt-+Y.
   Boden-Klicks bewegen nicht. Eine gehaltene Bewegungstaste bricht Follow und
   Auto-Attack ab. Während eines Casts entscheidet der Spell: die meisten Casts
   mit Zauberzeit bricht der Server bei Bewegung ab; fünfzehn (darunter Ranged
   Attack) halten die Figur stattdessen am Ort, und der Owner sendet so lange
   keine Bewegung (siehe [Kampf](COMBAT.md)).
-- Maus: Rechtsklick auf den Boden läuft zum Punkt, gehaltene Taste zieht nach.
+- Maus: die Aktion `move.command` (Vorgabe rechte Maustaste) auf den Boden läuft
+  zum Punkt, gehalten zieht sie nach.
 
-In beiden Schemata verfolgt ein Rechtsklick auf einen Gegner das Ziel und löst
+In beiden Schemata verfolgt `move.command` auf einen Gegner das Ziel und löst
 den Auto-Attack aus. Ohne registrierten Service (Szene ohne Boot) gilt Tastatur.
 
-### Action-Bar Und Spellbook
+### Eingabe-Aktionen Und Tastenbelegung
 
-[PlayerSpellInput](../Assets/Scripts/Runtime/Game/Input/PlayerSpellInput.cs) hält
-die Belegung des Owners: zehn Hotkey-Slots (Tasten 1 bis 0) und ganz rechts den
-Rechtsklick-Slot. Die Belegung liegt lokal in den PlayerPrefs je Charaktername
-(`Riftstorm.ActionBar.Loadout.<name>`), nicht auf dem Server; ohne gespeicherte
-Belegung gilt die Start-Bar der Klasse, und nicht gelernte Spells werden
-entfernt. Der Server prüft weiterhin jeden Cast selbst.
+Jede Taste des Spiels ist eine registrierte Aktion.
+[GameActions](../Assets/Scripts/Runtime/Game/Input/Bindings/GameActions.cs) ist
+die eine Registry: Id, Anzeigename, Kategorie, Vorgabe-Taste(n), Art (Druck oder
+Halten), Kontext und ob sie umbelegbar ist. Gelesen wird nur über
+[GameInput](../Assets/Scripts/Runtime/Game/Input/Bindings/GameInput.cs)
+(`WasPressed`, `IsHeld`, `Axis`);
+[DeviceInputSource](../Assets/Scripts/Runtime/Game/Input/Bindings/DeviceInputSource.cs)
+ist die einzige Stelle, die Tastatur und Maus nach einer Taste fragt. Das
+`.inputactions`-Asset liest niemand mehr; nur der PlayerInputController des
+Owners fragt ab.
+
+| Aktionen | Vorgabe |
+|---|---|
+| `move.up/down/left/right`, `move.command` | W / S / A / D, rechte Maustaste |
+| `combat.toggleWeaponMode`, `combat.toggleRangeIndicator` | T, Punkt |
+| `actionbar.slot1..11` | 1..9, 0, rechte Maustaste |
+| `actionbar.right1..12` | ohne Taste |
+| `target.next`, `world.select` | Tab, linke Maustaste (fest) |
+| `ui.toggleCharacter/Inventory/Spellbook` | C / I / P |
+| `ui.menu` | Escape (erste Taste fest, zweite frei) |
+| `chat.toggle` | Enter, Num-Enter |
+
+- Neue Aktion: eine Zeile in `GameActions` und die Abfrage über `GameInput`. Sie
+  erscheint ohne weiteren Code mit ihrer Vorgabe auf der Seite Key Bindings.
+  Tasten direkt am Gerät abzufragen oder in einer `interface/*.json` zu
+  hinterlegen ist kein Weg mehr; die früheren `toggleBinding`-Schlüssel der
+  Fenster-Configs sind entfernt.
+- Speicher: [KeyBindingStore](../Assets/Scripts/Runtime/Game/Input/Bindings/KeyBindingStore.cs),
+  PlayerPrefs `Riftstorm.KeyBindings`, je Rechner, nur Abweichungen von den
+  Vorgaben: `{"version":1,"bindings":{"ui.toggleInventory":["B",""]}}` (erste
+  und zweite Taste, `""` = unbelegt; Präfixe `Shift+`, `Ctrl+`, `Alt+`).
+  Unbekannte Ids, unlesbare Tasten und defektes JSON werden übergangen.
+- Modifikatoren ([ChordMatcher](../Assets/Scripts/Runtime/Game/Input/Bindings/ChordMatcher.cs)):
+  eine Belegung feuert, wenn alle ihre Modifikatoren gehalten sind und keine
+  andere Belegung derselben Taste mehr der gehaltenen Modifikatoren verlangt.
+  „1“ feuert also mit gehaltenem Shift, außer „Shift+1“ ist belegt.
+  Modifikatoren allein sind nicht belegbar.
+- Kontext: während der Texteingabe gelten nur `chat.toggle` und `ui.menu`, bei
+  offenem Menü nur `ui.menu`, während der Tastenaufnahme nichts. Ein dadurch
+  unterbrochenes Halten braucht einen neuen Druck.
+- Konflikt: innerhalb eines Kontexts gehört eine Kombination einer Aktion; wer
+  sie neu vergibt, nimmt sie der anderen weg („Was bound to X“). `move.command`
+  hat einen eigenen Kontext und teilt deshalb die rechte Maustaste mit Slot 11.
+  Escape und die linke Maustaste lassen sich an nichts anderes vergeben.
+
+### Escape-Kette Und Spielmenü
+
+`ui.menu` läuft durch [EscapeChain](../Assets/Scripts/Runtime/Game/Input/EscapeChain.cs)
+(`Resolve` ist eine reine Funktion) und tut das erste Zutreffende: Menü
+schließen (Frage, dann Seite, dann Menü), Chat schließen, Bodenziel abbrechen,
+Fenster schließen (Charakter, Inventar, Spellbook zusammen), Ziel abwählen und
+anhalten, Menü öffnen.
+
+[GameMenuHUD](../Assets/Scripts/Runtime/Game/UI/Menu/GameMenuHUD.cs) ist ein
+eigenes UIDocument in der Game-Szene (Layout in `interface/gamemenu_config.json`):
+Resume, Options (Bewegungsschema, Weather effects, Show right action bar; dieselben
+Services wie der Startbildschirm), Key Bindings (Liste nach Kategorie, zwei
+Tasten je Aktion, Linksklick nimmt auf, Rechtsklick löscht, Reset All To
+Defaults), Leave Game (Rückfrage, dann `ConnectionManager.RequestShutdown` und
+zurück zum Charakter-Formular) und, nur im Standalone-Build, Quit to Desktop.
+Bei offenem Menü läuft das Spiel weiter; Welt-Eingaben sind gesperrt, und
+Nametags, Schadenszahlen und Loot-Etiketten (IMGUI) werden nicht gezeichnet. Im
+Metagame gibt es keine Tastenseite, weil sie Typen der Game-Assembly braucht.
+
+Implementiert am 2026-12-02. Im Editor als Client über simulierte Tastendrücke
+und den UI-Baum geprüft: Menü öffnen, Seite Key Bindings, Aufnahme von Shift+1 mit Anzeige „S-1“ auf dem
+Slot, Konfliktmeldung, Escape-Kette, Leave Game. Die Seite hatte dabei 25
+Zeilen; die zwölf Aktionen der rechten Bar kamen danach hinzu. Ungeprüft: echte Tasten und
+Maus bei fokussiertem Spielfenster, die Options-Seite, Rechtsklick-Löschen,
+Reset All, deutsche Tastatur (Tastennamen sind Positionen des US-Layouts),
+Browser und Standalone.
+
+### Action-Bars Und Spellbook
+
+Zwei Bars: unten elf Slots (`actionbar.slot1..11`, Vorgabe 1 bis 0 und rechte
+Maustaste), am rechten Rand zwölf Slots (`actionbar.right1..12`, ohne
+Vorgabe-Taste; abschaltbar über „Show right action bar“, ihre Tasten und Inhalte
+bleiben). Ein Slot ist ein `ActionSlotRef` (Bar, Index) und hält einen
+`ActionSlotContent`: eine Fähigkeit oder ein Item-Template.
+
+| Teil | Aufgabe |
+|---|---|
+| [ActionBarLoadout](../Assets/Scripts/Runtime/Game/Input/ActionBar/ActionBarLoadout.cs), [ActionBarLoadoutStorage](../Assets/Scripts/Runtime/Game/Input/ActionBar/ActionBarLoadoutStorage.cs) | Belegung beider Bars und ihr Textformat |
+| [PlayerSpellInput](../Assets/Scripts/Runtime/Game/Input/PlayerSpellInput.cs) | hält die Belegung des Owners, löst Slots aus (`GetSlot`, `SetSlot`, `SwapSlots`, `TriggerSlot`; Ereignisse `SlotChanged`, `SlotTriggered`) |
+| [ActionBarHUD](../Assets/Scripts/Runtime/Game/UI/ActionBarHUD.cs) | setzt die Anzeige zusammen: je Bar eine [ActionBarView](../Assets/Scripts/Runtime/Game/UI/ActionBar/ActionBarView.cs) aus [ActionSlotView](../Assets/Scripts/Runtime/Game/UI/ActionBar/ActionSlotView.cs) |
+| [ActionBarSlotUpdater](../Assets/Scripts/Runtime/Game/UI/ActionBar/ActionBarSlotUpdater.cs) | Cooldowns je Frame; Anzahl, Zustand und Hervorhebung alle 0,2 s |
+| [ActionSlotStateRules](../Assets/Scripts/Runtime/Game/UI/ActionBar/ActionSlotState.cs) | reine Regel: Prüfergebnis → Slot-Zustand |
+
+Auslösen: Taste oder Linksklick auf den Slot. Eine Fähigkeit wird als Cast
+angefragt, ein Item als Benutzung des ersten Inventar-Stapels dieses Templates
+(bei 0 Stück lokal „You cannot use that.“, der Slot bleibt). Rechtsklick auf
+einen Slot tut nichts. Der Server prüft weiterhin jede Anfrage selbst.
+
+| Ziehen | Ergebnis |
+|---|---|
+| gelernte Fähigkeit aus dem Spellbook auf einen Slot | Slot hält die Fähigkeit (auch bei gesperrter Bar) |
+| Inventar-Item mit `spell_1` auf einen Slot | Slot hält das Template; der Stapel bleibt im Inventar |
+| Slot auf Slot (gleiche oder andere Bar) | tauschen bzw. verschieben |
+| Slot nach außerhalb | Slot leeren |
+| Slot bei gesperrter Bar | beginnt nicht; mit Shift doch |
+
+Die Sperre („U“ / „L“ im freien zwölften Feld der unteren Bar) liegt in den
+PlayerPrefs `Riftstorm.ActionBar.Locked`, je Rechner.
+
+Slot-Zustände: der Owner prüft alle 0,2 s mit
+`SpellCaster.ValidateIgnoringCooldowns` gegen das Ziel, das
+`SpellCastTargeting.ResolvePrimaryTarget` wählt, also mit dem Code des Servers.
+
+| Zustand | Anzeige |
+|---|---|
+| Ready | Icon ungetönt |
+| OnCooldown (eigener Cooldown, GCD, Swing-Timer) | Sweep und Sekunden, unter 10 s mit Zehnteln |
+| NoMana | blau |
+| OutOfRange, TooClose, NoTarget (auch totes oder falsches Ziel) | rot |
+| Unusable (tot, betäubt, stumm, fehlende Waffe, Item-Anzahl 0 …) | grau |
+| ausgelöst | weißes Aufblitzen 0,14 s |
+| laufender Cast dieser Fähigkeit; Auto-Attack des Waffenmodus bei laufendem Swing-Timer | goldener Rahmen |
+
+Jeder Slot zeigt oben rechts die aktuelle Taste aus der Registry und bei Items
+unten rechts die Summe aller Stapel. Der Cooldown eines Items ist der seines
+Benutzungs-Spells. Was dem Owner nicht repliziert wird, erscheint als bereit;
+der Server lehnt dann ab.
+
+Speicher: PlayerPrefs `Riftstorm.ActionBar.Loadout.<name in Kleinbuchstaben>`,
+nicht auf dem Server. Format `2|bar.slot.kind.id,...` (Bar 0 unten, 1 rechts;
+Slot ab 0; `a` Fähigkeit, `i` Item), nur belegte Slots, z. B.
+`2|0.0.a.81,0.1.a.82,1.3.i.4021`. Ein Text ohne `|` ist die frühere Kommaliste
+und wird in die untere Bar gelesen. Ohne gespeicherte Belegung gilt die Start-Bar
+(81, 82); nicht gelernte Fähigkeiten und nicht benutzbare Items werden beim
+Laden entfernt.
 
 Das [SpellbookHUD](../Assets/Scripts/Runtime/Game/UI/Spellbook/SpellbookHUD.cs)
-(Taste P, einstellbar in `interface/spellbook_config.json`) listet alle
+(Aktion `ui.toggleSpellbook`, Vorgabe P) listet alle
 ausführbaren Spells aus den Spell-Tabellen, die ein `abilities_tab` tragen: Tab 1
 als Fähigkeiten, Tab 0 als Allgemein. Gelernte zeigen ihren Rang, nicht gelernte
-sind ausgegraut und tragen „Learn“; nur gelernte lassen sich ziehen. Ein Spell
-wird mit gedrückter linker Maustaste auf einen Slot der
-[ActionBarHUD](../Assets/Scripts/Runtime/Game/UI/ActionBarHUD.cs) gezogen. In der
-Bar tauscht Ziehen zwei Slots; Loslassen außerhalb leert den Slot.
+sind ausgegraut und tragen „Learn“; nur gelernte lassen sich ziehen, auf einen
+Slot beider Bars.
 
-Ist der Rechtsklick-Slot belegt, castet im Tastatur-Schema jeder Rechtsklick
+Teilt ein belegter Slot seine Taste mit `move.command` (Vorgabe: Slot 11 auf der
+rechten Maustaste), castet im Tastatur-Schema jeder Druck
 diesen Spell auf den Punkt unter dem Cursor (Skillshots und Boden-Spells ohne
-Ziel-Reticle) und ersetzt damit Verfolgen und Auto-Attack per Rechtsklick. Bei
-leerem Slot und im Maus-Schema bleibt der Rechtsklick wie oben beschrieben.
+Ziel-Reticle) und ersetzt damit Verfolgen und Auto-Attack. Bei
+leerem Slot und im Maus-Schema gewinnt `move.command`. Ein per Maustaste
+ausgelöster Slot feuert nie über dem HUD.
+
+Stand der Action-Bars vom Abend des 2026-12-02: im Editor als Client über das
+Modell, simulierte Tastendrücke und den UI-Baum geprüft (Belegung beider Bars,
+Speicherformat, Tastenanzeige, Item-Anzahl und Item-Cooldown auf der rechten
+Bar, rote Tönung ohne Ziel, keine Überlappung der HUD-Rechtecke bei 1920x1080).
+Nicht ausgeführt: jede Ziehgeste, Klick auf einen Slot, Sperrknopf, Tooltips,
+Rahmen während eines Casts, blaue Tönung, das Ausblenden der rechten Bar. Die
+Korrektur, nach der ein Slot im Cooldown nicht mehr grau erscheint, ist nur
+durch einen EditMode-Test gedeckt.
 
 HUD-Klicks wirken nie in der Welt. [HudPointerProbe](../Assets/Scripts/Runtime/Game/UI/HudPointerProbe.cs)
 fragt im Moment der Eingabe das UI-Toolkit-Panel unter dem Zeiger ab (kein
@@ -331,6 +505,37 @@ Flug, Einschlag, Boden, Aura) das Kit des Spells:
   `backup_stuff/art_originals`).
 - Ohne Grafikgerät (Dedicated Server) wird kein Sheet gelesen.
 
+Partikel (`psystem` eines Kits, Definitionen aus `_particles.json`, 43 Systeme)
+simuliert seit dem 2026-12-02 eine eigene Portierung der Schleife des Vorbilds,
+nicht mehr Unitys ParticleSystem:
+
+- [ParticleSimulation](../Assets/Scripts/Runtime/Gameplay/Combat/Spells/Visuals/ParticleSimulation.cs)
+  besitzt Emission, Bewegung und Lebensdauer (reine Klasse, höchstens 500
+  Partikel je System, Emission pro Sekunde mit übertragenem Rest).
+  [ParticleUnits](../Assets/Scripts/Runtime/Gameplay/Combat/Spells/Visuals/ParticleUnits.cs)
+  hält die Einheiten: Quelle sind Bildschirmpixel mit Y nach unten, Radiant und
+  Sekunden; Längen, Tempo und Beschleunigungen (Schwerkraft, radial, tangential)
+  werden durch 64 geteilt und Y gedreht; Kantenlänge eines Partikels =
+  `size * 0,5` Einheiten; Richtung 0 zeigt nach oben und wächst im Uhrzeigersinn;
+  Farben sind vier Fließkommazahlen r, g, b, a; der Atlas hat 32-Pixel-Kacheln.
+- [ParticleEmitterView](../Assets/Scripts/Runtime/Gameplay/Combat/Spells/Visuals/Runtime/ParticleEmitterView.cs)
+  zeichnet ein Mesh je Emitter aus einem Pool unter „ParticleEmitters“;
+  `CasterParticleSpawner.Spawn` gibt einen `ParticleEmitterHandle` zurück
+  (`Stop`, `Resume`, `Release`). Additive Systeme nutzen den Shader der
+  Spell-Sprites, die übrigen `Sprites/Default`.
+- Partikel leben in Weltkoordinaten; Aura-Kits bewegen sie mit der Einheit
+  (`MoveParticlesWithAnchor`). Ein Cast-System endet mit dem Cast, spätestens
+  nach 8 s Emission; ein beendetes System geht in den Pool zurück.
+- Vorher falsch und damit behoben: Material ohne Textur-Alpha (Quadrate), Größe
+  und Tempo im falschen Maßstab, radiale und tangentiale Beschleunigung sowie
+  Farb-, Alpha- und Größenstreuung nicht ausgewertet. Kit 192 nennt in `psystem`
+  eine Sprite-Animation (Fehler der Originaldaten) und zeigt kein System.
+- Ohne Grafikgerät wird nichts erzeugt.
+
+Geprüft durch `ParticleSimulationTests` (37); der Projektinhaber hat die
+Partikel am 2026-12-02 im Spiel gesehen und für richtig befunden. Nicht
+geprüft: Build und Browser.
+
 Geprüft durch `SpellVisualTests`, `PowerSheetTests`, `PowerSheetSpriteTests`,
 `SpellDataOverlayTests` und `PowerSpellDataTests`; Größe, Anker, Sortierung und
 Richtung im Flug hat am 2026-12-02 niemand im Spiel gesehen.
@@ -360,10 +565,13 @@ Welt-Picking rechnet weiter in Bildschirmpixeln und ist davon unberührt.
 
 ## Chat Und Netzwerkdiagnose
 
-Das Chatfenster unten links öffnet die Eingabe mit Enter und schließt sie mit
-Escape. `/1` wählt den voreingestellten World-Kanal, `/2` den Regionskanal
-Falkenfurt; Text nach dem Kanalbefehl wird unmittelbar gesendet. Andere
-Slash-Befehle bleiben lokal. Normale Nachrichten laufen im zuletzt gewählten
+Das Chatfenster unten links öffnet die Eingabe mit der Aktion `chat.toggle`
+(Vorgabe Enter; bei offener Eingabe sendet sie) und schließt sie über die
+Escape-Kette. `/1` wählt den voreingestellten World-Kanal, `/2` den Regionskanal
+Falkenfurt; Text nach dem Kanalbefehl wird unmittelbar gesendet. Alle
+Slash-Befehle, auch die beiden Kanäle, stehen in der Befehls-Registry; `/help`
+listet sie nach Zugriffsstufe ([Progression und Items](PROGRESSION_AND_ITEMS.md)).
+Normale Nachrichten laufen im zuletzt gewählten
 Kanal über das eigene `PlayerIdentity` zum Server. Für Region-Nachrichten
 bestimmt der Server die Empfänger anhand der Karte, auf der der Absender steht
 (`WorldMaps.FindAt`): alle Spieler auf derselben Karte. Der Kanalname stammt
@@ -388,4 +596,4 @@ Dieser Überblick basiert auf den genannten Ownern, Asmdefs und dem Szenenfluss.
 Er ist kein semantischer Komplettaudit aller Combat-, Auth- oder Backend-Pfade.
 Offene und verifizierte Zustände: [Projektstatus](PROJECT_STATUS.md).
 
-Reviewed: 2026-12-02 (Start und Charakter, datengetriebene Regeln, NPC-Aufbau, Steuerung, Action-Bar, Spellbook, HUD-Klicksperre, Spell-Ausführung und -Grafik, Parallax; außerdem Karten, NPC-Sichtbarkeit, Overlay, Regionskanal); 2026-12-01 (Renderpipeline und Frame-Pacing); 2026-11-30 (Bootstrap, Assemblies, Transport und HUD-Skalierung; übrige Abschnitte 2026-11-01)
+Reviewed: 2026-12-02 (Start und Charakter, Zugriffsstufen, datengetriebene Regeln, Stat-Katalog, NPC-Aufbau, Steuerung, Eingabe-Aktionen, Escape-Kette und Spielmenü, Action-Bars, Spellbook, HUD-Klicksperre, Spell-Ausführung und -Grafik, Partikel, Schadenszahlen, Parallax; außerdem Karten, NPC-Sichtbarkeit, Overlay, Regionskanal); 2026-12-01 (Renderpipeline und Frame-Pacing); 2026-11-30 (Bootstrap, Assemblies, Transport und HUD-Skalierung; übrige Abschnitte 2026-11-01)

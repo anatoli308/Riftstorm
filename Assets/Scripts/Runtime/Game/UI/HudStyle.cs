@@ -264,7 +264,7 @@ namespace Riftstorm.Game.UI
             slot.style.backgroundColor = new StyleColor(SlotBackground);
             ApplyBorder(slot, AccentGold, 1f);
 
-            if (!string.IsNullOrEmpty(keyBind))
+            if (keyBind != null)
             {
                 Label bind = new(keyBind) { name = "action-slot-bind" };
                 bind.style.position = Position.Absolute;
@@ -330,7 +330,7 @@ namespace Riftstorm.Game.UI
                 });
             }
 
-            if (!string.IsNullOrEmpty(keyBind))
+            if (keyBind != null)
             {
                 Label bind = new(keyBind) { name = "action-slot-bind" };
                 bind.style.position = Position.Absolute;

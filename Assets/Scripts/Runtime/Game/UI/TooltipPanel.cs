@@ -196,10 +196,12 @@ namespace Riftstorm.Game.UI
                     parts.Add($"Mana {tpl.ManaFormula}");
                 }
             }
-            parts.Add(tpl.CastTime > 0 ? $"Cast {tpl.CastTime / 1000f:0.0}s" : "Instant");
-            if (tpl.Cooldown > 0)
+            int castTimeMs = SpellTimings.CastTimeMs(tpl, caster);
+            parts.Add(castTimeMs > 0 ? $"Cast {castTimeMs / 1000f:0.0}s" : "Instant");
+            int cooldownMs = SpellTimings.CooldownMs(tpl, caster);
+            if (cooldownMs > 0)
             {
-                parts.Add($"Cooldown {tpl.Cooldown / 1000f:0.0}s");
+                parts.Add($"Cooldown {cooldownMs / 1000f:0.0}s");
             }
             return string.Join(" \u2022 ", parts);
         }

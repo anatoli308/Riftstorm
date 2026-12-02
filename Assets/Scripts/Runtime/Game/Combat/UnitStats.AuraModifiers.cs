@@ -26,14 +26,15 @@ namespace Riftstorm.Game.Combat
         }
 
         /// <summary>
-        /// Effektiver Wert eines Stats: Basis, bei Spielern plus Item-Boni, plus
+        /// Effektiver Wert eines Stats: Basis, Beitrag der Attribute
+        /// (<see cref="GetDerivedStatBonus"/>), bei Spielern plus Item-Boni, plus
         /// aktive <see cref="AuraType.ModifyStat"/>-/<see cref="AuraType.ModifyStatPct"/>-Auren.
         /// Alle Kampf-Getter laufen hierueber, damit kein Stat an Ausruestung
         /// oder Auren vorbei ausgewertet wird.
         /// </summary>
         private int GetEffectiveStat(StatId stat)
         {
-            return ApplyStatAuraModifiers(stat, GetUnmodifiedStat(stat));
+            return ApplyStatAuraModifiers(stat, GetUnmodifiedStat(stat) + GetDerivedStatBonus(stat, withAuras: true));
         }
 
         /// <summary>
@@ -123,7 +124,7 @@ namespace Riftstorm.Game.Combat
         {
             // 1L-Shift: hohe StatIds (z. B. ParryChanceBonus = 37 -> Bit 2^36,
             // Blessing of Defense) wuerden bei einem 32-Bit-int-Shift ueberlaufen
-            // und die falsche Maske treffen. long haelt alle 42 Stat-Bits.
+            // und die falsche Maske treffen. long haelt alle Stat-Bits (Ids <= 63).
             long statMask = 1L << ((int)stat - 1);
             if (IsServer && m_Auras != null)
             {
@@ -234,8 +235,8 @@ namespace Riftstorm.Game.Combat
         /// <param name="effectiveValue">Effektivwert nach Aura-Modifikatoren.</param>
         public void GetDisplayStat(StatId stat, out int baseValue, out int effectiveValue)
         {
-            baseValue = GetUnmodifiedStat(stat);
-            effectiveValue = ApplyStatAuraModifiers(stat, baseValue);
+            baseValue = GetUnmodifiedStat(stat) + GetDerivedStatBonus(stat, withAuras: false);
+            effectiveValue = GetEffectiveStat(stat);
         }
 
         /// <summary>

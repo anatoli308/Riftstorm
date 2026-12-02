@@ -5,6 +5,7 @@ using Riftstorm.Game.Items;
 using Riftstorm.Game.Movement;
 using Riftstorm.Game.Npc;
 using Riftstorm.Game.World;
+using Riftstorm.Gameplay.Combat;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -242,8 +243,12 @@ namespace Riftstorm.Game.Loot
             }
             DropRules rules = DropRules.Current;
             NpcLootSource source = NpcLootSource.From(npc.Template, npc.Level, npc.IsElite, npc.IsBoss);
-            LootRoller.Roll(source, LootTablesLoader.Current, rules, m_Random, m_Drops);
-            ulong owner = ResolveOwner(kill);
+            // Die Find-Stats zaehlen fuer den Spieler, dem die Drops reserviert werden.
+            ICombatUnit ownerUnit = ResolveOwnerUnit(kill);
+            IUnitStats finder = ownerUnit?.Stats;
+            LootRoller.Roll(source, LootTablesLoader.Current, rules, m_Random, m_Drops,
+                finder != null ? finder.MagicFind : 0, finder != null ? finder.GoldFind : 0);
+            ulong owner = ownerUnit is NetworkBehaviour ownerBehaviour ? ownerBehaviour.OwnerClientId : GroundLootEntry.NoOwner;
             Vector2 corpse = npc.transform.position;
             for (int index = 0; index < m_Drops.Count; index++)
             {
@@ -289,18 +294,18 @@ namespace Riftstorm.Game.Loot
         }
 
         /// <summary>The killer when it is a player, else the first participant, else nobody.</summary>
-        private static ulong ResolveOwner(NpcKill kill)
+        private static ICombatUnit ResolveOwnerUnit(NpcKill kill)
         {
-            if (kill.Killer != null && kill.Killer.IsPlayer && kill.Killer is NetworkBehaviour killer)
+            if (kill.Killer != null && kill.Killer.IsPlayer && kill.Killer is NetworkBehaviour)
             {
-                return killer.OwnerClientId;
+                return kill.Killer;
             }
             IReadOnlyList<ICombatUnit> participants = kill.Participants;
-            if (participants != null && participants.Count > 0 && participants[0] is NetworkBehaviour participant)
+            if (participants != null && participants.Count > 0 && participants[0] is NetworkBehaviour)
             {
-                return participant.OwnerClientId;
+                return participants[0];
             }
-            return GroundLootEntry.NoOwner;
+            return null;
         }
 
         private uint ServerAddEntry(Vector2 position, ItemInstance item, int count, int gold, ulong reservedFor)

@@ -61,7 +61,7 @@
     "mana_formula": "1+((clvl*10)/20)",
     "effect1": 3,
     "effect1_data1": 4,
-    "effect1_data2": 68719476736,
+    "effect1_data2": 137438953472,
     "effect1_data3": 4,
     "effect1_targetType": 2,
     "effect1_positive": 1,

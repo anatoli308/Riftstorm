@@ -15,8 +15,10 @@ namespace Riftstorm.Game.Input
     /// LoL-Style in einen persistenten Bewegungs-Intent (Move-to-Point). In beiden
     /// Schemata verfolgt ein RMB-Klick auf einen Gegner das Ziel (Follow-Target) und
     /// loest den Auto-Attack aus; im Tastatur-Schema bricht eine Bewegungstaste das ab.
-    /// Ist im Tastatur-Schema der Maus-Slot der Action-Bar belegt, castet der
-    /// Rechtsklick stattdessen dessen Spell (<see cref="PlayerSpellInput.TryCastMouseSlot"/>).
+    /// Teilt sich im Tastatur-Schema ein belegter Action-Bar-Slot die Tastenbelegung mit dem
+    /// Befehl (Default: Maus-Slot und Befehl auf der rechten Maustaste), castet der Druck
+    /// stattdessen dessen Spell (<see cref="PlayerSpellInput.TryCastCommandSlot"/>); im
+    /// Maus-Schema gewinnt immer der Befehl.
     ///
     /// <para>
     /// <b>Architektur</b>: Owner-Client only. Klick → Maus-Raycast →
@@ -55,7 +57,7 @@ namespace Riftstorm.Game.Input
         [SerializeField] private TargetSelection m_TargetSelection;
         [SerializeField] private UnitStats m_SelfStats;
         [SerializeField] private PlayerCombat m_Combat;
-        [Tooltip("Loadout des Spielers. Im Tastatur-Schema castet ein Rechtsklick dessen Maus-Slot, " +
+        [Tooltip("Loadout des Spielers. Im Tastatur-Schema castet der Befehl den Slot mit derselben Tastenbelegung, " +
                  "statt ein Ziel zu verfolgen. Wird in Awake gesucht, falls leer.")]
         [SerializeField] private PlayerSpellInput m_SpellInput;
         [Tooltip("Optional. Bei Prefabs leer lassen — Unity erlaubt keine Scene-Camera-Referenz im Prefab. " +
@@ -237,33 +239,42 @@ namespace Riftstorm.Game.Input
             if (m_Input != null)
             {
                 m_Input.MoveCommandPressed += OnMoveCommandEvent;
-                m_Input.ClearTargetPressed += OnClearTargetPressed;
                 m_Input.WeaponModeTogglePressed += OnWeaponModeTogglePressed;
             }
+            EscapeChain.Register(this, EscapeStep.ClearTargetAndStop, HasIntentToCancel, ResetIntent);
         }
 
         private void OnDisable()
         {
+            EscapeChain.Unregister(this);
             if (m_Input != null)
             {
                 m_Input.MoveCommandPressed -= OnMoveCommandEvent;
-                m_Input.ClearTargetPressed -= OnClearTargetPressed;
                 m_Input.WeaponModeTogglePressed -= OnWeaponModeTogglePressed;
             }
             ResetIntent();
+        }
+
+        /// <summary>True, solange der eigene Spieler einem Punkt oder Ziel nachlaeuft.</summary>
+        private bool HasIntentToCancel()
+        {
+            return m_Intent != CommandIntent.Idle && m_OwnerNetworkObject != null && m_OwnerNetworkObject.IsOwner;
         }
 
         // -------------------------------------------------------------------------
         // Input-Handler
         // -------------------------------------------------------------------------
 
-        /// <summary>True, wenn der Rechtsklick im Tastatur-Schema dem belegten Maus-Slot gehoert.</summary>
-        private bool MouseSlotOwnsRightClick =>
-            UsesKeyboardMovement && m_SpellInput != null && m_SpellInput.HasMouseSlotSpell;
+        /// <summary>
+        /// Wer gewinnt, wenn Befehl und Slot dieselbe Tastenbelegung haben: im Tastatur-Schema der
+        /// belegte Slot, im Maus-Schema der Befehl.
+        /// </summary>
+        private bool CommandSlotOwnsPress =>
+            UsesKeyboardMovement && m_SpellInput != null && m_SpellInput.HasCommandSlotSpell;
 
         /// <summary>
-        /// RMB-Druck: castet im Tastatur-Schema den belegten Maus-Slot, sonst gilt
-        /// der Klick als Bewegungs-/Verfolgungs-Befehl.
+        /// Druck des Bewegungs-Befehls: castet im Tastatur-Schema den Slot mit derselben
+        /// Tastenbelegung, sonst gilt er als Bewegungs-/Verfolgungs-Befehl.
         /// </summary>
         private void OnMoveCommandEvent()
         {
@@ -271,16 +282,16 @@ namespace Riftstorm.Game.Input
             {
                 return;
             }
-            if (MouseSlotOwnsRightClick)
+            if (CommandSlotOwnsPress)
             {
-                m_SpellInput.TryCastMouseSlot();
+                m_SpellInput.TryCastCommandSlot();
                 return;
             }
             OnMoveCommandPressed();
         }
 
         /// <summary>
-        /// RMB-Klick: bestimmt aus der aktuellen Maus-Position einen neuen Bewegungs-Intent.
+        /// Bewegungs-Befehl: bestimmt aus der aktuellen Maus-Position einen neuen Bewegungs-Intent.
         /// </summary>
         private void OnMoveCommandPressed()
         {
@@ -371,15 +382,7 @@ namespace Riftstorm.Game.Input
         }
 
         /// <summary>
-        /// Escape: laufenden Bewegungs-Intent abbrechen (LoL-Style "stop").
-        /// </summary>
-        private void OnClearTargetPressed()
-        {
-            ResetIntent();
-        }
-
-        /// <summary>
-        /// Taste 'T': schaltet serverseitig zwischen Melee- und Ranged-Auto-Attack
+        /// Schaltet serverseitig zwischen Melee- und Ranged-Auto-Attack
         /// um. Wirksam nur, wenn ein Bogen ausgeruestet ist (Server-Gate in
         /// <see cref="PlayerCombat.RequestToggleWeaponMode"/>); sonst No-Op.
         /// </summary>
@@ -478,8 +481,8 @@ namespace Riftstorm.Game.Input
                 return;
             }
 
-            // Gehaltener Rechtsklick wiederholt keinen Cast, sonst hagelt es Fehl-Toasts.
-            if (MouseSlotOwnsRightClick)
+            // Ein gehaltener Befehl wiederholt keinen Cast, sonst hagelt es Fehl-Toasts.
+            if (CommandSlotOwnsPress)
             {
                 m_WasMoveHeldLastFrame = true;
                 return;

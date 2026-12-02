@@ -51,16 +51,12 @@ namespace Riftstorm.Game.Combat
             if (m_Auras.IsStealthed)   { ccFlags |= k_CcFlagStealthed; }
             m_CcFlags.Value = ccFlags;
             ServerApplyMechanicChanges();
-            float mult = m_Auras.MoveSpeedMultiplier;
-            int milli = Mathf.Clamp(Mathf.RoundToInt(mult * 1000f), 0, 5000);
-            m_MoveSpeedMultiplierMilli.Value = (short)milli;
 
             m_Auras.ClearDirty();
 
-            // Aura-Aenderung kann das MaxHp-Cap verschoben haben (z. B. Blessing
-            // of Health = ModifyStat auf StatId.Health). CurrentHp herunter-
-            // klammern falls das Cap geschrumpft ist und HpChanged mit dem neuen
-            // Cap refeuern, damit Player-/Target-Frame den Buff sofort rendern.
+            // Aura-Aenderung kann das MaxHp-Cap und das Lauftempo verschoben haben (z. B.
+            // Blessing of Health = ModifyStat auf StatId.Health). ServerOnStatsChanged
+            // veroeffentlicht beides neu, klammert CurrentHp und refeuert HpChanged.
             ServerOnStatsChanged();
         }
 

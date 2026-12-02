@@ -24,6 +24,7 @@ namespace Riftstorm.Game.UI
         private Func<Texture2D> m_GetIcon;
         private Action m_OnClicked;
         private Action<Vector2, bool> m_OnDropped;
+        private Func<bool, bool> m_CanDrag;
         private Vector2 m_PressPosition;
         private int m_PointerId = -1;
         private bool m_Dragging;
@@ -57,17 +58,18 @@ namespace Riftstorm.Game.UI
         /// <param name="onClicked">Left click without dragging.</param>
         /// <param name="onRightClicked">Right click; may be <c>null</c>.</param>
         /// <param name="onDropped">End of a drag: panel position of the release and whether Shift was held.</param>
+        /// <param name="canDrag">Asked when a drag would start, with whether Shift is held; false keeps the press a click. <c>null</c> = always.</param>
         public void Register(VisualElement source, Func<bool> hasItem, Func<Texture2D> getIcon, Action onClicked,
-            Action onRightClicked, Action<Vector2, bool> onDropped)
+            Action onRightClicked, Action<Vector2, bool> onDropped, Func<bool, bool> canDrag = null)
         {
-            source.RegisterCallback<PointerDownEvent>(evt => OnPointerDown(evt, source, hasItem, getIcon, onClicked, onDropped));
+            source.RegisterCallback<PointerDownEvent>(evt => OnPointerDown(evt, source, hasItem, getIcon, onClicked, onDropped, canDrag));
             source.RegisterCallback<PointerMoveEvent>(OnPointerMove);
             source.RegisterCallback<PointerUpEvent>(evt => OnPointerUp(evt, source, hasItem, onRightClicked));
             source.RegisterCallback<PointerCaptureOutEvent>(_ => Cancel());
         }
 
         private void OnPointerDown(PointerDownEvent evt, VisualElement source, Func<bool> hasItem, Func<Texture2D> getIcon,
-            Action onClicked, Action<Vector2, bool> onDropped)
+            Action onClicked, Action<Vector2, bool> onDropped, Func<bool, bool> canDrag)
         {
             if (evt.button != LeftButton || m_PointerId >= 0 || !hasItem())
             {
@@ -77,6 +79,7 @@ namespace Riftstorm.Game.UI
             m_GetIcon = getIcon;
             m_OnClicked = onClicked;
             m_OnDropped = onDropped;
+            m_CanDrag = canDrag;
             m_PressPosition = evt.position;
             m_PointerId = evt.pointerId;
             source.CapturePointer(evt.pointerId);
@@ -92,6 +95,10 @@ namespace Riftstorm.Game.UI
             if (!m_Dragging)
             {
                 if ((position - m_PressPosition).sqrMagnitude < StartDistancePixels * StartDistancePixels)
+                {
+                    return;
+                }
+                if (m_CanDrag != null && !m_CanDrag(evt.shiftKey))
                 {
                     return;
                 }
@@ -152,6 +159,7 @@ namespace Riftstorm.Game.UI
             m_GetIcon = null;
             m_OnClicked = null;
             m_OnDropped = null;
+            m_CanDrag = null;
             m_Dragging = false;
             m_Ghost.style.display = DisplayStyle.None;
 

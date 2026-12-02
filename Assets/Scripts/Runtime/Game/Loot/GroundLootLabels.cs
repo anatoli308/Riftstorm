@@ -41,7 +41,8 @@ namespace Riftstorm.Game.Loot
 
         private void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint || m_View == null)
+            // IMGUI liegt ueber den UI-Toolkit-Panels und wuerde das Spielmenue ueberdecken.
+            if (Event.current.type != EventType.Repaint || m_View == null || Riftstorm.Game.Input.GameInput.MenuOpen)
             {
                 return;
             }

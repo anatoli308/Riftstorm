@@ -24,7 +24,7 @@ namespace Riftstorm.Game.UI.Inventory
         /// <summary>Panel-Hoehe in Pixeln.</summary>
         public float panelHeight = 460f;
         /// <summary>Abstand des Panels vom rechten Bildschirmrand.</summary>
-        public float anchorRight = 16f;
+        public float anchorRight = 80f;
         /// <summary>Abstand des Panels vom unteren Bildschirmrand.</summary>
         public float anchorBottom = 220f;
 
@@ -99,13 +99,6 @@ namespace Riftstorm.Game.UI.Inventory
         public float goldIconSize = 28f;
         /// <summary>Abstand zwischen Muenz-Icon und Gold-Label.</summary>
         public float goldIconSpacing = 6f;
-
-        // ---------------------------------------------------------------------
-        // Input
-        // ---------------------------------------------------------------------
-
-        /// <summary>InputSystem-Binding-Path fuer den Toggle (Default: <c>I</c>).</summary>
-        public string toggleBinding = "<Keyboard>/i";
 
         // ---------------------------------------------------------------------
         // Item-Icon-Resolution

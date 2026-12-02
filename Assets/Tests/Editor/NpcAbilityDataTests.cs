@@ -14,20 +14,20 @@ namespace Riftstorm.Tests
     /// Data checks for <c>npc/_templates_riftstorm.json</c>: every row adds abilities to a hostile
     /// template that had none in the export, names existing spells with slot numbers in the style
     /// of the export, and no ability hits harder than the bounds below at the template's level
-    /// (not even a critical highest roll kills a Mage of that level).
+    /// (not even a critical highest roll kills a player character of that level without spent points).
     /// </summary>
     public sealed class NpcAbilityDataTests
     {
         private const int HostileFaction = 3;
-        private const int MageClass = 2;
         private const float MaxMeleeHitsPerAbility = 2.5f;
-        private const float MaxShareOfMageHealth = 0.6f;
+        private const float MaxShareOfPlayerHealth = 0.6f;
         private const float PercentScale = 100f;
 
         private Dictionary<int, NpcTemplate> m_Exported;
         private Dictionary<int, NpcTemplate> m_OverlayRows;
         private Dictionary<int, NpcTemplate> m_Merged;
         private ProgressionTables m_Progression;
+        private CharacterStart m_PlayerStart;
 
         [OneTimeSetUp]
         public void LoadTables()
@@ -43,8 +43,9 @@ namespace Riftstorm.Tests
 
             string progressionFolder = Path.Combine(Application.streamingAssetsPath, ProgressionLoader.SubFolder);
             m_Progression = ProgressionTables.FromJson(
-                File.ReadAllText(Path.Combine(progressionFolder, ProgressionLoader.LevelsFileName)),
-                File.ReadAllText(Path.Combine(progressionFolder, ProgressionLoader.ClassesFileName)), Assert.Fail);
+                File.ReadAllText(Path.Combine(progressionFolder, ProgressionLoader.LevelsFileName)), Assert.Fail);
+            m_PlayerStart = CharacterStart.FromJson(
+                File.ReadAllText(Path.Combine(progressionFolder, ProgressionLoader.CharacterFileName)), Assert.Fail);
         }
 
         [Test]
@@ -157,8 +158,8 @@ namespace Riftstorm.Tests
                 NpcTemplate template = m_Merged[row.Key];
                 int level = Mathf.Max(template.MinLevel, template.MaxLevel);
                 float meleeHit = MeleeHit(template);
-                float mageHealth = m_Progression.MaxHealth(
-                    m_Progression.FindClass(MageClass), Mathf.Clamp(level, 1, m_Progression.MaxLevel));
+                float playerHealth = m_Progression.MaxHealth(
+                    m_PlayerStart, Mathf.Clamp(level, 1, m_Progression.MaxLevel));
 
                 foreach (int spellId in SpellsOf(row.Value))
                 {
@@ -170,8 +171,8 @@ namespace Riftstorm.Tests
 
                     Assert.That(direct, Is.LessThanOrEqualTo(MaxMeleeHitsPerAbility * meleeHit), label + " direct hit vs melee hit " + meleeHit);
                     Assert.That(direct + overTime, Is.LessThanOrEqualTo(MaxMeleeHitsPerAbility * meleeHit), label + " total vs melee hit " + meleeHit);
-                    Assert.That(direct + overTime, Is.LessThanOrEqualTo(MaxShareOfMageHealth * mageHealth), label + " total vs mage health " + mageHealth);
-                    Assert.That(direct * CombatTuning.Current.CritMultiplier + overTime, Is.LessThan(mageHealth), label + " critical hit vs mage health " + mageHealth);
+                    Assert.That(direct + overTime, Is.LessThanOrEqualTo(MaxShareOfPlayerHealth * playerHealth), label + " total vs player health " + playerHealth);
+                    Assert.That(direct * CombatTuning.Current.CritMultiplier + overTime, Is.LessThan(playerHealth), label + " critical hit vs player health " + playerHealth);
                     if (dealsDamage)
                     {
                         Assert.That(direct + overTime, Is.GreaterThan(0f), label + " deals nothing");
@@ -192,10 +193,11 @@ namespace Riftstorm.Tests
             }
         }
 
-        /// <summary>Base damage of the NPC's melee swing: weapon value plus the strength bonus.</summary>
+        /// <summary>Base damage of the NPC's melee swing: weapon value plus the attack power bonus.</summary>
         private static float MeleeHit(NpcTemplate template)
         {
-            return template.WeaponValue + template.Strength / CombatTuning.Current.StrengthPerPhysicalDamagePoint;
+            return template.WeaponValue
+                + DerivedStatRules.AttackPower(template.Strength) / CombatTuning.Current.AttackPowerPerDamagePoint;
         }
 
         /// <summary>
@@ -209,7 +211,7 @@ namespace Riftstorm.Tests
             SpellFormulaContext context = new(
                 clvl: level, splvl: SpellRankRules.DefaultRank, value: 0,
                 str: template.Strength, intStat: template.Intellect, wil: template.Willpower, cur: template.Courage);
-            int strengthBonus = template.Strength / tuning.StrengthPerPhysicalDamagePoint;
+            int strengthBonus = DerivedStatRules.AttackPower(template.Strength) / tuning.AttackPowerPerDamagePoint;
             direct = 0f;
             overTime = 0f;
             dealsDamage = false;
@@ -224,7 +226,7 @@ namespace Riftstorm.Tests
                     {
                         bool magical = SpellSchools.IsMagical(SpellSchools.OfDamageEffect(spell, effect));
                         int bonus = magical
-                            ? template.Intellect / tuning.IntelligencePerSpellDamagePoint
+                            ? DerivedStatRules.SpellPower(template.Intellect) / tuning.SpellPowerPerDamagePoint
                             : strengthBonus + template.WeaponValue;
                         direct += (value + bonus) * (1f + SpellEffectValueRules.VariancePercent(effect) / PercentScale);
                         dealsDamage = true;

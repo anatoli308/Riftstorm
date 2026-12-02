@@ -7,11 +7,13 @@ using UnityEngine;
 namespace Riftstorm.Game.Combat
 {
     /// <summary>
-    /// Stat-Ids — 1:1 aus <c>source_server/Shared/UnitDefines.h</c>
-    /// (<c>UnitDefines::Stat</c>). Werte matchen exakt die C++-Enum-Werte, damit
+    /// Stat-Ids. 1..24, 28..35 und 38 sind durch die Originaldaten belegt (Affix-Namen des
+    /// Original-Generators, Gems, Spell-Masken, <c>player_desirable_stats</c>); 25..27, 36, 37
+    /// und 39..41 nutzt kein Original-Datensatz. Ab 42 folgen
+    /// Riftstorm-Stats. Die Werte sind die der Daten, damit
     /// JSON-Item-/Spell-Templates (<c>StatType1..4</c>, <c>equip_type</c>-Boni)
     /// ohne Mapping konsumiert werden koennen. <see cref="NumStats"/> ist der
-    /// Zaehl-Sentinel und keine echte Stat. Nicht jede Stat hat (noch) ein
+    /// Sentinel ueber der hoechsten Id und keine echte Stat. Nicht jede Stat hat (noch) ein
     /// Base-Mapping in <see cref="UnitStats"/> — fehlende geben ueber
     /// <see cref="GetBase"/> 0 zurueck und fallen implizit auf Equipment-Boni.
     /// </summary>
@@ -42,30 +44,74 @@ namespace Riftstorm.Game.Combat
         SpellCritical = 17,
         DodgeRating = 18,
         BlockRating = 19,
-        ResistFrost = 20,
-        ResistFire = 21,
-        ResistShadow = 22,
-        ResistHoly = 23,
-        Bartering = 24,
-        Lockpicking = 25,
-        Perception = 26,
-        StaffSkill = 27,
-        MaceSkill = 28,
-        AxesSkill = 29,
-        SwordSkill = 30,
-        RangedSkill = 31,
-        DaggerSkill = 32,
-        WandSkill = 33,
-        ShieldSkill = 34,
-        NpcMeleeSkill = 35,
-        NpcRangedSkill = 36,
-        ParryChanceBonus = 37,
-        BlockChanceBonus = 38,
-        DodgeChanceBonus = 39,
-        ParryRating = 40,
+        ParryRating = 20,
+        ResistFrost = 21,
+        ResistFire = 22,
+        ResistShadow = 23,
+        ResistHoly = 24,
+        Bartering = 25,
+        Lockpicking = 26,
+        Perception = 27,
+        StaffSkill = 28,
+        MaceSkill = 29,
+        AxesSkill = 30,
+        SwordSkill = 31,
+        RangedSkill = 32,
+        DaggerSkill = 33,
+        WandSkill = 34,
+        ShieldSkill = 35,
+        NpcMeleeSkill = 36,
+        NpcRangedSkill = 37,
+        ParryChanceBonus = 38,
+        BlockChanceBonus = 39,
+        DodgeChanceBonus = 40,
         Fortitude = 41,
-        /// <summary>Anzahl echter Stats (Zaehl-Sentinel, keine Stat).</summary>
-        NumStats = 42,
+
+        // Riftstorm-Stats ab 42. Die Stat-Masken der Auren sind 64 Bit breit (Bit = Id - 1), Ids bleiben <= 63.
+
+        /// <summary>Physischer Schadensbonus; Strength traegt dazu bei.</summary>
+        AttackPower = 42,
+        /// <summary>Schadensbonus mit der Fernkampfwaffe; Agility traegt dazu bei.</summary>
+        RangedPower = 43,
+        /// <summary>Magischer Schadensbonus; Intelligence traegt dazu bei.</summary>
+        SpellPower = 44,
+        /// <summary>Heilbonus; Intelligence und Willpower tragen dazu bei.</summary>
+        HealingPower = 45,
+        /// <summary>Prozentpunkte auf den Crit-Faktor.</summary>
+        CriticalDamage = 46,
+        /// <summary>Prozentpunkte Trefferchance.</summary>
+        HitRating = 47,
+
+        // 48 und 49 bleiben frei: die Stat-Maske von Eye Gouge (Spell 59) traegt ihre Bits.
+
+        /// <summary>Prozent schnellere Auto-Attacks.</summary>
+        AttackSpeed = 50,
+        /// <summary>Prozent kuerzere Zauberzeiten.</summary>
+        CastSpeed = 51,
+        /// <summary>Prozent kuerzere Spell-Cooldowns.</summary>
+        CooldownReduction = 52,
+        /// <summary>Prozent des direkten physischen Schadens als Leben.</summary>
+        LifeSteal = 53,
+        /// <summary>Prozent des direkten physischen Schadens als Mana.</summary>
+        ManaSteal = 54,
+        /// <summary>Flacher Schaden an Nahkampf-Angreifer.</summary>
+        Thorns = 55,
+        /// <summary>Prozent Bewegungstempo (Spieler).</summary>
+        MoveSpeed = 56,
+        /// <summary>Prozent bessere Gegenstands-Qualitaet.</summary>
+        MagicFind = 57,
+        /// <summary>Prozent mehr Gold.</summary>
+        GoldFind = 58,
+        /// <summary>Prozent mehr Erfahrung aus Kills.</summary>
+        ExperienceBonus = 59,
+        /// <summary>Resistenz gegen jede magische Schule; Courage traegt dazu bei.</summary>
+        ResistAll = 60,
+        /// <summary>Prozent mehr maximales Leben.</summary>
+        HealthPercent = 61,
+        /// <summary>Prozent mehr maximales Mana.</summary>
+        ManaPercent = 62,
+        /// <summary>Eins ueber der hoechsten Stat-Id (Sentinel, keine Stat).</summary>
+        NumStats = 63,
     }
 [DisallowMultipleComponent]
 
@@ -167,7 +213,7 @@ namespace Riftstorm.Game.Combat
         /// <summary>Gesamtwert = Base + Equipment + Buffs (Buffs=0 in v1).</summary>
         public int GetTotal(StatId stat) => GetBase(stat) + GetEquipmentBonus(stat);
 
-        /// <summary>Meldet geaenderte Basiswerte (Level, Klasse, verteilte Punkte) ueber <see cref="StatsChanged"/>.</summary>
+        /// <summary>Meldet geaenderte Basiswerte (Level, verteilte Punkte) ueber <see cref="StatsChanged"/>.</summary>
         public void NotifyBaseStatsChanged()
         {
             StatsChanged?.Invoke();
@@ -217,6 +263,7 @@ namespace Riftstorm.Game.Combat
                 AccumulateStat(template.StatType2, template.StatValue2);
                 AccumulateStat(template.StatType3, template.StatValue3);
                 AccumulateStat(template.StatType4, template.StatValue4);
+                AccumulateStat((int)StatId.ArmorValue, ItemBaseStats.ArmorOf(template));
                 Debug.Log(
                     $"[PlayerStats] Recompute: Slot {slot} Template {templateId} -> "
                     + $"({template.StatType1}:{template.StatValue1}, {template.StatType2}:{template.StatValue2}, "

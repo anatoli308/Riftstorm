@@ -107,10 +107,12 @@ namespace Riftstorm.Tests
         }
 
         [Test]
-        public void ArmorReduction_ScalesWithTheVictimLevel()
+        public void ArmorReduction_ScalesWithTheAttackerLevel()
         {
-            Assert.AreEqual(100, CombatFormulas.ApplyArmorReduction(200, armor: 8000, level: 20));
-            Assert.AreEqual(50, CombatFormulas.ApplyArmorReduction(200, armor: 100000, level: 1), "Cap bei 75 % Reduktion.");
+            Assert.AreEqual(100, CombatFormulas.ApplyArmorReduction(200, armor: 340, attackerLevel: 20));
+            Assert.AreEqual(147, CombatFormulas.ApplyArmorReduction(200, armor: 340, attackerLevel: 60),
+                "Ruestung verliert gegen hoehere Angreifer an Wert.");
+            Assert.AreEqual(50, CombatFormulas.ApplyArmorReduction(200, armor: 100000, attackerLevel: 1), "Cap bei 75 % Reduktion.");
         }
 
         [Test]
@@ -267,6 +269,25 @@ namespace Riftstorm.Tests
             Assert.That(physical.FinalDamage, Is.InRange(900, 1100));
             Assert.AreEqual(HitResult.Hit, magical.HitResult);
             Assert.That(magical.FinalDamage, Is.InRange(900, 1100));
+        }
+
+        [Test]
+        public void PhysicalDamage_IsMitigatedByArmorAgainstTheAttackersLevel()
+        {
+            StubStats armored = Unavoidable();
+            armored.Level = 1;
+            armored.Armor = 340;
+            const AttackFlags noRolls = AttackFlags.CantMiss | AttackFlags.CantCrit;
+
+            DamageInfo equalConstant = CombatFormulas.CalculateSpellDamage(
+                new StubStats { Level = 20 }, armored, effectValue: 1000, isMagical: false, resistValue: 0,
+                flags: noRolls, variance: 0f);
+            DamageInfo higherAttacker = CombatFormulas.CalculateSpellDamage(
+                new StubStats { Level = 60 }, armored, effectValue: 1000, isMagical: false, resistValue: 0,
+                flags: noRolls, variance: 0f);
+
+            Assert.AreEqual(500, equalConstant.FinalDamage);
+            Assert.AreEqual(734, higherAttacker.FinalDamage);
         }
 
         /// <summary>Ziel ohne Dodge, Parry und Block.</summary>

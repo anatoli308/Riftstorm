@@ -103,8 +103,8 @@ namespace Riftstorm.Game.Input
             {
                 m_Input.NextTargetPressed += OnNextTargetPressed;
                 m_Input.AttackPressed += OnAttackPressed;
-                m_Input.ClearTargetPressed += OnClearTargetPressed;
             }
+            EscapeChain.Register(this, EscapeStep.ClearTargetAndStop, HasTargetToClear, ClearTarget);
             if (m_TargetSelection != null)
             {
                 m_TargetSelection.CurrentTargetIdChanged += OnLockChanged;
@@ -122,11 +122,11 @@ namespace Riftstorm.Game.Input
 
         private void OnDisable()
         {
+            EscapeChain.Unregister(this);
             if (m_Input != null)
             {
                 m_Input.NextTargetPressed -= OnNextTargetPressed;
                 m_Input.AttackPressed -= OnAttackPressed;
-                m_Input.ClearTargetPressed -= OnClearTargetPressed;
             }
             if (m_TargetSelection != null)
             {
@@ -351,8 +351,8 @@ namespace Riftstorm.Game.Input
         /// Cursor ein gültiges anderes Ziel → wird es per ServerRpc gelockt.
         /// Klick ins Leere (kein Hover-Target) released das aktuelle Lock —
         /// LoL-Verhalten: LMB-Klick auf Boden/leeren Bereich = Deselect.
-        /// ESC bleibt der dedizierte Shortcut (siehe
-        /// <see cref="OnClearTargetPressed"/>). Der eigentliche Angriff wird
+        /// Escape gibt das Lock ueber die <see cref="EscapeChain"/> frei (siehe
+        /// <see cref="ClearTarget"/>). Der eigentliche Angriff wird
         /// parallel von <see cref="PlayerCombat"/> ausgelöst (gleiche
         /// AttackPressed-Quelle); beide Hörer arbeiten unabhängig.
         /// </summary>
@@ -384,23 +384,16 @@ namespace Riftstorm.Game.Input
             }
         }
 
-        /// <summary>
-        /// ESC-Handler: gibt das aktuelle Lock-Target wieder frei.
-        /// </summary>
-        private void OnClearTargetPressed()
+        /// <summary>True, solange der eigene Spieler ein Ziel gelockt hat.</summary>
+        private bool HasTargetToClear()
         {
-            if (m_OwnerNetworkObject == null || !m_OwnerNetworkObject.IsOwner)
-            {
-                return;
-            }
-            if (m_TargetSelection == null)
-            {
-                return;
-            }
-            if (m_TargetSelection.CurrentTargetId == TargetSelection.NoTarget)
-            {
-                return;
-            }
+            return m_OwnerNetworkObject != null && m_OwnerNetworkObject.IsOwner
+                && m_TargetSelection != null && m_TargetSelection.CurrentTargetId != TargetSelection.NoTarget;
+        }
+
+        /// <summary>Schritt der <see cref="EscapeChain"/>: gibt das aktuelle Lock-Target wieder frei.</summary>
+        private void ClearTarget()
+        {
             m_TargetSelection.RequestSelectTargetServerRpc(TargetSelection.NoTarget);
         }
 

@@ -1,5 +1,6 @@
 using System;
 using Riftstorm.Game.Items;
+using Riftstorm.Gameplay.Access;
 using Unity.Netcode;
 
 namespace Riftstorm.Game.UI.Console.Commands
@@ -16,7 +17,13 @@ namespace Riftstorm.Game.UI.Console.Commands
         public string Name => "unequip";
 
         /// <inheritdoc/>
-        public string Usage => "/unequip <slot>  (e.g. /unequip weapon, /unequip 9)";
+        public string Usage => "/unequip <slot>";
+
+        /// <inheritdoc/>
+        public string Description => "Move an equipped item back into the inventory, e.g. /unequip weapon or /unequip 9.";
+
+        /// <inheritdoc/>
+        public GmLevel MinimumLevel => CommandAccessRules.MinimumLevel(Name);
 
         /// <inheritdoc/>
         public void Execute(string[] args)

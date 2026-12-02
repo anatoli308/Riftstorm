@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using Riftstorm.Game.Combat;
 using Riftstorm.Game.Input;
 using Riftstorm.Game.Items;
-using Riftstorm.Game.UI.Console;
 using Riftstorm.Game.World;
 using Unity.Netcode;
 using UnityEngine;
@@ -63,7 +62,7 @@ namespace Riftstorm.Game.Loot
             bool aiming = m_GroundPicker != null && m_GroundPicker.IsActive;
             HoveredId = aiming || WorldPointerClaim.IsOverHud ? 0u : FindHovered(mouse.position.ReadValue());
             WorldPointerClaim.Set(this, HoveredId != 0);
-            if (HoveredId != 0 && mouse.leftButton.wasPressedThisFrame && !ChatFocusState.IsTyping)
+            if (HoveredId != 0 && GameInput.WasPressed(GameActions.WorldSelect))
             {
                 HandleClick(HoveredId);
             }

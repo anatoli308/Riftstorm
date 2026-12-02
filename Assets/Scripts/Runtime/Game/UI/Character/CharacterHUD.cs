@@ -5,10 +5,9 @@ using Riftstorm.Gameplay.Combat;
 using Riftstorm.Game.Items;
 using Riftstorm.Game.Progression;
 using Riftstorm.Game.UI;
-using Riftstorm.Game.UI.Console;
+using Riftstorm.Game.Input;
 using Unity.Netcode;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
 namespace Riftstorm.Game.UI.Character
@@ -36,6 +35,7 @@ namespace Riftstorm.Game.UI.Character
 
         private const string k_RootName = "character-hud-root";
         private const string k_PanelName = "character-panel";
+        private const string NoStatsPlaceholder = "No character stats available.";
 
         // ---------------------------------------------------------------------
         // Felder
@@ -50,16 +50,16 @@ namespace Riftstorm.Game.UI.Character
         private CharacterEquipmentSlots m_Slots;
 
         private CharacterStatsColumn m_StatsColumn;
+        private readonly StringBuilder m_StatsScratch = new(1024);
 
-        private InputAction m_ToggleAction;
         private bool m_Visible;
 
         private PlayerEquipment m_BoundEquipment;
         private PlayerInventory m_BoundInventory; // nur fuer Item-Catalog-Lookups
         private UnitStats m_BoundStats;
 
-        /// <summary>Aktuelle Waffen-/Offhand-Quelle. Wird für die DMG-Anzeige
-        /// (effektiver Melee-Schaden = <c>weapon.BaseDamage + WeaponDamage + STR/2</c>)
+        /// <summary>Aktuelle Waffen-/Offhand-Quelle. Wird für die Schadenszeilen
+        /// (<see cref="CharacterStatsText"/>)
         /// und für automatisches Refresh bei <see cref="PlayerCombat.WeaponChanged"/>
         /// gebunden.</summary>
         private PlayerCombat m_BoundCombat;
@@ -105,21 +105,12 @@ namespace Riftstorm.Game.UI.Character
         {
             BuildVisualTree();
             ApplyVisibility(false);
-
-            m_ToggleAction = new(name: "CharacterToggle", type: InputActionType.Button, binding: m_Config.toggleBinding);
-            m_ToggleAction.performed += OnToggleCharacter;
-            m_ToggleAction.Enable();
+            EscapeChain.Register(this, EscapeStep.CloseWindows, () => m_Visible, () => ApplyVisibility(false));
         }
 
         private void OnDisable()
         {
-            if (m_ToggleAction != null)
-            {
-                m_ToggleAction.performed -= OnToggleCharacter;
-                m_ToggleAction.Disable();
-                m_ToggleAction.Dispose();
-                m_ToggleAction = null;
-            }
+            EscapeChain.Unregister(this);
 
             UnbindLocalPlayer();
             TeardownPreview();
@@ -177,6 +168,10 @@ namespace Riftstorm.Game.UI.Character
 
         private void Update()
         {
+            if (GameInput.WasPressed(GameActions.ToggleCharacter))
+            {
+                ApplyVisibility(!m_Visible);
+            }
             if (m_BoundEquipment == null)
             {
                 TryBindLocalPlayer();
@@ -468,90 +463,6 @@ namespace Riftstorm.Game.UI.Character
         /// aktuelle <see cref="PlayerCombat.CurrentWeapon"/>-Definition direkt.</summary>
         private void OnWeaponOrOffhandChanged(string previous, string current) => RefreshStats();
 
-        /// <summary>
-        /// Rendert die DMG-Zeile als Grundschaden eines Melee-Auto-Attacks
-        /// (<c>weapon.BaseDamage + WeaponDamage-Stat + STR/10</c>, wie
-        /// <see cref="CombatFormulas.CalculateSpellDamage"/> ihn fuer 100 % Waffenschaden
-        /// bildet) und dahinter das effektive Angriffsintervall. Ohne gebundenen
-        /// <see cref="PlayerCombat"/> bzw. ohne geladenen <see cref="WeaponCatalog"/>
-        /// faellt die Zeile auf den reinen
-        /// <c>WeaponDamage</c>-Stat zurueck.
-        /// </summary>
-        private void AppendMeleeDamageLine(StringBuilder sb)
-        {
-            int weaponValueStat = m_BoundStats.WeaponDamage;
-            WeaponDefinition weapon = m_BoundCombat != null ? m_BoundCombat.CurrentWeapon : null;
-            if (weapon == null)
-            {
-                sb.Append("DMG  ").Append(weaponValueStat).Append('\n');
-                return;
-            }
-            int weaponBase = weapon.BaseDamage;
-            int strBonus = m_BoundStats.Strength / 10;
-            int effective = weaponBase + weaponValueStat + strBonus;
-            // Kompakte Zeile fuer das Stats-Panel — die Aufschluesselung
-            // (Wpn / Stat / STR/10) wandert in den Tooltip des Stats-Textes,
-            // damit das Panel ruhig bleibt.
-            sb.Append("DMG  ").Append(effective);
-            AppendAttackInterval(sb, m_BoundStats.MeleeAttackIntervalMs);
-            if (m_StatsColumn != null)
-            {
-                m_StatsColumn.Tail.tooltip =
-                    $"DMG {effective} = Wpn {weaponBase} + Stat {weaponValueStat} + STR/10 {strBonus}";
-            }
-        }
-
-        /// <summary>Haengt das effektive Auto-Attack-Intervall an eine Schadenszeile an, z. B. <c> (0.55s)</c>.</summary>
-        private static void AppendAttackInterval(StringBuilder sb, int intervalMs)
-        {
-            sb.Append(" (").Append((intervalMs / 1000f).ToString("0.00")).Append("s)\n");
-        }
-
-        /// <summary>
-        /// Spiegelt <see cref="AppendMeleeDamageLine"/> fuer die Ranged-Waffe:
-        /// effektiver Grundschaden = <c>ranged.BaseDamage + RangedWeaponDamage-Stat</c>.
-        /// Anders als Melee gibt es <b>keinen Unarmed-Fallback</b> — ohne Bogen im
-        /// Ranged-Slot zeigt die Zeile bewusst <c>"-"</c>, damit das Panel
-        /// sichtbar macht, dass Ranged-Spells (Aimed Shot, Multi-Shot, ...)
-        /// gerade durch <see cref="Spells.Runtime.SpellCaster"/>
-        /// mit <c>NoRangedWeapon</c> geblockt werden.
-        /// </summary>
-        private void AppendRangedDamageLine(StringBuilder sb)
-        {
-            WeaponDefinition ranged = m_BoundCombat != null ? m_BoundCombat.CurrentRangedWeapon : null;
-            if (ranged == null)
-            {
-                sb.Append("Rng  -\n");
-                return;
-            }
-            int rangedBase = ranged.BaseDamage;
-            int rangedStat = m_BoundStats.RangedWeaponDamage;
-            int effective = rangedBase + rangedStat;
-            sb.Append("Rng  ").Append(effective);
-            AppendAttackInterval(sb, m_BoundStats.RangedAttackIntervalMs);
-        }
-
-        /// <summary>
-        /// Zeigt effektive Ranged-Crit-% an — analog zur Rng-Damage-Zeile mit
-        /// "-" wenn keine Ranged-Waffe equipped ist, weil
-        /// <see cref="Spells.Runtime.SpellCaster"/> Ranged-Spells
-        /// dann ohnehin via <c>NoRangedWeapon</c> blockt.
-        /// Effektiver Wert gegen einen Gleich-Level-Gegner aus
-        /// <see cref="CombatFormulas.GetCritChance"/> (RangedCritChance liefert
-        /// bereits Rating + <c>AGI/53</c>).
-        /// </summary>
-        private void AppendRangedCritLine(StringBuilder sb)
-        {
-            WeaponDefinition ranged = m_BoundCombat != null ? m_BoundCombat.CurrentRangedWeapon : null;
-            if (ranged == null)
-            {
-                sb.Append("Ranged Crit -\n");
-                return;
-            }
-            int rangedCritEff = CombatFormulas.GetCritChance(m_BoundStats, m_BoundStats, m_BoundStats.RangedCritChance);
-            sb.Append("Ranged Crit ").Append(rangedCritEff).Append('%').Append('\n');
-        }
-
         private void RefreshStats()
         {
             if (m_StatsColumn == null)
@@ -560,110 +471,21 @@ namespace Riftstorm.Game.UI.Character
             }
             if (m_BoundStats == null)
             {
-                // Ohne UnitStats am Prefab waere das Panel komplett leer und
-                // sichtbar kaputt; Platzhalter signalisieren "verbunden, aber
-                // keine Stats-Quelle" und decken sich mit der Diagnose im
-                // Bind-Pfad (siehe TryBindLocalPlayer).
-                m_StatsColumn.ShowPlaceholder(
-                    "Level -\nHP   -\n\n"
-                    + "STR  -\nAGI  -\nINT  -\nWIL  -\nFRT  -\nCRG  -\n\n"
-                    + "ARM  -\nDMG  -\nRng  -\nSpell -\nHeal  -\n\n"
-                    + "Melee Crit  -\nRanged Crit -\nSpell Crit  -\nHeal Crit   -\n"
-                    + "Dodge -\nParry -\nBlock -\n\n"
-                    + "HP Regen -\nMP Regen -\n\n"
-                    + "Fire   -\nFrost  -\nShadow -\nHoly   -");
+                // Ohne UnitStats am Prefab waere das Panel leer und sichtbar kaputt; der
+                // Platzhalter deckt sich mit der Diagnose im Bind-Pfad (TryBindLocalPlayer).
+                m_StatsColumn.ShowPlaceholder(NoStatsPlaceholder);
                 return;
             }
 
-            // Kopf (Leben/Mana); Level und Primaerattribute zeigt CharacterStatsColumn.
-            StringBuilder sb = new(512);
-            sb.Append("HP   ").Append(m_BoundStats.CurrentHp).Append(" / ").Append(m_BoundStats.MaxHp);
-            if (m_BoundStats.HasMana)
-            {
-                sb.Append("\nMP   ").Append(m_BoundStats.CurrentMana).Append(" / ").Append(m_BoundStats.MaxMana);
-            }
-            string head = sb.ToString();
-            sb.Clear();
-
-            // Combat Stats: Armor + Waffenschaden (Melee + Ranged getrennt wie im Original).
-            sb.Append("ARM  ").Append(m_BoundStats.Armor).Append('\n');
-            AppendMeleeDamageLine(sb);
-            AppendRangedDamageLine(sb);
-
-            // Spell / Heal — Magic-Power-Wert, der direkt aus den Primary
-            // Attributes abgeleitet wird und im Spell-Executor flat auf den
-            // jeweiligen Effekt-Wert addiert wird (Scorch effectValue=4 +
-            // SpellPower => sichtbarer Schaden). 1:1-Mapping macht die Skalierung
-            // sofort lesbar: INT=5 -> Spell 5, WIL=5 -> Heal 5. Heal nimmt INT
-            // zusaetzlich anteilig mit (halbe Wirkung), weil Heilung im
-            // FLARE-Modell aus WIL primaer und INT sekundaer skaliert.
-            int spellPower = m_BoundStats.Intelligence;
-            int healPower = m_BoundStats.Willpower + (m_BoundStats.Intelligence / 2);
-            sb.Append("Spell ").Append(spellPower).Append('\n');
-            sb.Append("Heal  ").Append(healPower).Append('\n');
-            sb.Append('\n');
-
-            // Crit getrennt nach Schule (MeleeCritical / RangedCritical / SpellCritical).
-            // Anzeige als *effektive* Roll-% gegen einen Gleich-Level-Gegner, aus
-            // denselben CombatFormulas-Funktionen, mit denen der Server wuerfelt —
-            // inklusive Source-Basen (BASE_CRIT=5, BASE_DODGE=5) und Caps.
-            int meleeCritEff = CombatFormulas.GetCritChance(m_BoundStats, m_BoundStats, m_BoundStats.MeleeCritChance);
-            int spellCritEff = CombatFormulas.GetCritChance(m_BoundStats, m_BoundStats, m_BoundStats.SpellCritChance);
-            int healCritEff = CombatFormulas.GetHealCritChance(m_BoundStats);
-            int dodgeEff = CombatFormulas.GetDodgeChance(m_BoundStats);
-
-            sb.Append("Melee Crit  ").Append(meleeCritEff).Append('%').Append('\n');
-            AppendRangedCritLine(sb);
-            sb.Append("Spell Crit  ").Append(spellCritEff).Append('%').Append('\n');
-            sb.Append("Heal Crit   ").Append(healCritEff).Append('%').Append('\n');
-            sb.Append("Dodge ").Append(dodgeEff).Append('%').Append('\n');
-            sb.Append("Parry ").Append(m_BoundStats.ParryChance).Append('%').Append('\n');
-            sb.Append("Block ").Append(m_BoundStats.BlockChance).Append('%').Append('\n');
-            sb.Append('\n');
-
-            // Regeneration (Original "Regeneration") + Meditate (Mana-Regen): effektive Werte,
-            // mit denen der Server tickt (Basis + Ausruestung + Auren).
-            sb.Append("HP Regen "); CharacterStatRow.AppendModified(sb, m_BoundStats, StatId.Regeneration); sb.Append('\n');
-            sb.Append("MP Regen "); CharacterStatRow.AppendModified(sb, m_BoundStats, StatId.Meditate); sb.Append('\n');
-            sb.Append('\n');
-
-            // Resistenzen — original-treu nur Fire/Frost/Shadow/Holy (kein Arcane/Nature im
-            // Original-Stat-Enum, siehe UnitDefines.h).
-            sb.Append("Fire   ").Append(m_BoundStats.ResistFire).Append('\n');
-            sb.Append("Frost  ").Append(m_BoundStats.ResistFrost).Append('\n');
-            sb.Append("Shadow ").Append(m_BoundStats.ResistShadow).Append('\n');
-            sb.Append("Holy   ").Append(m_BoundStats.ResistHoly);
-
-            // Kampf-Modifikatoren aus Auren — nur einblenden wenn aktiv, damit
-            // der Block bei Default-Stats das Panel nicht mit Nullen flutet.
-            int dmgDealt = m_BoundStats.DamageDealtPctMod;
-            int dmgRecv = m_BoundStats.DamageReceivedPctMod;
-            int healDealt = m_BoundStats.HealingDealtPctMod;
-            int healRecv = m_BoundStats.HealingReceivedPctMod;
-            if (dmgDealt != 0 || dmgRecv != 0 || healDealt != 0 || healRecv != 0)
-            {
-                sb.Append('\n').Append('\n');
-                if (dmgDealt != 0)  sb.Append("Dmg+   ").Append(dmgDealt).Append('%').Append('\n');
-                if (dmgRecv != 0)   sb.Append("DmgRcv ").Append(dmgRecv).Append('%').Append('\n');
-                if (healDealt != 0) sb.Append("Heal+  ").Append(healDealt).Append('%').Append('\n');
-                if (healRecv != 0)  sb.Append("HealRc ").Append(healRecv).Append('%');
-            }
-
-            m_StatsColumn.Show(m_BoundStats, head, sb.ToString());
+            // Level und Primaerattribute zeigt CharacterStatsColumn; Kopf und Bloecke baut CharacterStatsText.
+            string head = CharacterStatsText.BuildVitals(m_BoundStats, m_StatsScratch);
+            string groups = CharacterStatsText.BuildGroups(m_BoundStats, m_BoundCombat, m_StatsScratch);
+            m_StatsColumn.Show(m_BoundStats, head, groups);
         }
 
         // ---------------------------------------------------------------------
-        // Input
+        // Sichtbarkeit
         // ---------------------------------------------------------------------
-
-        private void OnToggleCharacter(InputAction.CallbackContext _)
-        {
-            if (ChatFocusState.IsTyping)
-            {
-                return;
-            }
-            ApplyVisibility(!m_Visible);
-        }
 
         private void ApplyVisibility(bool visible)
         {

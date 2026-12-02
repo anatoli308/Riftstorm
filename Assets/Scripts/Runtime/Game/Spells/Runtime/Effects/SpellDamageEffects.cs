@@ -45,11 +45,12 @@ namespace Riftstorm.Game.Spells
             if (AbsorbedBySchoolImmunity(context, school)) { return; }
 
             // Ohne Fernkampfwaffe liefern die Ranged-Werte 0; der Schuss faellt dann nicht auf die Nahkampfwaffe zurueck.
+            bool ranged = SpellEffectValueRules.UsesRangedWeapon(context.Spell, context.Effect);
             DamageInfo info = CombatFormulas.CalculateSpellDamage(
                 attacker, victim, percent, SpellSchools.IsMagical(school), SpellSchools.ResistOf(victim, school),
-                weaponPercent: true, useRangedWeapon: SpellEffectValueRules.UsesRangedWeapon(context.Spell, context.Effect),
+                weaponPercent: true, useRangedWeapon: ranged,
                 damageSchoolIndex: (int)school, flags: ToAttackFlags(context.Spell.Attributes));
-            Land(context, ref info, school, ref totals);
+            Land(context, ref info, school, ref totals, meleeWeaponHit: !ranged);
         }
 
         /// <summary>
@@ -79,7 +80,7 @@ namespace Riftstorm.Game.Spells
                 : CombatFormulas.CalculateSpellDamage(
                     attacker, victim, FullWeaponDamagePercent, isMagical: false, resistValue: 0,
                     weaponPercent: true, useRangedWeapon: ranged, flags: flags);
-            Land(context, ref info, SpellSchool.Physical, ref totals);
+            Land(context, ref info, SpellSchool.Physical, ref totals, meleeWeaponHit: !ranged);
         }
 
         /// <summary>
@@ -132,14 +133,20 @@ namespace Riftstorm.Game.Spells
             return true;
         }
 
-        /// <summary>Wendet den Treffer an; auch ausgewichene und geschluckte Treffer gehen als Text an die Clients.</summary>
-        private static void Land(in SpellEffectContext context, ref DamageInfo info, SpellSchool school, ref SpellEffectTotals totals)
+        /// <summary>
+        /// Wendet den Treffer an; auch ausgewichene und geschluckte Treffer gehen als Text an die Clients.
+        /// Danach folgen Life/Mana Steal des Angreifers und Thorns des Opfers (<see cref="SpellOnHitEffects"/>).
+        /// </summary>
+        private static void Land(in SpellEffectContext context, ref DamageInfo info, SpellSchool school,
+            ref SpellEffectTotals totals, bool meleeWeaponHit = false)
         {
             info.School = (int)school;
+            int healthBefore = context.Target.Health;
             context.Target.ApplyDamageInfo(in info, context.Caster);
             if (info.FinalDamage > 0)
             {
                 totals.Damage += info.FinalDamage;
+                SpellOnHitEffects.AfterDirectHit(context, school, healthBefore - context.Target.Health, meleeWeaponHit);
             }
         }
     }

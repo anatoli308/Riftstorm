@@ -14,8 +14,8 @@ namespace Riftstorm.Game.Items
     /// resettete die Rarity auf Common.
     /// </para>
     /// <para>
-    /// Wire-Size: <see cref="ItemInstance"/> (~21 B) + 4 B Count = ~25 B,
-    /// weiterhin innerhalb des 64-B-Budgets fuer <c>NetworkList&lt;T&gt;</c>-
+    /// Wire-Size: <see cref="ItemInstance"/> (16..46 B je nach Affix-Zahl) + 4 B Count =
+    /// 20..50 B, weiterhin innerhalb des 64-B-Budgets fuer <c>NetworkList&lt;T&gt;</c>-
     /// Elemente.
     /// </para>
     /// </summary>

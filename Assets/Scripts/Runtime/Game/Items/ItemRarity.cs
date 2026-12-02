@@ -1,11 +1,11 @@
 namespace Riftstorm.Game.Items
 {
     /// <summary>
-    /// Rarity-Stufen fuer gerollte Item-Instanzen. Steuert wie viele
-    /// Affix-Slots (Prefix/Suffix) und Gem-Slots eine konkrete
-    /// <see cref="ItemInstance"/> hat. Der Template-Base (bis zu 4 Stats aus
-    /// <c>_templates.json</c>) ist davon unabhaengig — Common-Items haben
-    /// also nicht zwingend 0 Stats, sondern nur 0 zusaetzliche Affix-Rolls.
+    /// Rarity-Stufen fuer gerollte Item-Instanzen, abgeleitet aus der
+    /// Template-Qualitaet (<see cref="ItemQuality.ToRarity"/>). Wie viele
+    /// Affixe eine Stufe rollt, steht in <see cref="RarityTiers"/>
+    /// (<c>items/_rarity.json</c>); <see cref="RarityRules.GemCount"/> nennt die
+    /// Gem-Slots.
     /// <para>
     /// Reihenfolge ist stabil; numerische Werte gehen ueber die
     /// <c>NetworkList&lt;ItemInstance&gt;</c>-Serialisierung als
@@ -14,42 +14,42 @@ namespace Riftstorm.Game.Items
     /// </summary>
     public enum ItemRarity : byte
     {
-        /// <summary>Weisses Item — nur Template-Base, 0 Affix-Slots, 0 Gem-Slots.</summary>
+        /// <summary>Qualitaet 1 und 2 (Junk, Normal).</summary>
         Common = 0,
-        /// <summary>Blaues Item — 1 Affix-Slot, 0 Gem-Slots.</summary>
+        /// <summary>Qualitaet 3.</summary>
         Magic = 1,
-        /// <summary>Gelbes Item — 2 Affix-Slots, 0 Gem-Slots.</summary>
+        /// <summary>Qualitaet 4.</summary>
         Rare = 2,
-        /// <summary>Lila Item — 2 Affix-Slots, 2 Gem-Slots.</summary>
+        /// <summary>Qualitaet 5.</summary>
         Epic = 3,
-        /// <summary>Orange Item — 2 Affix-Slots, 4 Gem-Slots, Enchant-Multiplikator.</summary>
+        /// <summary>Qualitaet 6.</summary>
         Legendary = 4,
     }
 
     /// <summary>
-    /// Slot-Allokation pro Rarity. Single source of truth — sowohl
-    /// <see cref="ItemRoller"/> beim Erzeugen als auch
-    /// <c>PlayerStats</c> beim Aggregieren konsultieren diese Tabelle, damit
-    /// "wie viele Affixe / Gems hat ein Item" nirgendwo dupliziert wird.
+    /// Feste Slot-Grenzen einer <see cref="ItemInstance"/>: Affix-Slots 0..2 sind
+    /// Prefixe, 3..5 Suffixe.
     /// </summary>
     public static class RarityRules
     {
-        /// <summary>Maximale Anzahl Affix-Slots ueber alle Rarities — fixe Array-Groesse in <see cref="ItemInstance"/>.</summary>
-        public const int MaxAffixSlots = 2;
+        /// <summary>Anzahl Prefix-Slots einer Instanz.</summary>
+        public const int MaxPrefixSlots = 3;
+
+        /// <summary>Anzahl Suffix-Slots einer Instanz.</summary>
+        public const int MaxSuffixSlots = 3;
+
+        /// <summary>Index des ersten Suffix-Slots.</summary>
+        public const int FirstSuffixSlot = MaxPrefixSlots;
+
+        /// <summary>Maximale Anzahl Affix-Slots ueber alle Rarities — fixe Groesse in <see cref="ItemInstance"/>.</summary>
+        public const int MaxAffixSlots = MaxPrefixSlots + MaxSuffixSlots;
 
         /// <summary>Maximale Anzahl Gem-Sockets ueber alle Rarities — fixe Array-Groesse in <see cref="ItemInstance"/>.</summary>
         public const int MaxGemSlots = 4;
 
-        /// <summary>Anzahl Affix-Slots, die fuer die angegebene Rarity tatsaechlich gerollt werden.</summary>
-        public static int AffixCount(ItemRarity rarity) => rarity switch
-        {
-            ItemRarity.Common => 0,
-            ItemRarity.Magic => 1,
-            ItemRarity.Rare => 2,
-            ItemRarity.Epic => 2,
-            ItemRarity.Legendary => 2,
-            _ => 0,
-        };
+        /// <summary>True, wenn <paramref name="slotIndex"/> ein Prefix-Slot ist.</summary>
+        /// <param name="slotIndex">Affix-Slot 0..5.</param>
+        public static bool IsPrefixSlot(int slotIndex) => slotIndex >= 0 && slotIndex < FirstSuffixSlot;
 
         /// <summary>Anzahl Gem-Sockets, die fuer die angegebene Rarity verfuegbar sind.</summary>
         public static int GemCount(ItemRarity rarity) => rarity switch

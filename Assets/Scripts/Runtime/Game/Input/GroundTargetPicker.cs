@@ -10,9 +10,10 @@ namespace Riftstorm.Game.Input
     /// aktiviert, sobald der Spieler einen Spell mit
     /// <see cref="Spells.SpellAttributes.TargetsGround"/> auf einem Hotkey
     /// drueckt: der Picker zeigt einen Reticle-Ring unter der Maus an, sowie
-    /// optional einen Range-Ring um den Caster, und ruft beim
-    /// Linksklick <see cref="m_OnConfirmed"/> mit der Welt-Position auf.
-    /// Rechtsklick oder Escape ruft <see cref="m_OnCancelled"/> auf.
+    /// optional einen Range-Ring um den Caster, und ruft beim Linksklick
+    /// (<see cref="GameActions.WorldSelect"/>) <see cref="m_OnConfirmed"/> mit der Welt-Position auf.
+    /// Der Bewegungs-Befehl (<see cref="GameActions.MoveCommand"/>, Default: Rechtsklick) oder
+    /// Escape (<see cref="EscapeChain"/>) ruft <see cref="m_OnCancelled"/> auf.
     /// <para>
     /// Der eigentliche Cast-Trigger sitzt in
     /// <see cref="Combat.PlayerCombat.TryRequestCastSpellAtGround"/> &#8212; der
@@ -51,9 +52,8 @@ namespace Riftstorm.Game.Input
         // Laufzeit
         // -------------------------------------------------------------------------
 
-        private InputAction m_ConfirmAction;
-        private InputAction m_CancelMouseAction;
-        private InputAction m_CancelKeyAction;
+        // Der Druck, der den Pick startet, darf ihn nicht im selben Frame beenden.
+        private int m_PickStartFrame = -1;
 
         private LineRenderer m_ReticleRing;
         private LineRenderer m_RangeRing;
@@ -88,10 +88,6 @@ namespace Riftstorm.Game.Input
                 m_CasterTransform = transform;
             }
 
-            m_ConfirmAction = new InputAction(binding: "<Mouse>/leftButton");
-            m_CancelMouseAction = new InputAction(binding: "<Mouse>/rightButton");
-            m_CancelKeyAction = new InputAction(binding: "<Keyboard>/escape");
-
             // Dedicated Server: keine Shader im Build und niemand, der Bodenziele waehlt.
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
             {
@@ -104,17 +100,15 @@ namespace Riftstorm.Game.Input
             m_RangeRing.enabled = false;
         }
 
-        private void OnDestroy()
+        private void OnEnable()
         {
-            // Sauberes Teardown der dynamisch erzeugten InputActions &#8212; vermeidet
-            // Leaks der nativen Action-Maps zwischen Scene-Reloads.
+            EscapeChain.Register(this, EscapeStep.CancelGroundTarget, () => IsActive, Cancel);
+        }
+
+        private void OnDisable()
+        {
+            EscapeChain.Unregister(this);
             CancelInternal(notify: false);
-            m_ConfirmAction?.Dispose();
-            m_CancelMouseAction?.Dispose();
-            m_CancelKeyAction?.Dispose();
-            m_ConfirmAction = null;
-            m_CancelMouseAction = null;
-            m_CancelKeyAction = null;
         }
 
         // -------------------------------------------------------------------------
@@ -128,8 +122,8 @@ namespace Riftstorm.Game.Input
         /// <param name="spellEntry">Spell-Entry fuer Logging / UI-Anzeige (Reticle-Tint koennte spaeter daraus ableiten).</param>
         /// <param name="rangeCells">Max. Reichweite ab Caster in Kartenzellen: Range-Ring und Begrenzung des Zielpunkts. 0 = weder Ring noch Begrenzung.</param>
         /// <param name="areaRadiusCells">Flaechen-Radius des Spells um den Zielpunkt in Kartenzellen. 0 = neutrales Reticle.</param>
-        /// <param name="onConfirmed">Wird bei LMB mit der Welt-Position aufgerufen. Pflichtfeld.</param>
-        /// <param name="onCancelled">Wird bei RMB/Escape oder beim Abbruch durch einen neuen Pick-Aufruf gefeuert.</param>
+        /// <param name="onConfirmed">Wird beim Linksklick mit der Welt-Position aufgerufen. Pflichtfeld.</param>
+        /// <param name="onCancelled">Wird beim Bewegungs-Befehl, bei Escape oder beim Abbruch durch einen neuen Pick-Aufruf gefeuert.</param>
         public void BeginPick(int spellEntry, float rangeCells, float areaRadiusCells, Action<Vector3> onConfirmed, Action onCancelled)
         {
             if (onConfirmed == null)
@@ -152,13 +146,7 @@ namespace Riftstorm.Game.Input
             m_OnConfirmed = onConfirmed;
             m_OnCancelled = onCancelled;
             m_HasReticlePos = false;
-
-            m_ConfirmAction.performed += OnConfirmPerformed;
-            m_CancelMouseAction.performed += OnCancelPerformed;
-            m_CancelKeyAction.performed += OnCancelPerformed;
-            m_ConfirmAction.Enable();
-            m_CancelMouseAction.Enable();
-            m_CancelKeyAction.Enable();
+            m_PickStartFrame = Time.frameCount;
 
             IsActive = true;
             m_ReticleRing.enabled = true;
@@ -199,6 +187,22 @@ namespace Riftstorm.Game.Input
         // -------------------------------------------------------------------------
         // Update
         // -------------------------------------------------------------------------
+
+        private void Update()
+        {
+            if (!IsActive || m_PickStartFrame == Time.frameCount)
+            {
+                return;
+            }
+            if (GameInput.WasPressed(GameActions.WorldSelect))
+            {
+                Confirm();
+            }
+            else if (GameInput.WasPressed(GameActions.MoveCommand))
+            {
+                CancelInternal(notify: true);
+            }
+        }
 
         private void LateUpdate()
         {
@@ -263,9 +267,9 @@ namespace Riftstorm.Game.Input
         // Callbacks
         // -------------------------------------------------------------------------
 
-        private void OnConfirmPerformed(InputAction.CallbackContext _)
+        private void Confirm()
         {
-            if (!IsActive || WorldPointerClaim.IsOverHud) { return; }
+            if (WorldPointerClaim.IsOverHud) { return; }
             // Mausposition jetzt neu lesen, damit der Confirm immer den aktuellsten
             // Hit nimmt (LateUpdate koennte dazwischen noch nicht gefeuert haben).
             UpdateRings();
@@ -277,33 +281,11 @@ namespace Riftstorm.Game.Input
             cb?.Invoke(confirmed);
         }
 
-        private void OnCancelPerformed(InputAction.CallbackContext _)
-        {
-            CancelInternal(notify: true);
-        }
-
         private void CancelInternal(bool notify)
         {
             if (!IsActive)
             {
                 return;
-            }
-
-            // Erst Action-Hooks abbauen, damit kein zweiter Callback in flight ist.
-            if (m_ConfirmAction != null)
-            {
-                m_ConfirmAction.performed -= OnConfirmPerformed;
-                m_ConfirmAction.Disable();
-            }
-            if (m_CancelMouseAction != null)
-            {
-                m_CancelMouseAction.performed -= OnCancelPerformed;
-                m_CancelMouseAction.Disable();
-            }
-            if (m_CancelKeyAction != null)
-            {
-                m_CancelKeyAction.performed -= OnCancelPerformed;
-                m_CancelKeyAction.Disable();
             }
 
             IsActive = false;

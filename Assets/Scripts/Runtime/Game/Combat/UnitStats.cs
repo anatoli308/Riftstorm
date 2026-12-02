@@ -182,16 +182,11 @@ namespace Riftstorm.Game.Combat
             writePerm: NetworkVariableWritePermission.Server);
 
         /// <summary>
-        /// Server-autoritatives Max-HP-Cap fuer NPCs. Notwendig, weil
-        /// <see cref="m_MaxHp"/> im <see cref="FlareNpcSpawner"/> aus einem
-        /// <c>Random.Range</c>-Level-Roll berechnet wird, der pro Peer (Server UND
-        /// Client) unabhaengig in <c>Awake</c> laeuft. Bei Templates mit Level-Range
-        /// (z. B. Lone Howler min_level 6 / max_level 7) wuerfeln Server und Client
-        /// unterschiedliche Level → unterschiedliche m_MaxHp. Da <see cref="m_CurrentHp"/>
-        /// vom Server gespiegelt wird, das lokale m_MaxHp aber nicht, zeigte das HUD
-        /// z. B. 120/110. Der Server schreibt hier den real gerollten Cap, Clients
-        /// lesen ihn statt ihres eigenen Roll-Ergebnisses. 0 = noch nicht gesetzt
-        /// (Pre-Spawn / Spieler-Pfad) → Fallback auf <see cref="m_MaxHp"/>.
+        /// Server-autoritatives Max-HP-Cap. NPCs: der beim Spawn auf dem Server gerollte Wert,
+        /// weil <see cref="m_MaxHp"/> im <see cref="FlareNpcSpawner"/> je Peer aus einem
+        /// Level-Roll entsteht. Spieler: das vollstaendig berechnete Cap (<see cref="MaxHp"/>),
+        /// weil andere Clients die verteilten Stat-Punkte nicht kennen. 0 = noch nicht gesetzt
+        /// (Pre-Spawn) → Fallback auf die lokale Rechnung.
         /// </summary>
         private readonly NetworkVariable<int> m_NetMaxHp = new(
             value: 0,
@@ -273,37 +268,8 @@ namespace Riftstorm.Game.Combat
         /// <inheritdoc/>
         public int CurrentHp => m_CurrentHp.Value;
 
-        /// <inheritdoc/>
-        /// <remarks>
-        /// Aggregiert Item-Boni ueber <see cref="PlayerStats"/> (StatId.Health),
-        /// damit Templates mit <c>stat_type=2</c> (z. B. Longsword +10 HP) das
-        /// HP-Cap tatsaechlich anheben. NPCs (kein PlayerStats) nutzen das
-        /// server-autoritative <see cref="m_NetMaxHp"/>, sobald gesetzt — sonst
-        /// (Pre-Spawn / Tests) den lokalen Inspector-/Spawner-Wert. Zuletzt werden
-        /// aktive <see cref="AuraType.ModifyStat"/>-/<see cref="AuraType.ModifyStatPct"/>-
-        /// Auren auf <see cref="StatId.Health"/> angewandt (z. B. Blessing of Health),
-        /// analog zu <see cref="Strength"/> &amp; Co. — peer-korrekt auf Server
-        /// (autoritativer AuraManager) wie Client (Rekonstruktion aus <see cref="ClientAuras"/>).
-        /// </remarks>
-        public int MaxHp
-        {
-            get
-            {
-                int baseMax = m_PlayerStats != null
-                    ? m_PlayerStats.GetTotal(StatId.Health)
-                    : (m_NetMaxHp.Value > 0 ? m_NetMaxHp.Value : m_MaxHp);
-                return ApplyStatAuraModifiers(StatId.Health, baseMax);
-            }
-        }
-
         /// <summary>Aktuelle Mana (0 falls die Einheit keine Mana hat).</summary>
         public int CurrentMana => m_CurrentMana.Value;
-
-        /// <summary>
-        /// Maximale Mana inkl. Item-Boni (<see cref="StatId.Mana"/>) und Mana-Auren.
-        /// 0, falls die Einheit keine Mana-Ressource besitzt.
-        /// </summary>
-        public int MaxMana => HasMana ? GetEffectiveStat(StatId.Mana) : 0;
 
         /// <summary>True, wenn diese Einheit ueberhaupt eine Mana-Ressource hat.</summary>
         public bool HasMana => m_MaxMana > 0;
@@ -411,16 +377,15 @@ namespace Riftstorm.Game.Combat
                 // NPC-Cap server-autoritativ festschreiben, BEVOR MaxHp fuer den
                 // Initial-Fill gelesen wird. Spiegelt den real auf dem Server
                 // gerollten Level-/HP-Wert an die Clients (verhindert 120/110-
-                // Desync bei Templates mit Level-Range). Fuer Spieler ist der Wert
-                // belanglos — deren MaxHp kommt aus PlayerStats.
+                // Desync bei Templates mit Level-Range). Spieler bekommen ihr
+                // berechnetes Cap gleich danach ueber ServerPublishDerivedValues.
                 m_NetMaxHp.Value = m_MaxHp;
+                m_Auras.SetOwner(this);
+                ServerPublishDerivedValues(MaxHp, MaxMana);
                 // Wichtig: MaxHp (aggregiert) statt m_MaxHp, damit Equipment-HP-Boni
                 // (z. B. Longsword +10 HP) das Cap bereits beim Initial-Fill anheben.
                 m_CurrentHp.Value = MaxHp;
                 m_CurrentMana.Value = MaxMana;
-                // Owner setzen — AuraManager liest IsStunned/Silenced/Rooted vom Owner
-                // selbst nicht, aber Aura-Effekte greifen darüber auf die Unit zu.
-                m_Auras.SetOwner(this);
                 m_Auras.OnChanged += ServerOnAurasChanged;
                 m_LastTickTime = Time.time;
                 // PlayerStats kennt das Equipment-Aggregat &#8212; sobald sich Items
@@ -441,6 +406,11 @@ namespace Riftstorm.Game.Combat
             if (!IsServer && m_PlayerStats != null)
             {
                 m_PlayerStats.StatsChanged += ClientOnStatsChanged;
+            }
+            if (!IsServer)
+            {
+                m_NetMaxHp.OnValueChanged += OnNetMaxHpChanged;
+                m_NetMaxMana.OnValueChanged += OnNetMaxManaChanged;
             }
             // Movement-Siblings einmalig aufloesen. Spieler-Prefab: PlayerMovement.
             // NPC-Prefab: NpcController. Beide nie gleichzeitig vorhanden &#8212;
@@ -475,6 +445,8 @@ namespace Riftstorm.Game.Combat
             }
             // Beim Klammern feuert der NetworkVariable-Callback das Event bereits.
             int hpCap = MaxHp;
+            int manaCap = MaxMana;
+            ServerPublishDerivedValues(hpCap, manaCap);
             if (m_CurrentHp.Value > hpCap)
             {
                 m_CurrentHp.Value = hpCap;
@@ -484,7 +456,6 @@ namespace Riftstorm.Game.Combat
                 HpChanged?.Invoke(m_CurrentHp.Value, hpCap);
             }
 
-            int manaCap = MaxMana;
             if (m_CurrentMana.Value > manaCap)
             {
                 m_CurrentMana.Value = manaCap;
@@ -555,6 +526,8 @@ namespace Riftstorm.Game.Combat
             }
             if (!IsServer)
             {
+                m_NetMaxHp.OnValueChanged -= OnNetMaxHpChanged;
+                m_NetMaxMana.OnValueChanged -= OnNetMaxManaChanged;
                 ClientClearAuras();
             }
             base.OnNetworkDespawn();

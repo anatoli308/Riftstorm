@@ -78,6 +78,13 @@ namespace Riftstorm.Game.Combat
         private GUIStyle m_Style;
         private Renderer[] m_CachedRenderers;
         private System.Random m_Rng;
+        private Player.UnitNameTag m_NameTag;
+
+        /// <summary>Gap in HUD pixels between the name tag stack and a number that starts above it.</summary>
+        private const float k_NameTagGap = 2f;
+
+        /// <summary>IMGUI depth of the numbers; lower than the default 0 of the name tags, so they draw in front.</summary>
+        private const int k_GuiDepth = -10;
 
         // -------------------------------------------------------------------------
         // Lifecycle
@@ -92,6 +99,7 @@ namespace Riftstorm.Game.Combat
                 m_Stats = GetComponent<UnitStats>();
             }
             m_Rng = new(GetInstanceID());
+            m_NameTag = GetComponent<Player.UnitNameTag>();
             RefreshRenderersIfNeeded();
         }
 
@@ -205,7 +213,8 @@ namespace Riftstorm.Game.Combat
 
         private void OnGUI()
         {
-            if (m_Active.Count == 0 || Event.current.type != EventType.Repaint)
+            // IMGUI liegt ueber den UI-Toolkit-Panels und wuerde das Spielmenue ueberdecken.
+            if (m_Active.Count == 0 || Event.current.type != EventType.Repaint || Riftstorm.Game.Input.GameInput.MenuOpen)
             {
                 return;
             }
@@ -269,6 +278,8 @@ namespace Riftstorm.Game.Combat
             float width = 120f * scale;
             float height = 24f * scale;
             float shadowOffset = Mathf.Max(1f, Mathf.Round(scale));
+            float lift = LiftAboveNameTag(cam, baseWorld, scale);
+            GUI.depth = k_GuiDepth;
 
             for (int i = 0; i < m_Active.Count; i++)
             {
@@ -293,7 +304,7 @@ namespace Riftstorm.Game.Combat
 
                 string label = e.Label ?? FormatLabel(e.Amount, e.Result, e.IsHeal);
 
-                float guiY = Screen.height - screen.y - height;
+                float guiY = Screen.height - screen.y - height - lift;
                 Rect rect = new(screen.x - width * 0.5f + e.JitterX * scale, guiY, width, height);
 
                 // Schwarzer Schatten für Lesbarkeit.
@@ -310,6 +321,20 @@ namespace Riftstorm.Game.Combat
         // -------------------------------------------------------------------------
         // Helpers
         // -------------------------------------------------------------------------
+
+        /// <summary>
+        /// Pixels by which the numbers start higher so they clear the name, health bar and cast bar
+        /// of this unit. Zero when the unit shows no name tag or the stack ends below the start point.
+        /// </summary>
+        private float LiftAboveNameTag(Camera cam, Vector3 baseWorld, float scale)
+        {
+            if (m_NameTag == null || !m_NameTag.TryGetOverlayTop(out float overlayTop))
+            {
+                return 0f;
+            }
+            float baseGuiY = Screen.height - cam.WorldToScreenPoint(baseWorld).y;
+            return Mathf.Max(0f, baseGuiY - (overlayTop - k_NameTagGap * scale));
+        }
 
         private Color PickColor(HitResult result, bool isHeal)
         {

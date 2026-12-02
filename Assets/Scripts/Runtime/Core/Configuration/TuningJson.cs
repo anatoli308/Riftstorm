@@ -163,6 +163,25 @@ namespace Riftstorm.Core.Configuration
             return values;
         }
 
+        /// <summary>Non-empty text <c>group.key</c>.</summary>
+        /// <param name="group">Name of the group object.</param>
+        /// <param name="key">Name of the value inside the group.</param>
+        /// <param name="fallback">Default that stays when the value is missing or rejected.</param>
+        public string Text(string group, string key, string fallback)
+        {
+            JToken token = Find(group, key);
+            if (token == null)
+            {
+                return fallback;
+            }
+            if (token.Type != JTokenType.String || string.IsNullOrWhiteSpace((string)token))
+            {
+                Reject(group, key, token, "a non-empty text is expected", fallback);
+                return fallback;
+            }
+            return (string)token;
+        }
+
         /// <summary>Reports a problem that spans several values, e.g. a minimum above its maximum.</summary>
         /// <param name="message">Message without log tag.</param>
         public void Warn(string message)

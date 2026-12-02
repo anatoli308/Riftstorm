@@ -8,7 +8,7 @@ namespace Riftstorm.Game.Combat
         private float m_NextRegenerationTime;
 
         /// <summary>
-        /// Einziger Einstieg fuer die Basiswerte eines Spielers aus Klasse, Level und verteilten
+        /// Einziger Einstieg fuer die Basiswerte eines Spielers aus Startwerten, Level und verteilten
         /// Punkten (<see cref="Riftstorm.Game.Progression.PlayerProgression"/>). Ersetzt die
         /// serialisierten Werte auf jedem Peer; Ausruestung und Auren kommen wie bisher obendrauf.
         /// Der Server klammert Leben und Mana auf die neuen Maxima.
@@ -25,6 +25,7 @@ namespace Riftstorm.Game.Combat
             m_Willpower = Mathf.Max(0, values.Willpower);
             m_Intelligence = Mathf.Max(0, values.Intelligence);
             m_Courage = Mathf.Max(0, values.Courage);
+            m_Fortitude = Mathf.Max(0, values.Fortitude);
             if (!IsSpawned)
             {
                 return;
@@ -42,13 +43,6 @@ namespace Riftstorm.Game.Combat
             {
                 ClientOnStatsChanged();
             }
-        }
-
-        /// <summary>Setzt nur das Level eines Spielers, wenn seine Klasse keine Basiswerte liefert.</summary>
-        /// <param name="level">Level des Spielers.</param>
-        public void ApplyPlayerLevel(int level)
-        {
-            m_Level = Mathf.Max(1, level);
         }
 
         /// <summary>

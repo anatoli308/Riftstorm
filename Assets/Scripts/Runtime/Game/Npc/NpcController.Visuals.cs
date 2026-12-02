@@ -294,14 +294,10 @@ namespace Riftstorm.Game.Npc
             {
                 return;
             }
-            if (m_ActiveCasterParticles != null)
-            {
-                CasterParticleSpawner.Stop(m_ActiveCasterParticles);
-                m_ActiveCasterParticles = null;
-            }
+            m_ActiveCasterParticles.Stop();
             float heightPx = UnitNameTag.ResolveHeadHeight(this) * SpellVisualLayout.PixelsPerUnit;
             Vector2 offset = SpellVisualLayout.ParticleOffset(kit.PsystemX, kit.PsystemY, heightPx);
-            m_ActiveCasterParticles = CasterParticleSpawner.Spawn(def, transform, offset);
+            m_ActiveCasterParticles = CasterParticleSpawner.SpawnCasting(def, transform, offset);
         }
 
         /// <summary>
@@ -404,11 +400,7 @@ namespace Riftstorm.Game.Npc
         {
             // Endlose Caster-PSystems (lifetime = -1) beim Cast-Ende stoppen,
             // damit sie nicht bis zum 8s-Cap weiterglitzern.
-            if (m_ActiveCasterParticles != null)
-            {
-                CasterParticleSpawner.Stop(m_ActiveCasterParticles);
-                m_ActiveCasterParticles = null;
-            }
+            m_ActiveCasterParticles.Stop();
             if (!m_LocalCastActive)
             {
                 return;
@@ -447,11 +439,7 @@ namespace Riftstorm.Game.Npc
                 m_Visuals.PlayDie();
             }
             // Laufende Caster-Particles beim Tod sauber stoppen.
-            if (m_ActiveCasterParticles != null)
-            {
-                CasterParticleSpawner.Stop(m_ActiveCasterParticles);
-                m_ActiveCasterParticles = null;
-            }
+            m_ActiveCasterParticles.Stop();
             TryPlayNpcSound("die");
         }
 

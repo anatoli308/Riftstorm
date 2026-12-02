@@ -159,10 +159,45 @@ namespace Riftstorm.Game.Spells
                 case SpellEffect.ApplyAreaAura:
                     if (IsPeriodicPayloadAura((AuraType)effect.Data1))
                     {
-                        max = value * PeriodicTickCount(spell, caster);
+                        min = value > 0 ? value + PeriodicPowerBonus(spell, effect, caster) : value;
+                        max = min * PeriodicTickCount(spell, caster);
                     }
                     break;
             }
+        }
+
+        /// <summary>
+        /// Power bonus of one tick of a periodic damage or heal aura: the bonus a direct hit of the
+        /// caster gets (spell power on a magic school, attack power on the physical one, healing power
+        /// on a heal) spread over the ticks of the duration. 0 for other auras and for auras without
+        /// an end.
+        /// </summary>
+        public static int PeriodicPowerBonus(SpellTemplate spell, SpellTemplateEffect effect, ICombatUnit caster)
+        {
+            IUnitStats stats = caster?.Stats;
+            if (stats == null || spell == null || spell.Interval <= 0 || !AuraFactory.IsApplyAuraEffect(effect.Effect)
+                || SpellUtils.CalculateDuration(spell, caster) <= 0)
+            {
+                return 0;
+            }
+            int directBonus;
+            switch ((AuraType)effect.Data1)
+            {
+                case AuraType.PeriodicDamage:
+                    directBonus = SpellSchools.IsMagical(spell.MagicRollSchool)
+                        ? PowerRules.MagicDamageBonus(stats)
+                        : PowerRules.PhysicalDamageBonus(stats);
+                    break;
+                case AuraType.PeriodicMeleeDamage:
+                    directBonus = PowerRules.PhysicalDamageBonus(stats);
+                    break;
+                case AuraType.PeriodicHeal:
+                    directBonus = PowerRules.HealingBonus(stats);
+                    break;
+                default:
+                    return 0;
+            }
+            return PowerRules.PerTick(directBonus, PeriodicTickCount(spell, caster));
         }
 
         /// <summary>Anzahl der Ticks einer periodischen Aura ueber ihre Dauer, mindestens 1.</summary>

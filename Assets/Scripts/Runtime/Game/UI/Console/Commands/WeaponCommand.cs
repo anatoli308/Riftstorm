@@ -1,5 +1,6 @@
 using System.Text;
 using Riftstorm.Game.Combat;
+using Riftstorm.Gameplay.Access;
 using Riftstorm.Gameplay.Combat;
 using Tolik.Riftstorm.Runtime.ApplicationLifecycle;
 using Unity.Netcode;
@@ -26,10 +27,16 @@ namespace Riftstorm.Game.UI.Console.Commands
         private const int k_PreviewIdCount = 12;
 
         /// <inheritdoc/>
-        public string Name => "weapon";
+        public string Name => CommandAccessRules.Weapon;
 
         /// <inheritdoc/>
-        public string Usage => "/weapon <id>  (e.g. /weapon shortsword)";
+        public string Usage => "/weapon <id>";
+
+        /// <inheritdoc/>
+        public string Description => "Wield a weapon of the weapon catalog without an item, e.g. /weapon shortsword.";
+
+        /// <inheritdoc/>
+        public GmLevel MinimumLevel => CommandAccessRules.MinimumLevel(Name);
 
         /// <inheritdoc/>
         public void Execute(string[] args)

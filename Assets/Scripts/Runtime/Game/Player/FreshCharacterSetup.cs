@@ -1,15 +1,16 @@
 using Riftstorm.Core.Characters;
 using Riftstorm.Game.Combat;
 using Riftstorm.Game.Items;
-using Riftstorm.Game.Progression;
+using Riftstorm.Gameplay.Access;
 using Riftstorm.Gameplay.Progression;
 using UnityEngine;
 
 namespace Riftstorm.Game.Player
 {
     /// <summary>
-    /// Server: turns a freshly spawned player object into a level 1 character of the chosen class
-    /// with the class's starting items and full health and mana. Nothing is persisted, so every
+    /// Server: finishes a freshly spawned player object: its access level from the server's GM
+    /// list, the starting items of a new character and full health and mana. The level 1
+    /// progression itself is started by the progression component. Nothing is persisted, so every
     /// connection starts this way.
     /// </summary>
     public static class FreshCharacterSetup
@@ -22,16 +23,13 @@ namespace Riftstorm.Game.Player
         /// <param name="character">Choice the connection approval validated.</param>
         public static void ServerApply(GameObject player, in CharacterChoice character)
         {
-            if (!player.TryGetComponent(out PlayerProgression progression))
+            if (player.TryGetComponent(out PlayerIdentity identity))
             {
-                return;
+                identity.ServerSetAccessLevel(ServerGmAccess.Current.LevelOf(character.Name));
             }
-            progression.ServerInitialise(character.ClassId);
-
-            ClassArchetype archetype = ProgressionTables.Current.FindClass(progression.ClassId);
-            if (archetype != null && player.TryGetComponent(out PlayerItemActions itemActions))
+            if (player.TryGetComponent(out PlayerItemActions itemActions))
             {
-                itemActions.ServerGiveStartingItems(archetype.StartingItems);
+                itemActions.ServerGiveStartingItems(CharacterStart.Current.StartingItems);
             }
 
             // Ausruestung kann Maximalwerte heben: erst danach auffuellen.

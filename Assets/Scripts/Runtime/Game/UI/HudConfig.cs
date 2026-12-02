@@ -53,9 +53,9 @@ namespace Riftstorm.Game.UI
         public float nameTop = 18f;
         /// <summary>Schriftgroesse des Name-Labels in Pixeln.</summary>
         public float nameFontSize = 13f;
-        /// <summary>Oberer Beginn der Zeile mit Klasse und Rang-Titel im Player-Frame (unter der Mana-Bar).</summary>
+        /// <summary>Oberer Beginn der Zeile mit dem Rang-Titel im Player-Frame (unter der Mana-Bar).</summary>
         public float playerClassTop = 80f;
-        /// <summary>Schriftgroesse der Zeile mit Klasse und Rang-Titel im Player-Frame.</summary>
+        /// <summary>Schriftgroesse der Zeile mit dem Rang-Titel im Player-Frame.</summary>
         public float playerClassFontSize = 12f;
 
         // ---------------------------------------------------------------------
@@ -173,6 +173,18 @@ namespace Riftstorm.Game.UI
         public float actionBarRightSlotsColOffsetY = 0f;
         /// <summary>Pro-Slot-Korrektur in Pixeln (Y) fuer die rechte Action-Bar, wird zur berechneten Position des jeweiligen Slots addiert. Index 0 = oberster Slot. Werte sind absolut (bereits kumuliert), Array darf kuerzer als 12 sein.</summary>
         public float[] actionBarRightSlotOffsetsY = System.Array.Empty<float>();
+        /// <summary>Schriftgroesse der Item-Anzahl unten rechts in einem Action-Bar-Slot.</summary>
+        public float actionSlotCountFontSize = 11f;
+        /// <summary>Sekunden zwischen zwei Auswertungen von Slot-Zustand (Mana, Ziel, Reichweite), Item-Anzahl und Hervorhebung.</summary>
+        public float actionSlotStateInterval = 0.2f;
+        /// <summary>Breite des Sperr-Buttons der Action-Bars.</summary>
+        public float actionBarLockButtonWidth = 18f;
+        /// <summary>Hoehe des Sperr-Buttons der Action-Bars.</summary>
+        public float actionBarLockButtonHeight = 18f;
+        /// <summary>Abstand des Sperr-Buttons rechts neben dem letzten Slot der unteren Bar; der Default zentriert ihn in der freien zwoelften Well.</summary>
+        public float actionBarLockButtonGap = 18f;
+        /// <summary>Schriftgroesse des Sperr-Buttons.</summary>
+        public float actionBarLockButtonFontSize = 11f;
 
         /// <summary>Slot-Icon-Cell im Idle-Zustand (gemalter 40px Rahmen fuer leere Slots). Leer \u2192 kein Icon-Cell-Overlay.</summary>
         public string actionSlotIconIdleTexture = "interface/icons/gameicon40_idle";

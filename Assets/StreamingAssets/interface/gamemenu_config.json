@@ -1,0 +1,25 @@
+{
+  "dimOpacity": 0.55,
+  "padding": 18,
+  "titleFontSize": 22,
+  "buttonFontSize": 15,
+  "rowFontSize": 14,
+
+  "mainWidth": 280,
+  "mainButtonHeight": 38,
+  "mainButtonSpacing": 10,
+
+  "optionsWidth": 480,
+  "optionRowHeight": 34,
+  "optionChoiceWidth": 110,
+
+  "keyBindingsWidth": 760,
+  "keyBindingsListHeight": 460,
+  "bindingRowHeight": 28,
+  "bindingButtonWidth": 130,
+  "conflictMessageSeconds": 4,
+
+  "confirmWidth": 340,
+  "footerButtonWidth": 150,
+  "footerButtonHeight": 32
+}

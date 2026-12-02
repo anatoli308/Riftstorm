@@ -15,7 +15,8 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
     /// </para>
     /// <para>
     /// <see cref="Lifetime"/> <c>&lt;= 0</c> bedeutet "läuft, bis der Spawner
-    /// das System stoppt" (endlos im Source). Riftstorm caped das im Spawner.
+    /// das System stoppt" (endlos im Source); das gilt fuer alle 43 Systeme.
+    /// Umrechnung in Welt-Einheiten: <see cref="ParticleUnits"/>.
     /// </para>
     /// </remarks>
     [JsonObject(MemberSerialization.OptIn)]
@@ -42,7 +43,7 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
         /// <summary>Obere Schranke der Partikel-Lebensdauer (Sekunden).</summary>
         [JsonProperty("particle_life_max")] public float ParticleLifeMax { get; set; }
 
-        /// <summary>Basis-Emissionsrichtung in Radianten (0 = rechts, π/2 = unten in 2D).</summary>
+        /// <summary>Basis-Emissionsrichtung in Radianten (0 = oben auf dem Bildschirm, im Uhrzeigersinn; π/2 = rechts).</summary>
         [JsonProperty("direction")] public float Direction { get; set; }
 
         /// <summary>Streukegel-Winkel in Radianten (2π = Vollkreis).</summary>
@@ -84,10 +85,10 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
         /// <summary>Größen-Varianz (0..1; Source: Mischfaktor zwischen Start und End).</summary>
         [JsonProperty("size_var")] public float SizeVar { get; set; }
 
-        /// <summary>Start-Rotation (Radianten/Sek).</summary>
+        /// <summary>Start-Rotation. Die Quelle rechnet den Wert mit, zeichnet aber nie gedreht; Riftstorm ignoriert ihn.</summary>
         [JsonProperty("spin_start")] public float SpinStart { get; set; }
 
-        /// <summary>End-Rotation (Radianten/Sek).</summary>
+        /// <summary>End-Rotation; wie <see cref="SpinStart"/> ohne sichtbare Wirkung.</summary>
         [JsonProperty("spin_end")] public float SpinEnd { get; set; }
 
         /// <summary>Rotations-Varianz.</summary>
@@ -105,7 +106,7 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals
         /// <summary>Alpha-Varianz.</summary>
         [JsonProperty("alpha_var")] public float AlphaVar { get; set; }
 
-        /// <summary>True, wenn die Emission im Caster-Lokal-Koordinatensystem läuft (mitfolgt).</summary>
+        /// <summary>True, wenn sich die Emissionsrichtung mit der Bewegung des Emitters dreht (kein Lokal-Raum).</summary>
         public bool IsRelative => Relative != 0;
 
         /// <summary>True, wenn das System eine endliche Lebensdauer hat.</summary>

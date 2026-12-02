@@ -181,7 +181,7 @@ namespace Riftstorm.Game.Combat
         /// (<c>lifetime = -1</c>, z. B. casting_shadow / casting_holy) nicht
         /// bis zum harten 8s-Cap am Boden weiter glitzern.
         /// </summary>
-        private GameObject m_ActiveCasterParticles;
+        private ParticleEmitterHandle m_ActiveCasterParticles;
 
         /// <summary>Server-only: initiale Welt-Position bei Spawn, dorthin wird respawnt.</summary>
         private Vector3 m_ServerSpawnPosition;
@@ -280,7 +280,7 @@ namespace Riftstorm.Game.Combat
             // Owner-Client hat KEIN eigenes Attack-Binding (LoL-Style): Angriffe
             // kommen ausschliesslich aus MobaCommandController.TryRequestAutoAttack.
 
-            // Waffen kommen nur aus PlayerEquipment (Startausruestung der Klasse); ohne Waffe gilt "unarmed".
+            // Waffen kommen nur aus PlayerEquipment (Startausruestung); ohne Waffe gilt "unarmed".
 
             // Jeder Peer haengt sich an die Equip-NetworkVariables und leitet
             // Aenderungen als Plain-string-Events weiter — Source-treu trennt das

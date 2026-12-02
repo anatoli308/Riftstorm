@@ -65,6 +65,9 @@ namespace Riftstorm.Game.Progression
         /// <summary>Points spent on courage.</summary>
         public ushort SpentCourage;
 
+        /// <summary>Points spent on fortitude.</summary>
+        public ushort SpentFortitude;
+
         /// <summary>Snapshot of <paramref name="progress"/> without level and abilities.</summary>
         /// <param name="progress">Authoritative progress on the server.</param>
         public static OwnerProgressState From(CharacterProgress progress)
@@ -79,6 +82,7 @@ namespace Riftstorm.Game.Progression
                 SpentWillpower = ToUShort(progress.GetSpentPoints(PrimaryStat.Willpower)),
                 SpentIntelligence = ToUShort(progress.GetSpentPoints(PrimaryStat.Intelligence)),
                 SpentCourage = ToUShort(progress.GetSpentPoints(PrimaryStat.Courage)),
+                SpentFortitude = ToUShort(progress.GetSpentPoints(PrimaryStat.Fortitude)),
             };
         }
 
@@ -93,6 +97,7 @@ namespace Riftstorm.Game.Progression
             progress.RestoreSpentPoints(PrimaryStat.Willpower, SpentWillpower);
             progress.RestoreSpentPoints(PrimaryStat.Intelligence, SpentIntelligence);
             progress.RestoreSpentPoints(PrimaryStat.Courage, SpentCourage);
+            progress.RestoreSpentPoints(PrimaryStat.Fortitude, SpentFortitude);
         }
 
         /// <inheritdoc/>
@@ -106,6 +111,7 @@ namespace Riftstorm.Game.Progression
             serializer.SerializeValue(ref SpentWillpower);
             serializer.SerializeValue(ref SpentIntelligence);
             serializer.SerializeValue(ref SpentCourage);
+            serializer.SerializeValue(ref SpentFortitude);
         }
 
         /// <inheritdoc/>
@@ -118,7 +124,8 @@ namespace Riftstorm.Game.Progression
                 && SpentAgility == other.SpentAgility
                 && SpentWillpower == other.SpentWillpower
                 && SpentIntelligence == other.SpentIntelligence
-                && SpentCourage == other.SpentCourage;
+                && SpentCourage == other.SpentCourage
+                && SpentFortitude == other.SpentFortitude;
         }
 
         /// <inheritdoc/>
@@ -133,15 +140,15 @@ namespace Riftstorm.Game.Progression
     /// <summary>Which spells a player can learn and rank up with skill points.</summary>
     public static class SpellLearnRules
     {
-        /// <summary>Value of <c>abilities_tab</c> for class abilities; tab 0 holds the general ones.</summary>
-        public const int ClassAbilitiesTab = 1;
+        /// <summary>Value of <c>abilities_tab</c> for the abilities a character can learn; tab 0 holds the general ones.</summary>
+        public const int LearnableAbilitiesTab = 1;
 
-        /// <summary>True for a class ability the server can execute.</summary>
+        /// <summary>True for a learnable ability the server can execute.</summary>
         /// <param name="spell">Spell template; may be <c>null</c>.</param>
         public static bool IsLearnable(SpellTemplate spell)
         {
             return spell != null
-                && spell.AbilitiesTab == ClassAbilitiesTab
+                && spell.AbilitiesTab == LearnableAbilitiesTab
                 && SpellEffectSupport.HasSupportedEffect(spell);
         }
 

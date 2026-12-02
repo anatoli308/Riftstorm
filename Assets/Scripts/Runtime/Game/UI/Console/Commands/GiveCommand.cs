@@ -1,5 +1,6 @@
 using System.Globalization;
 using Riftstorm.Game.Items;
+using Riftstorm.Gameplay.Access;
 using Unity.Netcode;
 
 namespace Riftstorm.Game.UI.Console.Commands
@@ -21,10 +22,16 @@ namespace Riftstorm.Game.UI.Console.Commands
     public sealed class GiveCommand : IConsoleCommand
     {
         /// <inheritdoc/>
-        public string Name => "give";
+        public string Name => CommandAccessRules.Give;
 
         /// <inheritdoc/>
-        public string Usage => "/give <entry|model> [count]  (e.g. /give longbow 1 or /give 6701)";
+        public string Usage => "/give <entry|model> [count]";
+
+        /// <inheritdoc/>
+        public string Description => "Put an item into your inventory, e.g. /give longbow or /give 6701 2.";
+
+        /// <inheritdoc/>
+        public GmLevel MinimumLevel => CommandAccessRules.MinimumLevel(Name);
 
         /// <inheritdoc/>
         public void Execute(string[] args)

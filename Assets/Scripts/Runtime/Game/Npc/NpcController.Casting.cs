@@ -140,13 +140,14 @@ namespace Riftstorm.Game.Npc
             m_AttackLockUntil = Time.time + NpcTuning.Current.CastPoseAttackLockSeconds;
             PlayCastClientRpc(spell.Entry);
 
-            if (spell.CastTime <= 0)
+            int castTimeMs = SpellTimings.CastTimeMs(spell, m_Stats);
+            if (castTimeMs <= 0)
             {
                 CompleteCast(spell, target, slotIndex);
                 return;
             }
 
-            float castSeconds = spell.CastTime / 1000f;
+            float castSeconds = castTimeMs / 1000f;
             m_CastInProgress = true;
             m_CastSlotIndex = slotIndex;
             m_CastSpellId = spell.Entry;

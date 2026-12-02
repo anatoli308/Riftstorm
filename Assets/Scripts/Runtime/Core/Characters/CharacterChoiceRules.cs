@@ -20,8 +20,6 @@ namespace Riftstorm.Core.Characters
         NameTooManyBytes,
         /// <summary>The gender does not exist.</summary>
         UnknownGender,
-        /// <summary>The class does not exist.</summary>
-        UnknownClass,
         /// <summary>The gender has no such head.</summary>
         UnknownHead,
     }
@@ -50,7 +48,7 @@ namespace Riftstorm.Core.Characters
 
         /// <summary>Checks the whole choice; the name is expected to be normalized already.</summary>
         /// <param name="choice">Choice to check.</param>
-        /// <param name="options">Classes, genders and heads that exist.</param>
+        /// <param name="options">Genders and heads that exist.</param>
         /// <returns>The first problem, or <see cref="CharacterChoiceError.None"/>.</returns>
         public static CharacterChoiceError Validate(in CharacterChoice choice, CharacterOptions options)
         {
@@ -62,10 +60,6 @@ namespace Riftstorm.Core.Characters
             if (options == null || !options.HasGender(choice.Gender))
             {
                 return CharacterChoiceError.UnknownGender;
-            }
-            if (!options.HasClass(choice.ClassId))
-            {
-                return CharacterChoiceError.UnknownClass;
             }
             if (choice.Head < 0 || choice.Head >= options.HeadCount(choice.Gender))
             {
@@ -126,7 +120,6 @@ namespace Riftstorm.Core.Characters
                 case CharacterChoiceError.NameSpacing: return "No spaces at the start or end and no double spaces.";
                 case CharacterChoiceError.NameTooManyBytes: return "The name is too long for these letters.";
                 case CharacterChoiceError.UnknownGender: return "Choose a body.";
-                case CharacterChoiceError.UnknownClass: return "Choose a class.";
                 case CharacterChoiceError.UnknownHead: return "That head is not available.";
                 default: return string.Empty;
             }

@@ -26,30 +26,31 @@ namespace Riftstorm.Tests.Editor
             return GroundLootRules.CreateEntry(7, Vector2.zero, ItemInstance.FromTemplate(1), 1, 0, reservedFor, now, DropRules.Default);
         }
 
-        private static int AffixesOf(ItemInstance instance) => (instance.Affix1Id != 0 ? 1 : 0) + (instance.Affix2Id != 0 ? 1 : 0);
+        private static int AffixesOf(ItemInstance instance) => instance.AffixCount;
 
-        [TestCase(1, 0, ItemRarity.Common)]
-        [TestCase(2, 0, ItemRarity.Common)]
-        [TestCase(3, 1, ItemRarity.Magic)]
-        [TestCase(4, 2, ItemRarity.Rare)]
-        [TestCase(5, 2, ItemRarity.Epic)]
-        [TestCase(6, 2, ItemRarity.Legendary)]
-        public void Quality_DecidesRarityAndAffixCount(int quality, int affixes, ItemRarity rarity)
+        [TestCase(1, 0, 0, ItemRarity.Common)]
+        [TestCase(2, 0, 0, ItemRarity.Common)]
+        [TestCase(3, 1, 2, ItemRarity.Magic)]
+        [TestCase(4, 3, 4, ItemRarity.Rare)]
+        [TestCase(5, 4, 5, ItemRarity.Epic)]
+        [TestCase(6, 6, 6, ItemRarity.Legendary)]
+        public void Quality_DecidesRarityAndAffixCount(int quality, int fewest, int most, ItemRarity rarity)
         {
             Assert.AreEqual(rarity, ItemQuality.ToRarity(quality));
-            Assert.AreEqual(affixes, ItemQuality.AffixCount(quality));
+            Assert.AreEqual(fewest, RarityTiers.Default.Of(quality).MinAffixes);
+            Assert.AreEqual(most, RarityTiers.Default.Of(quality).MaxAffixes);
         }
 
-        [TestCase(2, 0)]
-        [TestCase(3, 1)]
-        [TestCase(4, 2)]
-        [TestCase(6, 2)]
-        public void ItemFactory_RollsAffixesByTemplateQuality(int quality, int affixes)
+        [TestCase(2, 0, 0)]
+        [TestCase(3, 1, 2)]
+        [TestCase(4, 3, 4)]
+        [TestCase(6, 6, 6)]
+        public void ItemFactory_RollsAffixesByTemplateQuality(int quality, int fewest, int most)
         {
             int gear = LootTablesLoader.Current.Gear(10, quality, GearKind.Armor, 0)[0];
             ItemInstance instance = ItemFactory.Create(gear, 4711UL);
             Assert.AreEqual(ItemQuality.ToRarity(quality), instance.Rarity);
-            Assert.AreEqual(affixes, AffixesOf(instance));
+            Assert.That(AffixesOf(instance), Is.InRange(fewest, most));
             Assert.AreEqual(instance, ItemFactory.Create(gear, 4711UL), "same seed, same item");
         }
 
@@ -71,10 +72,8 @@ namespace Riftstorm.Tests.Editor
                 [20] = new ItemAffix { Entry = 20, StatType1 = 5, StatValue1 = 8f, StatType2 = 4, StatValue2 = 2f },
             };
             ItemInstance instance = ItemInstance.FromTemplate(1);
-            instance.Affix1Id = 10;
-            instance.Affix1Score = 100;
-            instance.Affix2Id = 20;
-            instance.Affix2Score = 0;
+            instance.SetAffix(0, 10, 100);
+            instance.SetAffix(RarityRules.FirstSuffixSlot, 20, 0);
             Dictionary<int, int> sums = new();
             ItemAffixStats.Accumulate(instance, id => catalog.TryGetValue(id, out ItemAffix affix) ? affix : null,
                 (stat, value) => sums[stat] = (sums.TryGetValue(stat, out int current) ? current : 0) + value);
@@ -178,17 +177,15 @@ namespace Riftstorm.Tests.Editor
         }
 
         [Test]
-        public void Equip_RequiresTheItemLevelAndClass()
+        public void Equip_RequiresOnlyTheItemLevel()
         {
             ItemTemplate helm = new() { Entry = 1, RequiredLevel = 5, EquipType = EquipType.Helm };
-            Assert.AreEqual(ItemRequirementResult.LevelTooLow, ItemRequirementRules.Check(helm, 4, 1));
+            Assert.AreEqual(ItemRequirementResult.LevelTooLow, ItemRequirementRules.Check(helm, 4));
             Assert.AreEqual("Requires level 5.", ItemRequirementRules.Message(ItemRequirementResult.LevelTooLow, helm));
-            Assert.AreEqual(ItemRequirementResult.Ok, ItemRequirementRules.Check(helm, 5, 1));
+            Assert.AreEqual(ItemRequirementResult.Ok, ItemRequirementRules.Check(helm, 5));
 
             ItemTemplate tome = new() { Entry = 2, RequiredLevel = 1, RequiredClass = 2 };
-            Assert.AreEqual(ItemRequirementResult.WrongClass, ItemRequirementRules.Check(tome, 10, 1));
-            Assert.AreEqual(ItemRequirementResult.Ok, ItemRequirementRules.Check(tome, 10, 2));
-            Assert.AreEqual(ItemRequirementResult.Ok, ItemRequirementRules.Check(tome, 10, 0), "unknown class is not checked");
+            Assert.AreEqual(ItemRequirementResult.Ok, ItemRequirementRules.Check(tome, 10), "required_class of the source data restricts nothing");
         }
 
         [TestCase(2, 1, false, false)]
@@ -221,7 +218,7 @@ namespace Riftstorm.Tests.Editor
             };
             Func<int, ItemTemplate> find = entry => templates.TryGetValue(entry, out ItemTemplate template) ? template : null;
             List<StartingItemPlacement> plan = new();
-            StartingItemRules.Plan(items, find, 1, 1, slot => slot == EquipSlot.Offhand, plan);
+            StartingItemRules.Plan(items, find, 1, slot => slot == EquipSlot.Offhand, plan);
 
             EquipSlot[] expected =
             {

@@ -10,25 +10,25 @@ using UnityEngine.UIElements;
 namespace Riftstorm.Game.UI.Character
 {
     /// <summary>
-    /// Text side of the character window: the progression block (class, level, title, experience,
-    /// unspent stat points) and the stats column, made of a head text (health, mana), the attribute
-    /// rows with their "+" buttons and a tail text (combat values). The window composes head and
-    /// tail; this class owns the elements, follows the local player's <see cref="PlayerProgression"/>
-    /// and sends the spend requests.
+    /// Text side of the character window: the progression block (level, title, experience,
+    /// unspent stat points) and the stats column, a scroll view made of a head text (health, mana),
+    /// the attribute rows with their "+" buttons and a tail text (the stat blocks of
+    /// <see cref="CharacterStatsText"/>). The window composes head and tail; this class owns the
+    /// elements, follows the local player's <see cref="PlayerProgression"/> and sends the spend requests.
     /// </summary>
     internal sealed class CharacterStatsColumn
     {
         private const string UnspentPointsColor = "#C7A633";
 
         // Order of the original stat enum (STR, AGI, INT, WIL), then the Riftstorm additions.
-        private static readonly (string Prefix, StatId Stat, PrimaryStat? SpendStat)[] s_Rows =
+        private static readonly (StatId Stat, PrimaryStat SpendStat)[] s_Rows =
         {
-            ("STR  ", StatId.Strength, PrimaryStat.Strength),
-            ("AGI  ", StatId.Agility, PrimaryStat.Agility),
-            ("INT  ", StatId.Intelligence, PrimaryStat.Intelligence),
-            ("WIL  ", StatId.Willpower, PrimaryStat.Willpower),
-            ("FRT  ", StatId.Fortitude, null),
-            ("CRG  ", StatId.Courage, PrimaryStat.Courage),
+            (StatId.Strength, PrimaryStat.Strength),
+            (StatId.Agility, PrimaryStat.Agility),
+            (StatId.Intelligence, PrimaryStat.Intelligence),
+            (StatId.Willpower, PrimaryStat.Willpower),
+            (StatId.Fortitude, PrimaryStat.Fortitude),
+            (StatId.Courage, PrimaryStat.Courage),
         };
 
         private readonly Label m_Progress;
@@ -44,7 +44,7 @@ namespace Riftstorm.Game.UI.Character
         /// <summary>Builds progression block and stats column as children of <paramref name="panel"/>.</summary>
         /// <param name="panel">Panel of the character window.</param>
         /// <param name="config">Layout of the character window.</param>
-        /// <param name="onProgressChanged">Called when level, class, experience or points of the bound player changed.</param>
+        /// <param name="onProgressChanged">Called when level, experience or points of the bound player changed.</param>
         public CharacterStatsColumn(VisualElement panel, CharacterConfig config, Action onProgressChanged)
         {
             m_OnProgressChanged = onProgressChanged;
@@ -59,11 +59,14 @@ namespace Riftstorm.Game.UI.Character
             m_Progress.pickingMode = PickingMode.Ignore;
             panel.Add(m_Progress);
 
-            VisualElement column = new() { name = "character-stats" };
+            // Die Spalte ist hoeher als das Fenster: sie scrollt innerhalb der festen Hoehe.
+            ScrollView column = new(ScrollViewMode.Vertical) { name = "character-stats" };
+            column.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             column.style.position = Position.Absolute;
             column.style.left = config.statsLeft;
             column.style.top = config.statsTop;
             column.style.width = config.statsWidth;
+            column.style.height = config.statsHeight;
             panel.Add(column);
 
             m_Head = BuildTextLabel("character-stats-head", config);
@@ -75,16 +78,13 @@ namespace Riftstorm.Game.UI.Character
             column.Add(m_RowContainer);
             for (int index = 0; index < s_Rows.Length; index++)
             {
-                (string prefix, StatId stat, PrimaryStat? spendStat) = s_Rows[index];
-                m_Rows[index] = new CharacterStatRow(m_RowContainer, prefix, stat, spendStat, config, OnSpendClicked);
+                (StatId stat, PrimaryStat spendStat) = s_Rows[index];
+                m_Rows[index] = new CharacterStatRow(m_RowContainer, stat, spendStat, config, OnSpendClicked);
             }
 
             m_Tail = BuildTextLabel("character-stats-tail", config);
             column.Add(m_Tail);
         }
-
-        /// <summary>Tail text element; carries the damage breakdown tooltip of the window.</summary>
-        public Label Tail => m_Tail;
 
         /// <summary>Follows <paramref name="progression"/> from now on.</summary>
         /// <param name="progression">Progression of the local player; may be <c>null</c>.</param>
@@ -95,8 +95,7 @@ namespace Riftstorm.Game.UI.Character
             if (m_Progression != null)
             {
                 m_Progression.ProgressChanged += OnProgressChanged;
-                m_Progression.LevelChanged += OnLevelOrClassChanged;
-                m_Progression.ClassChanged += OnLevelOrClassChanged;
+                m_Progression.LevelChanged += OnLevelChanged;
             }
         }
 
@@ -106,8 +105,7 @@ namespace Riftstorm.Game.UI.Character
             if (m_Progression != null)
             {
                 m_Progression.ProgressChanged -= OnProgressChanged;
-                m_Progression.LevelChanged -= OnLevelOrClassChanged;
-                m_Progression.ClassChanged -= OnLevelOrClassChanged;
+                m_Progression.LevelChanged -= OnLevelChanged;
                 m_Progression = null;
             }
         }
@@ -159,7 +157,7 @@ namespace Riftstorm.Game.UI.Character
 
         private void OnProgressChanged() => m_OnProgressChanged();
 
-        private void OnLevelOrClassChanged(int value) => m_OnProgressChanged();
+        private void OnLevelChanged(int level) => m_OnProgressChanged();
 
         /// <summary>Asks the server to spend a point when the local check allows it.</summary>
         private void OnSpendClicked(PrimaryStat stat)
@@ -170,20 +168,15 @@ namespace Riftstorm.Game.UI.Character
             }
         }
 
-        /// <summary>Class and level, title, experience and unspent stat points; only the level without a progression.</summary>
+        /// <summary>Title and level, experience and unspent stat points; only the level without a progression.</summary>
         private string BuildProgressText(int statsLevel)
         {
             if (m_Progression == null)
             {
-                return ProgressionHudText.ClassAndLevel(string.Empty, statsLevel);
+                return ProgressionHudText.TitleAndLevel(string.Empty, statsLevel);
             }
             m_Scratch.Clear();
-            m_Scratch.Append(ProgressionHudText.ClassAndLevel(m_Progression.ClassName, m_Progression.Level));
-            string title = m_Progression.Title;
-            if (!string.IsNullOrEmpty(title))
-            {
-                m_Scratch.Append('\n').Append(title);
-            }
+            m_Scratch.Append(ProgressionHudText.TitleAndLevel(m_Progression.Title, m_Progression.Level));
             if (!m_Progression.HasOwnerData)
             {
                 return m_Scratch.ToString();

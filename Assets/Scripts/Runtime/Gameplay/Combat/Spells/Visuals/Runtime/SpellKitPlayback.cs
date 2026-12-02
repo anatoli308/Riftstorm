@@ -34,12 +34,10 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
         private SpellAnimationCatalog m_Animations;
         private ParticleSystemCatalog m_Particles;
         private SpellKitPlaybackOptions m_Options;
-        private GameObject m_ParticleObject;
-        private ParticleSystem m_ParticleSystem;
+        private ParticleEmitterHandle m_ParticleEmitter;
         private GameObject m_Glow;
         private string m_DirectionToken;
         private float m_Elapsed;
-        private bool m_ParticlesOpenEnded;
         private bool m_HasDirectionalLayer;
         private bool m_Stopping;
         private bool m_Finished;
@@ -129,10 +127,7 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
                 if (hideSprites) { layer.Stop(); }
                 else { layer.StopLooping(); }
             }
-            if (m_ParticleObject != null)
-            {
-                CasterParticleSpawner.Stop(m_ParticleObject);
-            }
+            m_ParticleEmitter.Stop();
             DestroyGlow();
             enabled = true;
         }
@@ -147,9 +142,9 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
             m_Stopping = false;
             m_Elapsed = 0f;
             StartLayers(onlyFinished: true);
-            if (m_ParticleObject != null)
+            if (m_ParticleEmitter.IsAlive)
             {
-                m_ParticleSystem.Play();
+                m_ParticleEmitter.Resume();
             }
             else if (m_Options.SpawnParticles)
             {
@@ -399,33 +394,34 @@ namespace Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime
             }
             Vector2 offset = SpellVisualLayout.ParticleOffset(
                 m_Phase.ParticleOffsetXPx, m_Phase.ParticleOffsetY, m_Options.UnitHeightPx);
-            m_ParticleObject = CasterParticleSpawner.Spawn(definition, transform, offset, attached: true);
-            m_ParticleSystem = m_ParticleObject != null ? m_ParticleObject.GetComponent<ParticleSystem>() : null;
-            m_ParticlesOpenEnded = !definition.HasFiniteLifetime;
+            // Aura-Partikel wandern mit der Einheit; alle anderen bleiben in der Welt (Schweif des Projektils).
+            bool aura = m_Options.Sorting == SpellKitSorting.WithUnit || m_Options.Sorting == SpellKitSorting.BelowUnits;
+            ParticleEmitterOptions emitterOptions = new()
+            {
+                MoveParticlesWithAnchor = aura,
+                SortingOrder = LayerSorting == SpellKitSorting.BelowUnits
+                    ? ParticleEmitterOptions.BelowUnitsSortingOrder
+                    : ParticleEmitterOptions.AboveUnitsSortingOrder,
+            };
+            m_ParticleEmitter = CasterParticleSpawner.Spawn(definition, transform, offset, emitterOptions);
         }
 
         private bool ParticlesFinished()
         {
-            if (m_ParticleObject == null)
+            if (!m_ParticleEmitter.IsAlive)
             {
                 return true;
             }
-            if (m_ParticleSystem.isEmitting)
+            if (m_ParticleEmitter.IsEmitting && m_Elapsed >= k_MinParticleSeconds)
             {
-                if (!m_ParticlesOpenEnded || m_Elapsed < k_MinParticleSeconds)
-                {
-                    return false;
-                }
-                CasterParticleSpawner.Stop(m_ParticleObject);
+                m_ParticleEmitter.Stop();
             }
-            if (m_ParticleSystem.IsAlive(true))
-            {
-                return false;
-            }
-            Destroy(m_ParticleObject);
-            m_ParticleObject = null;
-            m_ParticleSystem = null;
-            return true;
+            return false;
+        }
+
+        private void OnDestroy()
+        {
+            m_ParticleEmitter.Stop();
         }
 
         private void CreateGlow()

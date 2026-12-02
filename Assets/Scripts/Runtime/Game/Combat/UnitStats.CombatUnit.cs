@@ -27,12 +27,13 @@ namespace Riftstorm.Game.Combat
         }
 
         /// <summary>
-        /// Replizierte Sicht von <see cref="AuraManager.MoveSpeedMultiplier"/>. 1.0 = neutral,
-        /// &lt; 1 = Snare/Slow, &gt; 1 = Haste. Auf dem Server live aus dem AuraManager,
-        /// auf Clients aus <see cref="m_MoveSpeedMultiplierMilli"/> (FixedPoint &#215; 1000).
+        /// Faktor auf das Bewegungstempo: Auren (<see cref="AuraManager.MoveSpeedMultiplier"/>) mal,
+        /// bei Spielern, dem MoveSpeed-Stat. 1.0 = neutral, &lt; 1 = Snare/Slow, &gt; 1 = schneller.
+        /// Auf dem Server live berechnet, auf Clients aus <see cref="m_MoveSpeedMultiplierMilli"/>
+        /// (FixedPoint &#215; 1000), damit Server und Owner-Vorhersage denselben Wert nutzen.
         /// </summary>
         public float MoveSpeedMultiplier =>
-            IsServer ? m_Auras.MoveSpeedMultiplier : m_MoveSpeedMultiplierMilli.Value / 1000f;
+            IsServer ? ServerMoveSpeedMultiplier() : m_MoveSpeedMultiplierMilli.Value / 1000f;
 
         /// <inheritdoc/>
         bool ICombatUnit.IsPlayer => m_IsPlayer;

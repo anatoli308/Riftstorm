@@ -51,16 +51,19 @@ namespace Riftstorm.Game.Spells
             return Normalize(spell.MagicRollSchool);
         }
 
-        /// <summary>Resistenz von <paramref name="victim"/> gegen <paramref name="school"/>; 0 fuer physischen Schaden (Ruestung).</summary>
+        /// <summary>
+        /// Resistenz von <paramref name="victim"/> gegen <paramref name="school"/>: die der Schule plus
+        /// <see cref="IUnitStats.ResistAll"/>; 0 fuer physischen Schaden (Ruestung).
+        /// </summary>
         public static int ResistOf(IUnitStats victim, SpellSchool school)
         {
             if (victim == null) { return 0; }
             return Normalize(school) switch
             {
-                SpellSchool.Frost => victim.ResistFrost,
-                SpellSchool.Fire => victim.ResistFire,
-                SpellSchool.Shadow => victim.ResistShadow,
-                SpellSchool.Holy => victim.ResistHoly,
+                SpellSchool.Frost => victim.ResistFrost + victim.ResistAll,
+                SpellSchool.Fire => victim.ResistFire + victim.ResistAll,
+                SpellSchool.Shadow => victim.ResistShadow + victim.ResistAll,
+                SpellSchool.Holy => victim.ResistHoly + victim.ResistAll,
                 _ => 0,
             };
         }

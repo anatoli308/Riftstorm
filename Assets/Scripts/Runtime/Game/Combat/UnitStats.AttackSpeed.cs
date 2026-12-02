@@ -13,7 +13,8 @@ namespace Riftstorm.Game.Combat
 
         /// <summary>
         /// Effektives Auto-Attack-Intervall aus der Waffe der passenden Art, dem Cooldown-Stat
-        /// (Ausruestung und Auren) und den Tempo-Auren. Auf dem Server autoritativ, auf dem
+        /// (Ausruestung und Auren), den Tempo-Auren und dem AttackSpeed-Stat; beide Tempo-Quellen
+        /// bilden zusammen einen Faktor. Auf dem Server autoritativ, auf dem
         /// Client aus den replizierten Auren rekonstruiert. NPCs takten ihre Angriffe selbst
         /// und erhalten hier nur den Fallback.
         /// </summary>
@@ -21,7 +22,8 @@ namespace Riftstorm.Game.Combat
         {
             StatId stat = ranged ? StatId.RangedCooldown : StatId.MeleeCooldown;
             GetStatAuraModifiers(stat, out int flat, out int pct);
-            int speedPct = GetAuraPctMod(ranged ? AuraType.ModifyRangedSpeedPct : AuraType.ModifyMeleeSpeedPct);
+            int speedPct = GetAuraPctMod(ranged ? AuraType.ModifyRangedSpeedPct : AuraType.ModifyMeleeSpeedPct)
+                + GetEffectiveStat(StatId.AttackSpeed);
             return SwingTimerRules.ComputeIntervalMs(
                 SwingTimerRules.BaseIntervalMs(GetAutoAttackWeapon(ranged)),
                 GetUnmodifiedStat(stat) + flat,

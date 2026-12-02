@@ -88,21 +88,15 @@ namespace Riftstorm.Gameplay.Progression
         /// <summary>Gender with <paramref name="index"/>; the first gender when the index is out of range.</summary>
         public GenderOption GenderOrFirst(int index) => m_Genders[index >= 0 && index < m_Genders.Length ? index : 0];
 
-        /// <summary>Lists a <see cref="CharacterChoice"/> is validated against: these genders and the classes of <paramref name="tables"/>.</summary>
-        /// <param name="tables">Source of the class ids.</param>
-        public CharacterOptions ToOptions(ProgressionTables tables)
+        /// <summary>Lists a <see cref="CharacterChoice"/> is validated against: these genders and their heads.</summary>
+        public CharacterOptions ToOptions()
         {
-            int[] classIds = new int[tables.Classes.Count];
-            for (int index = 0; index < classIds.Length; index++)
-            {
-                classIds[index] = tables.Classes[index].Id;
-            }
             int[] headCounts = new int[m_Genders.Length];
             for (int index = 0; index < headCounts.Length; index++)
             {
                 headCounts[index] = m_Genders[index].Heads.Count;
             }
-            return new CharacterOptions(classIds, headCounts);
+            return new CharacterOptions(headCounts);
         }
 
         /// <summary>

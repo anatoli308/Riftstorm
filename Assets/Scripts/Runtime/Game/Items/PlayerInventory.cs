@@ -1,6 +1,6 @@
 using System;
 using Riftstorm.Game.Player;
-using Riftstorm.Game.UI.Console;
+using Riftstorm.Gameplay.Access;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -106,19 +106,14 @@ namespace Riftstorm.Game.Items
         /// Owner-Client-Einstieg fuer <c>/give</c>. Schickt eine ServerRpc, der
         /// Server validiert das Template und versucht das Item in die Slot-Liste
         /// zu legen. Antwort kommt implizit ueber die NetworkList-Aenderung.
-        /// Entwickler-Kommando: der Server fuehrt es nur im Editor oder in einem
-        /// Development-Build aus (<see cref="DevCommandGate"/>).
+        /// Spielleiter-Kommando: der Server fuehrt es nur fuer eine ausreichende Zugriffsstufe aus
+        /// (<see cref="CommandAccessRules"/>).
         /// </summary>
         [ServerRpc]
         public void RequestGiveServerRpc(int templateId, int count, ServerRpcParams rpc = default)
         {
-            if (!DevCommandGate.IsAllowed)
+            if (!TryGetComponent(out PlayerIdentity identity) || !identity.ServerAuthorize(CommandAccessRules.Give))
             {
-                ClientRpcParams ownerOnly = new()
-                {
-                    Send = new ClientRpcSendParams { TargetClientIds = new[] { rpc.Receive.SenderClientId } },
-                };
-                DevCommandRefusedClientRpc(ownerOnly);
                 return;
             }
             if (count <= 0)
@@ -126,12 +121,6 @@ namespace Riftstorm.Game.Items
                 return;
             }
             TryAddItemServer(templateId, count);
-        }
-
-        [ClientRpc]
-        private void DevCommandRefusedClientRpc(ClientRpcParams rpcParams = default)
-        {
-            ConsoleLog.Warning(DevCommandGate.RefusedMessage);
         }
 
         /// <summary>

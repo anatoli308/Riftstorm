@@ -98,6 +98,9 @@ namespace Riftstorm.Game.UI.Character
         /// <summary>Breite der Stats-Spalte (begrenzt Label-Width).</summary>
         public int statsWidth = 170;
 
+        /// <summary>Hoehe der Stats-Spalte; laengerer Inhalt scrollt darin.</summary>
+        public int statsHeight = 348;
+
         /// <summary>Abstand zwischen den Bloecken der Stats-Spalte (Leben/Mana, Attribute, Kampfwerte).</summary>
         public int statsBlockSpacing = 15;
 
@@ -108,7 +111,7 @@ namespace Riftstorm.Game.UI.Character
         public int statButtonSize = 16;
 
         // ---------------------------------------------------------------------
-        // Progression (Klasse, Level, Titel, Erfahrung, Stat-Punkte)
+        // Progression (Titel, Level, Erfahrung, Stat-Punkte)
         // ---------------------------------------------------------------------
 
         /// <summary>X-Offset (von links) des Progressions-Blocks; Default unter der Charakter-Vorschau.</summary>
@@ -171,13 +174,6 @@ namespace Riftstorm.Game.UI.Character
         public float previewBackgroundG = 0.05f;
         public float previewBackgroundB = 0.07f;
         public float previewBackgroundA = 0.85f;
-
-        // ---------------------------------------------------------------------
-        // Input
-        // ---------------------------------------------------------------------
-
-        /// <summary>InputSystem-Binding zum Togglen des Panels.</summary>
-        public string toggleBinding = "<Keyboard>/c";
     }
 
     /// <summary>Einzelner Equipment-Slot mit Layout-Position.</summary>

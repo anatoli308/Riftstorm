@@ -134,6 +134,7 @@ namespace Tolik.Riftstorm.Runtime.ApplicationLifecycle
                 || relativePath.Equals("maps/maps.json", StringComparison.OrdinalIgnoreCase)
                 || relativePath.Equals("maps/parallax.json", StringComparison.OrdinalIgnoreCase)
                 || relativePath.Equals(CombatTuningLoader.RelativePath, StringComparison.OrdinalIgnoreCase)
+                || relativePath.Equals(ArmorModelCatalog.RelativePath, StringComparison.OrdinalIgnoreCase)
                 || relativePath.StartsWith(ProgressionLoader.SubFolder + "/", StringComparison.OrdinalIgnoreCase)
                 || relativePath.StartsWith("Art/interface/", StringComparison.OrdinalIgnoreCase)
                 || relativePath.StartsWith("Art/item_icons/", StringComparison.OrdinalIgnoreCase)

@@ -12,9 +12,13 @@ namespace Riftstorm.Tests
     /// </summary>
     public sealed class ProgressionTests
     {
-        private const int Paladin = 1;
-        private const int Mage = 2;
         private const int LearnableSpell = 500;
+
+        // Fester Testcharakter: unabhaengig von den Startwerten der ausgelieferten character.json.
+        private static readonly CharacterStart s_Start = new(
+            healthPerLevel: 75, manaPerLevel: 30, stats: new[] { 15, 10, 5, 5, 15, 8 },
+            startingStatPoints: 0, startingSkillPoints: 0,
+            startingSpells: new[] { 13, 10, 9 }, startingItems: System.Array.Empty<StartingItem>());
 
         private ProgressionTables m_Tables;
         private ProgressionRules m_Rules;
@@ -22,8 +26,7 @@ namespace Riftstorm.Tests
         [OneTimeSetUp]
         public void LoadShippedTables()
         {
-            m_Tables = ProgressionTables.FromJson(
-                ReadShipped(ProgressionLoader.LevelsFileName), ReadShipped(ProgressionLoader.ClassesFileName), Assert.Fail);
+            m_Tables = ProgressionTables.FromJson(ReadShipped(ProgressionLoader.LevelsFileName), Assert.Fail);
             m_Rules = ProgressionRules.Default;
         }
 
@@ -192,7 +195,7 @@ namespace Riftstorm.Tests
             Assert.That(progress.SpendStatPoint(PrimaryStat.Intelligence), Is.EqualTo(ProgressionResult.Ok));
             Assert.That(progress.SpendStatPoint(PrimaryStat.Intelligence), Is.EqualTo(ProgressionResult.Ok));
 
-            PlayerBaseValues values = m_Tables.BaseValues(m_Tables.FindClass(Paladin), 1, progress);
+            PlayerBaseValues values = m_Tables.BaseValues(s_Start, 1, progress);
             Assert.That(values.Intelligence, Is.EqualTo(7));
             Assert.That(values.Strength, Is.EqualTo(15));
             Assert.That(progress.StatPoints, Is.EqualTo(0));
@@ -260,20 +263,20 @@ namespace Riftstorm.Tests
         }
 
         [Test]
-        public void OnlyExecutableClassAbilitiesAreLearnable()
+        public void OnlyExecutableAbilitiesOfTheLearnableTabAreLearnable()
         {
-            SpellTemplate classAbility = new() { Entry = 990, AbilitiesTab = 1, Effect1 = SpellEffect.SchoolDamage };
+            SpellTemplate learnable = new() { Entry = 990, AbilitiesTab = 1, Effect1 = SpellEffect.SchoolDamage };
             SpellTemplate general = new() { Entry = 991, AbilitiesTab = 0, Effect1 = SpellEffect.SchoolDamage };
             SpellTemplate npcSpell = new() { Entry = 992, Effect1 = SpellEffect.SchoolDamage };
             SpellTemplate withoutEffect = new() { Entry = 993, AbilitiesTab = 1 };
 
-            Assert.That(SpellLearnRules.IsLearnable(classAbility), Is.True);
+            Assert.That(SpellLearnRules.IsLearnable(learnable), Is.True);
             Assert.That(SpellLearnRules.IsLearnable(general), Is.False);
             Assert.That(SpellLearnRules.IsLearnable(npcSpell), Is.False);
             Assert.That(SpellLearnRules.IsLearnable(withoutEffect), Is.False);
             Assert.That(SpellLearnRules.IsLearnable(null), Is.False);
             Assert.That(SpellLearnRules.HasRanks(new SpellTemplate { CanLevelUp = 1 }), Is.True);
-            Assert.That(SpellLearnRules.HasRanks(classAbility), Is.False);
+            Assert.That(SpellLearnRules.HasRanks(learnable), Is.False);
         }
 
         [Test]
@@ -309,7 +312,7 @@ namespace Riftstorm.Tests
         private CharacterProgress NewCharacter()
         {
             CharacterProgress progress = new(m_Tables, m_Rules);
-            progress.Reset(m_Tables.FindClass(Paladin));
+            progress.Reset(s_Start);
             return progress;
         }
 

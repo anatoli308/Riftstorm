@@ -22,9 +22,20 @@ namespace Riftstorm.Game.UI.Console.Commands
         string Name { get; }
 
         /// <summary>
-        /// Kurze Hilfetextzeile fuer <c>/help</c> oder bei falschem Aufruf.
+        /// Aufrufmuster mit Argumenten, z.B. <c>"/give &lt;entry|model&gt; [count]"</c>; erscheint
+        /// in <c>/help</c> und bei falschem Aufruf.
         /// </summary>
         string Usage { get; }
+
+        /// <summary>Einzeilige Beschreibung fuer <c>/help</c>.</summary>
+        string Description { get; }
+
+        /// <summary>
+        /// Kleinste Zugriffsstufe, die den Command benutzen darf. Massgeblich prueft der Server
+        /// (<see cref="Riftstorm.Gameplay.Access.CommandAccessRules"/>); die Konsole nutzt den Wert
+        /// fuer <c>/help</c> und eine fruehe Absage.
+        /// </summary>
+        Riftstorm.Gameplay.Access.GmLevel MinimumLevel { get; }
 
         /// <summary>
         /// Fuehrt den Command mit den uebergebenen Argumenten aus. Antworten

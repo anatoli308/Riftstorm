@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Riftstorm.Game.Npc;
+using Riftstorm.Gameplay.Combat;
 
 namespace Riftstorm.Game.Loot
 {
@@ -147,6 +148,9 @@ namespace Riftstorm.Game.Loot
     public static class LootRoller
     {
         private const float PercentToFactor = 0.01f;
+        private const double PercentScale = 100.0;
+        // Qualitaeten ueber dieser profitieren von Magic Find, je Stufe staerker.
+        private const int MagicFindBaseQuality = 2;
         private static readonly List<int> s_Potions = new();
 
         /// <summary>Rolls all drops of one kill.</summary>
@@ -155,14 +159,47 @@ namespace Riftstorm.Game.Loot
         /// <param name="rules">Drop rules.</param>
         /// <param name="random">Random numbers of this kill.</param>
         /// <param name="results">Receives the drops; cleared first.</param>
-        public static void Roll(in NpcLootSource source, LootTables tables, DropRules rules, DropRandom random, List<LootDrop> results)
+        /// <param name="magicFind">MagicFind stat of the player the drops are reserved for.</param>
+        /// <param name="goldFind">GoldFind stat of that player.</param>
+        public static void Roll(in NpcLootSource source, LootTables tables, DropRules rules, DropRandom random,
+            List<LootDrop> results, int magicFind = 0, int goldFind = 0)
         {
             results.Clear();
-            RollGold(source, rules, random, results);
-            RollGear(source, tables, rules, random, results);
+            RollGold(source, rules, random, results, goldFind);
+            RollGear(source, tables, rules, random, results, magicFind);
             RollPotion(source, tables, rules, random, results);
             RollJunk(source, tables, rules, random, results);
             RollCustom(source, tables, random, results);
+        }
+
+        /// <summary>
+        /// Weight of gear quality <paramref name="quality"/> with magic find: qualities 3 and above are
+        /// multiplied by <c>1 + magicFind/100 * (quality - 2) / magic_find_quality_divisor</c>, so the
+        /// share of every higher quality grows and the highest grows most.
+        /// </summary>
+        /// <param name="weight">Weight of the drop rules.</param>
+        /// <param name="quality">Gear quality.</param>
+        /// <param name="magicFind">MagicFind stat; 0 or less changes nothing.</param>
+        public static float MagicFindWeight(float weight, int quality, int magicFind)
+        {
+            if (magicFind <= 0 || quality <= MagicFindBaseQuality)
+            {
+                return weight;
+            }
+            float divisor = CombatTuning.Current.Stats.MagicFindQualityDivisor;
+            return weight * (1f + (magicFind * PercentToFactor * (quality - MagicFindBaseQuality) / divisor));
+        }
+
+        /// <summary>Gold of a drop with gold find: <c>amount x (1 + goldFind/100)</c>, rounded.</summary>
+        /// <param name="amount">Gold of the drop.</param>
+        /// <param name="goldFind">GoldFind stat; 0 or less changes nothing.</param>
+        public static int GoldWithFind(int amount, int goldFind)
+        {
+            if (amount <= 0 || goldFind <= 0)
+            {
+                return amount;
+            }
+            return (int)Math.Round(amount * (1.0 + goldFind / PercentScale), MidpointRounding.AwayFromZero);
         }
 
         /// <summary>
@@ -188,20 +225,21 @@ namespace Riftstorm.Game.Loot
             return oneLower && level > rules.MinItemLevel ? level - 1 : level;
         }
 
-        private static void RollGold(in NpcLootSource source, DropRules rules, DropRandom random, List<LootDrop> results)
+        private static void RollGold(in NpcLootSource source, DropRules rules, DropRandom random, List<LootDrop> results, int goldFind)
         {
             if (!random.Chance(rules.GoldChancePercent))
             {
                 return;
             }
-            int amount = GoldAmount(source, rules, random.Range(0, rules.GoldRandomExtraMax));
+            int amount = GoldWithFind(GoldAmount(source, rules, random.Range(0, rules.GoldRandomExtraMax)), goldFind);
             if (amount > 0)
             {
                 results.Add(LootDrop.OfGold(amount));
             }
         }
 
-        private static void RollGear(in NpcLootSource source, LootTables tables, DropRules rules, DropRandom random, List<LootDrop> results)
+        private static void RollGear(in NpcLootSource source, LootTables tables, DropRules rules, DropRandom random,
+            List<LootDrop> results, int magicFind)
         {
             int rolls = rules.GearRolls(source.Rank);
             float chance = rules.GearChancePercent(source.Rank);
@@ -209,7 +247,7 @@ namespace Riftstorm.Game.Loot
             {
                 if (random.Chance(chance))
                 {
-                    AddGear(source, PickQuality(source.Rank, rules, random), tables, rules, random, results);
+                    AddGear(source, PickQuality(source.Rank, rules, random, magicFind), tables, rules, random, results);
                 }
             }
             RollFixedQuality(source, source.GreenChance, 3, tables, rules, random, results);
@@ -227,17 +265,18 @@ namespace Riftstorm.Game.Loot
             }
         }
 
-        private static int PickQuality(LootRank rank, DropRules rules, DropRandom random)
+        /// <summary>Quality of one gear drop, picked by the weights of the rank shifted by magic find.</summary>
+        public static int PickQuality(LootRank rank, DropRules rules, DropRandom random, int magicFind)
         {
             float total = 0f;
             for (int quality = DropRules.MinGearQuality; quality <= DropRules.MaxGearQuality; quality++)
             {
-                total += rules.QualityWeight(rank, quality);
+                total += MagicFindWeight(rules.QualityWeight(rank, quality), quality, magicFind);
             }
             double pick = random.NextUnit() * total;
             for (int quality = DropRules.MinGearQuality; quality < DropRules.MaxGearQuality; quality++)
             {
-                pick -= rules.QualityWeight(rank, quality);
+                pick -= MagicFindWeight(rules.QualityWeight(rank, quality), quality, magicFind);
                 if (pick < 0.0)
                 {
                     return quality;

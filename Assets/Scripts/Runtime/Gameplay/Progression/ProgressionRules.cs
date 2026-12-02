@@ -13,7 +13,7 @@ namespace Riftstorm.Gameplay.Progression
         /// <summary>Highest rank the spell formulas support.</summary>
         public const int HighestSupportedSpellRank = 10;
 
-        private static readonly string[] s_DefaultSpendableStats = { "strength", "agility", "willpower", "intelligence", "courage" };
+        private static readonly string[] s_DefaultSpendableStats = { "strength", "agility", "willpower", "intelligence", "courage", "fortitude" };
         private static readonly int[] s_DefaultAlwaysKnownSpells = { 81, 82, 245, 273 };
         private static ProgressionRules s_Current;
 
@@ -40,9 +40,6 @@ namespace Riftstorm.Gameplay.Progression
 
         /// <summary>Skill points granted for every level gained.</summary>
         public int SkillPointsPerLevel { get; }
-
-        /// <summary>Skill points of a new level 1 character.</summary>
-        public int StartingSkillPoints { get; }
 
         /// <summary>Highest rank an ability can be raised to.</summary>
         public int MaxSpellRank { get; }
@@ -129,7 +126,6 @@ namespace Riftstorm.Gameplay.Progression
             const string root = TuningJson.RootGroup;
             StatPointsPerLevel = source.Int(root, "stat_points_per_level", 5, 0);
             SkillPointsPerLevel = source.Int(root, "skill_points_per_level", 1, 0);
-            StartingSkillPoints = source.Int(root, "starting_skill_points", 0, 0);
             MaxSpellRank = source.Int(root, "max_spell_rank", 10, 1, HighestSupportedSpellRank);
             ReadSpendableStats(source);
             m_AlwaysKnownSpells = source.IntList(root, "always_known_spells", s_DefaultAlwaysKnownSpells, 1);

@@ -25,7 +25,7 @@ namespace Riftstorm.Game.Bootstrap
     /// <see cref="PlayerMovement"/>, das selbst direkt am Prefab-Root sitzt.
     /// Geschlecht und Kopf kommen aus <see cref="PlayerIdentity"/>, die Ordner und
     /// Kopf-Atlanten aus <see cref="CharacterAppearance"/>. Auf dem Server wird der
-    /// frisch gespawnte Spieler ausserdem zum Level-1-Charakter der gewaehlten Klasse
+    /// frisch gespawnte Spieler ausserdem zum frischen Level-1-Charakter mit Startausruestung
     /// (<see cref="FreshCharacterSetup"/>).
     /// Auf einem reinen Dedicated Server werden weder Sprites noch Kamera erzeugt,
     /// auf Remote-Clients zwar Sprites (damit man andere Spieler sieht), aber
@@ -61,7 +61,7 @@ namespace Riftstorm.Game.Bootstrap
 
         /// <summary>
         /// Laeuft, nachdem alle NetworkBehaviours des Spielers gespawnt sind: erst dann stehen
-        /// Name, Geschlecht, Kopf und Klasse auf jedem Peer fest (auch auf einem Host).
+        /// Name, Geschlecht und Kopf auf jedem Peer fest (auch auf einem Host).
         /// </summary>
         protected override void OnNetworkPostSpawn()
         {
@@ -104,18 +104,15 @@ namespace Riftstorm.Game.Bootstrap
             m_BuildVersion++;
         }
 
-        /// <summary>Belegung des eigenen Charakters: gespeichert je Name, sonst die Start-Leiste seiner Klasse.</summary>
+        /// <summary>Belegung des eigenen Charakters: gespeichert je Name, sonst die Start-Leiste eines neuen Charakters.</summary>
         private void LoadOwnerActionBar()
         {
             if (!TryGetComponent(out PlayerSpellInput spellInput))
             {
                 return;
             }
-            ClassArchetype archetype = TryGetComponent(out PlayerProgression progression)
-                ? ProgressionTables.Current.FindClass(progression.ClassId)
-                : null;
-            int[] startingBar = StartingActionBar.Build(archetype, ProgressionRules.Current.AlwaysKnownSpells,
-                ItemCatalogLoader.GetTemplateOrNull, PlayerInputController.SpellSlotCount);
+            int[] startingBar = StartingActionBar.Build(CharacterStart.Current, ProgressionRules.Current.AlwaysKnownSpells,
+                PlayerInputController.SpellSlotCount);
             string characterName = m_Identity != null ? m_Identity.DisplayName : string.Empty;
             spellInput.LoadCharacterLoadout(characterName, startingBar);
         }

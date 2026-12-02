@@ -66,27 +66,27 @@
   },
 
   "mitigation": {
-    "_comment": "armor: reduction = armor / (armor + armor_constant_per_level * victim level). resist: reduction = resist / (resist + resist_constant). Both capped.",
-    "armor_constant_per_level": 400.0,
+    "_comment": "armor: reduction = armor / (armor + armor_constant_base + armor_constant_per_level * attacker level). resist: reduction = resist / (resist + resist_constant). Both capped.",
+    "armor_constant_base": 40.0,
+    "armor_constant_per_level": 15.0,
     "max_armor_reduction_percent": 75,
     "resist_constant": 100.0,
     "max_resist_reduction_percent": 75
   },
 
   "damage": {
-    "_comment": "variance_fraction 0.1 = +-10 % around the base damage when the spell names no variance of its own.",
+    "_comment": "variance_fraction 0.1 = +-10 % around the base damage when the spell names no variance of its own. Physical hits add attack power / .., hits with the ranged weapon ranged power / .., magic hits spell power / ..; a periodic tick gets that bonus divided by its number of ticks.",
     "variance_fraction": 0.1,
     "min_damage": 1,
-    "strength_per_physical_damage_point": 10,
-    "agility_per_ranged_damage_point": 14,
-    "intelligence_per_spell_damage_point": 20
+    "attack_power_per_damage_point": 10,
+    "ranged_power_per_damage_point": 14,
+    "spell_power_per_damage_point": 20
   },
 
   "healing": {
-    "_comment": "base heal = effect value + willpower / .. + intelligence / ..; heal crit = critical.base + spell crit + willpower / ..",
+    "_comment": "base heal = effect value + healing power / ..; heal crit = critical.base + spell crit + willpower / ..",
     "variance_fraction": 0.05,
-    "willpower_per_healing_point": 15,
-    "intelligence_per_healing_point": 30,
+    "healing_power_per_healing_point": 30,
     "willpower_per_heal_crit_percent": 40
   },
 
@@ -108,5 +108,29 @@
     "fallback_interval_ms": 2000,
     "min_interval_ms": 500,
     "min_speed_factor": 0.1
+  },
+
+  "attributes": {
+    "_comment": "What a point of a primary stat gives besides its chance bonuses above. 'x_per_y' = x for each point of y; 'y_per_x_point' = this many points of y give one x. Health and mana per point apply to players only. Mechanic resist: a hostile crowd-control aura is resisted outright with courage / courage_per_mechanic_resist_percent percent, capped.",
+    "attack_power_per_strength": 1,
+    "ranged_power_per_agility": 1,
+    "spell_power_per_intelligence": 1,
+    "healing_power_per_intelligence": 1,
+    "healing_power_per_willpower": 2,
+    "mana_per_willpower": 4,
+    "willpower_per_meditate_point": 2,
+    "health_per_fortitude": 6,
+    "fortitude_per_regeneration_point": 2,
+    "courage_per_mechanic_resist_percent": 10,
+    "max_mechanic_resist_percent": 50,
+    "courage_per_resist_all_point": 5
+  },
+
+  "stats": {
+    "_comment": "Bounds of the speed and find stats. Cast time = base / (1 + CastSpeed/100), not below min_hasted_cast_time_ms. Cooldown = base * (1 - CooldownReduction/100), reduction capped. MoveSpeed bonus capped. Magic find: weight of gear quality q >= 3 is multiplied by 1 + MagicFind/100 * (q - 2) / magic_find_quality_divisor.",
+    "min_hasted_cast_time_ms": 250,
+    "max_cooldown_reduction_percent": 40,
+    "max_move_speed_bonus_percent": 50,
+    "magic_find_quality_divisor": 4.0
   }
 }

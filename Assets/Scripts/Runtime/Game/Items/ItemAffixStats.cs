@@ -20,7 +20,7 @@ namespace Riftstorm.Game.Items
         }
 
         /// <summary>
-        /// Reports every stat bonus of both affix slots (prefix and suffix) of <paramref name="instance"/>.
+        /// Reports every stat bonus of all affix slots (prefixes and suffixes) of <paramref name="instance"/>.
         /// </summary>
         /// <param name="instance">Item instance; an empty one reports nothing.</param>
         /// <param name="findAffix">Resolves an affix id; <c>null</c> results are skipped.</param>
@@ -33,7 +33,7 @@ namespace Riftstorm.Game.Items
             }
             for (int affixSlot = 0; affixSlot < RarityRules.MaxAffixSlots; affixSlot++)
             {
-                (ushort affixId, byte score) = instance.GetAffix(affixSlot);
+                (int affixId, byte score) = instance.GetAffix(affixSlot);
                 ItemAffix affix = affixId != 0 ? findAffix(affixId) : null;
                 if (affix == null)
                 {

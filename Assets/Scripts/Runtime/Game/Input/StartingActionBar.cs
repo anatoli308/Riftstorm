@@ -1,14 +1,13 @@
 using System;
 using System.Collections.Generic;
-using Riftstorm.Game.Items;
 using Riftstorm.Gameplay.Progression;
 
 namespace Riftstorm.Game.Input
 {
     /// <summary>
-    /// Action bar of a character that has no saved loadout yet: the melee auto-attack, the ranged
-    /// auto-attack when the class starts with a ranged weapon, then the abilities of the class.
-    /// Also names the local storage key of a character's loadout.
+    /// Action bar of a character that has no saved loadout yet: the melee and the ranged
+    /// auto-attack, then the starting abilities of a new character. Also names the local storage
+    /// key of a character's loadout.
     /// </summary>
     public static class StartingActionBar
     {
@@ -27,47 +26,24 @@ namespace Riftstorm.Game.Input
         }
 
         /// <summary>Builds the bar; slots beyond the abilities stay empty (0).</summary>
-        /// <param name="archetype">Class of the character; <c>null</c> gives only the melee auto-attack.</param>
-        /// <param name="alwaysKnownSpells">Spells every character knows; they are not class abilities and stay off the bar.</param>
-        /// <param name="findTemplate">Resolves an item entry of the starting items.</param>
+        /// <param name="start">What a new character starts with.</param>
+        /// <param name="alwaysKnownSpells">Spells every character knows; apart from the two auto-attacks they stay off the bar.</param>
         /// <param name="slotCount">Number of slots to fill at most.</param>
-        public static int[] Build(ClassArchetype archetype, IReadOnlyList<int> alwaysKnownSpells,
-            Func<int, ItemTemplate> findTemplate, int slotCount)
+        public static int[] Build(CharacterStart start, IReadOnlyList<int> alwaysKnownSpells, int slotCount)
         {
             int[] bar = new int[slotCount];
             int next = 0;
             Add(bar, ref next, MeleeAttackSpell);
-            if (archetype == null)
+            Add(bar, ref next, RangedAttackSpell);
+            for (int index = 0; index < start.StartingSpells.Count; index++)
             {
-                return bar;
-            }
-            if (StartsWithRangedWeapon(archetype, findTemplate))
-            {
-                Add(bar, ref next, RangedAttackSpell);
-            }
-            for (int index = 0; index < archetype.StartingSpells.Count; index++)
-            {
-                int spell = archetype.StartingSpells[index];
+                int spell = start.StartingSpells[index];
                 if (!Contains(alwaysKnownSpells, spell))
                 {
                     Add(bar, ref next, spell);
                 }
             }
             return bar;
-        }
-
-        /// <summary>True when a starting item of the class goes into the ranged slot.</summary>
-        public static bool StartsWithRangedWeapon(ClassArchetype archetype, Func<int, ItemTemplate> findTemplate)
-        {
-            for (int index = 0; index < archetype.StartingItems.Count; index++)
-            {
-                ItemTemplate template = findTemplate(archetype.StartingItems[index].Item);
-                if (template != null && template.EquipType.ToEquipSlot() == EquipSlot.Ranged)
-                {
-                    return true;
-                }
-            }
-            return false;
         }
 
         private static void Add(int[] bar, ref int next, int spell)

@@ -73,11 +73,15 @@ namespace Riftstorm.Tests
         [Test]
         public void ChangedArmorConstant_ChangesTheArmorReduction()
         {
-            Assert.That(CombatFormulas.ApplyArmorReduction(1000, 400, 1), Is.EqualTo(500));
+            Assert.That(CombatFormulas.ApplyArmorReduction(1000, 55, 1), Is.EqualTo(500));
 
-            CombatTuning.Current = CombatTuning.FromJson("{\"mitigation\":{\"armor_constant_per_level\":1200}}", Ignore);
+            CombatTuning.Current = CombatTuning.FromJson("{\"mitigation\":{\"armor_constant_per_level\":125}}", Ignore);
 
-            Assert.That(CombatFormulas.ApplyArmorReduction(1000, 400, 1), Is.EqualTo(750));
+            Assert.That(CombatFormulas.ApplyArmorReduction(1000, 55, 1), Is.EqualTo(750));
+
+            CombatTuning.Current = CombatTuning.FromJson("{\"mitigation\":{\"armor_constant_base\":150}}", Ignore);
+
+            Assert.That(CombatFormulas.ApplyArmorReduction(1000, 55, 1), Is.EqualTo(750));
         }
 
         [Test]
@@ -140,7 +144,7 @@ namespace Riftstorm.Tests
             CombatTuning tuning = CombatTuning.FromJson(json, warnings.Add);
 
             Assert.That(tuning.DodgeAgilityPerPercent, Is.EqualTo(20));
-            Assert.That(tuning.ArmorConstantPerLevel, Is.EqualTo(400f));
+            Assert.That(tuning.ArmorConstantPerLevel, Is.EqualTo(15f));
             Assert.That(tuning.ResistConstant, Is.EqualTo(100f));
             Assert.That(tuning.MaxResistReductionPercent, Is.EqualTo(75));
             Assert.That(tuning.CritMultiplier, Is.EqualTo(2f));
@@ -227,6 +231,11 @@ namespace Riftstorm.Tests
             Assert.That(properties, Is.Not.Empty);
             foreach (PropertyInfo property in properties)
             {
+                if (property.PropertyType == typeof(StatTuning))
+                {
+                    AssertSameValues((StatTuning)property.GetValue(expected), (StatTuning)property.GetValue(actual));
+                    continue;
+                }
                 Assert.That(property.GetValue(actual), Is.EqualTo(property.GetValue(expected)), property.Name);
             }
         }

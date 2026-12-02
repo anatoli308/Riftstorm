@@ -74,6 +74,19 @@ namespace Riftstorm.Gameplay.Progression
             double rounded = Math.Round(Math.Round(share, NoiseDecimals), MidpointRounding.AwayFromZero);
             return (int)Math.Clamp(rounded, 1d, int.MaxValue);
         }
+
+        /// <summary>Kill experience raised by the ExperienceBonus stat: <c>experience x (1 + percent/100)</c>, rounded.</summary>
+        /// <param name="experience">Experience of the kill.</param>
+        /// <param name="bonusPercent">ExperienceBonus stat of the recipient; 0 or less changes nothing.</param>
+        public static int WithBonus(int experience, int bonusPercent)
+        {
+            if (experience <= 0 || bonusPercent <= 0)
+            {
+                return experience;
+            }
+            double raised = experience * (1d + bonusPercent / 100d);
+            return (int)Math.Clamp(Math.Round(Math.Round(raised, NoiseDecimals), MidpointRounding.AwayFromZero), 1d, int.MaxValue);
+        }
     }
 
     /// <summary>Health and mana a unit regains per regeneration tick.</summary>

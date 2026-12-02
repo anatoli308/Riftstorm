@@ -26,7 +26,7 @@
     },
 
     "gear_quality_weights_normal": {
-        "_comment": "Relative weights of the item quality of a successful roll: 2 common (white), 3 uncommon (green), 4 rare (blue), 5 epic (gold), 6 legendary (purple). Quality also sets the number of rolled affixes: 2 none, 3 one, 4-6 two.",
+        "_comment": "Relative weights of the item quality of a successful roll: 2 normal (white), 3 magic (green), 4 rare (blue), 5 epic (gold), 6 legendary (purple). Names and the number of rolled modifiers per quality are in _rarity.json.",
         "quality_2": 62,
         "quality_3": 28,
         "quality_4": 8,

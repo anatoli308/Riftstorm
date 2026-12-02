@@ -1,0 +1,17 @@
+{
+    "_comment": [
+        "Rarity tiers of item qualities 1..6: display name and how many modifiers (affixes) an equippable item rolls.",
+        "The roller picks the count uniformly in min_affixes..max_affixes, then splits it into prefixes and suffixes",
+        "within max_prefixes / max_suffixes (an item instance holds at most 3 of each). Two modifiers of one item never",
+        "share their primary stat. Names appear in tooltips. Keys starting with '_' are comments. A missing or invalid",
+        "value keeps the default in code (Riftstorm.Game.Items.RarityTiers) and logs one warning.",
+        "Server and clients must ship the same file."
+    ],
+
+    "quality_1": { "name": "Junk", "min_affixes": 0, "max_affixes": 0, "max_prefixes": 0, "max_suffixes": 0 },
+    "quality_2": { "name": "Normal", "min_affixes": 0, "max_affixes": 0, "max_prefixes": 0, "max_suffixes": 0 },
+    "quality_3": { "name": "Magic", "min_affixes": 1, "max_affixes": 2, "max_prefixes": 1, "max_suffixes": 1 },
+    "quality_4": { "name": "Rare", "min_affixes": 3, "max_affixes": 4, "max_prefixes": 3, "max_suffixes": 3 },
+    "quality_5": { "name": "Epic", "min_affixes": 4, "max_affixes": 5, "max_prefixes": 3, "max_suffixes": 3 },
+    "quality_6": { "name": "Legendary", "min_affixes": 6, "max_affixes": 6, "max_prefixes": 3, "max_suffixes": 3 }
+}

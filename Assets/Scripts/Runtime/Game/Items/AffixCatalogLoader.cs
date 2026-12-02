@@ -8,7 +8,9 @@ namespace Riftstorm.Game.Items
 {
     /// <summary>
     /// Lazy-static Cache fuer den D2-Affix-Katalog aus
-    /// <c>StreamingAssets/items/_affixes.json</c>.
+    /// <c>StreamingAssets/items/_affixes.json</c> (Export, unveraendert) plus
+    /// der Riftstorm-Ergaenzung <c>_affixes_riftstorm.json</c>, deren Eintraege
+    /// per Key hinzukommen oder ersetzen (Entries ab <see cref="RiftstormFirstEntry"/>).
     /// <para>
     /// Die Datei ist ein <c>Dictionary&lt;string entryId, ItemAffix&gt;</c>
     /// (Source-Parity). Beim Laden wird der String-Key in den
@@ -29,9 +31,16 @@ namespace Riftstorm.Game.Items
         private const string SubFolder = "items";
         private const string AffixesFileName = "_affixes.json";
 
+        /// <summary>File name of the Riftstorm affixes that are merged over the exported catalog.</summary>
+        public const string OverlayFileName = "_affixes_riftstorm.json";
+
+        /// <summary>First entry reserved for Riftstorm affixes; the export stays below it.</summary>
+        public const int RiftstormFirstEntry = 100000;
+
         private static Dictionary<int, ItemAffix> s_Affixes;
         private static List<int> s_PrefixIds;
         private static List<int> s_SuffixIds;
+        private static readonly Dictionary<int, AffixPool> s_Pools = new();
         private static bool s_LoadAttempted;
 
         /// <summary>Alle geladenen Affixe nach Entry-Id (int).</summary>
@@ -71,12 +80,73 @@ namespace Riftstorm.Game.Items
             return s_Affixes.TryGetValue(entry, out affix);
         }
 
+        /// <summary>
+        /// Families an item of <paramref name="itemLevel"/> can roll; levels outside the catalog's
+        /// bands use the nearest band. Built once per level.
+        /// </summary>
+        /// <param name="itemLevel">Level of the item.</param>
+        public static AffixPool PoolFor(int itemLevel)
+        {
+            EnsureLoaded();
+            int level = AffixPool.ClampLevel(s_Affixes.Values, itemLevel);
+            if (!s_Pools.TryGetValue(level, out AffixPool pool))
+            {
+                pool = AffixPool.Build(s_Affixes.Values, level);
+                s_Pools.Add(level, pool);
+            }
+            return pool;
+        }
+
+        /// <summary>Affix catalog from the text of an affix file (<c>{ "entry": { ... } }</c>); empty for <c>null</c>.</summary>
+        /// <param name="json">Text of <c>_affixes.json</c> or of the overlay.</param>
+        public static Dictionary<int, ItemAffix> Parse(string json)
+        {
+            Dictionary<string, ItemAffix> raw = string.IsNullOrWhiteSpace(json)
+                ? null
+                : JsonConvert.DeserializeObject<Dictionary<string, ItemAffix>>(json);
+            Dictionary<int, ItemAffix> result = new(raw?.Count ?? 0);
+            if (raw == null)
+            {
+                return result;
+            }
+            foreach (KeyValuePair<string, ItemAffix> kv in raw)
+            {
+                ItemAffix affix = kv.Value;
+                // Keys mit '_' sind Kommentare.
+                if (affix == null || kv.Key.StartsWith("_", System.StringComparison.Ordinal))
+                {
+                    continue;
+                }
+                if (affix.Entry <= 0 && int.TryParse(kv.Key, out int parsed))
+                {
+                    affix.Entry = parsed;
+                }
+                if (affix.Entry > 0)
+                {
+                    result[affix.Entry] = affix;
+                }
+            }
+            return result;
+        }
+
+        /// <summary>Adds the entries of <paramref name="overlay"/> to <paramref name="catalog"/>; an existing entry is replaced.</summary>
+        /// <param name="catalog">Catalog to change.</param>
+        /// <param name="overlay">Entries that win.</param>
+        public static void MergeOverlay(Dictionary<int, ItemAffix> catalog, Dictionary<int, ItemAffix> overlay)
+        {
+            foreach (KeyValuePair<int, ItemAffix> kv in overlay)
+            {
+                catalog[kv.Key] = kv.Value;
+            }
+        }
+
         /// <summary>Setzt den Cache zurueck. Fuer Tests oder Editor-Reload.</summary>
         public static void ResetCacheForTesting()
         {
             s_Affixes = null;
             s_PrefixIds = null;
             s_SuffixIds = null;
+            s_Pools.Clear();
             s_LoadAttempted = false;
         }
 
@@ -91,12 +161,13 @@ namespace Riftstorm.Game.Items
             s_LoadAttempted = true;
 
             string folder = Path.Combine(Application.streamingAssetsPath, SubFolder);
-            string path = Path.Combine(folder, AffixesFileName);
-            s_Affixes = LoadDictionary(path);
+            s_Pools.Clear();
+            s_Affixes = LoadDictionary(Path.Combine(folder, AffixesFileName));
+            MergeOverlay(s_Affixes, LoadDictionary(Path.Combine(folder, OverlayFileName)));
             BuildBuckets(s_Affixes, out s_PrefixIds, out s_SuffixIds);
         }
 
-        /// <summary>Laedt das Source-Affix-Dictionary (Key=String EntryId).</summary>
+        /// <summary>Laedt ein Affix-Dictionary (Key=String EntryId); leer, wenn die Datei fehlt oder kaputt ist.</summary>
         private static Dictionary<int, ItemAffix> LoadDictionary(string path)
         {
             if (!RuntimeContent.FileExists(path))
@@ -107,29 +178,7 @@ namespace Riftstorm.Game.Items
 
             try
             {
-                string json = RuntimeContent.ReadAllText(path);
-                Dictionary<string, ItemAffix> raw =
-                    JsonConvert.DeserializeObject<Dictionary<string, ItemAffix>>(json)
-                    ?? new Dictionary<string, ItemAffix>();
-
-                Dictionary<int, ItemAffix> result = new(raw.Count);
-                foreach (KeyValuePair<string, ItemAffix> kv in raw)
-                {
-                    ItemAffix affix = kv.Value;
-                    if (affix == null)
-                    {
-                        continue;
-                    }
-                    // Falls "entry" im Body fehlt, vom Key uebernehmen.
-                    if (affix.Entry <= 0 && int.TryParse(kv.Key, out int parsed))
-                    {
-                        affix.Entry = parsed;
-                    }
-                    if (affix.Entry > 0)
-                    {
-                        result[affix.Entry] = affix;
-                    }
-                }
+                Dictionary<int, ItemAffix> result = Parse(RuntimeContent.ReadAllText(path));
                 Debug.Log($"[{LogTag}] {result.Count} Affixe geladen aus {path}");
                 return result;
             }

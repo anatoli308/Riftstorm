@@ -335,7 +335,7 @@ namespace Riftstorm.Game.Npc
         /// <see cref="PlayDieClientRpc"/> gestoppt, damit endlose PSystems
         /// (<c>lifetime = -1</c>) nicht bis zum 8s-Cap weiter glitzern.
         /// </summary>
-        private GameObject m_ActiveCasterParticles;
+        private ParticleEmitterHandle m_ActiveCasterParticles;
 
         // Home-Position fuer Leash/Evade/Wander/Respawn. Wird beim Netcode-Spawn auf dem Server gesetzt.
         private Vector3 m_HomePosition;

@@ -5,8 +5,9 @@ namespace Riftstorm.Game.Items
 {
     /// <summary>
     /// Quality of an item template as the one rarity concept of the game: the template's
-    /// <c>quality</c> decides the colour and how many affixes an instance rolls.
-    /// 1 junk (grey), 2 common (white), 3 uncommon (green), 4 rare (blue), 5 epic (gold),
+    /// <c>quality</c> decides the colour, the base stat factor and, through <see cref="RarityTiers"/>,
+    /// the display name and how many modifiers an instance rolls.
+    /// 1 junk (grey), 2 normal (white), 3 magic (green), 4 rare (blue), 5 epic (gold),
     /// 6 legendary (purple).
     /// </summary>
     public static class ItemQuality
@@ -43,9 +44,16 @@ namespace Riftstorm.Game.Items
             };
         }
 
-        /// <summary>Number of affixes an item of <paramref name="quality"/> rolls: up to 2 none, 3 one, 4 and above two.</summary>
-        /// <param name="quality">Value of <see cref="ItemTemplate.Quality"/>.</param>
-        public static int AffixCount(int quality) => RarityRules.AffixCount(ToRarity(quality));
+        /// <summary>Lowest template quality that maps to <paramref name="rarity"/>; the roller reads its tier.</summary>
+        /// <param name="rarity">Rarity of an instance.</param>
+        public static int FromRarity(ItemRarity rarity) => rarity switch
+        {
+            ItemRarity.Legendary => Legendary,
+            ItemRarity.Epic => Epic,
+            ItemRarity.Rare => Rare,
+            ItemRarity.Magic => Uncommon,
+            _ => Common,
+        };
 
         /// <summary>Rarity of the template <paramref name="templateId"/>; common when it is unknown.</summary>
         /// <param name="templateId">Entry of the item template.</param>

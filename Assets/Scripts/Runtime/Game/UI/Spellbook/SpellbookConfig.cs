@@ -10,9 +10,6 @@ namespace Riftstorm.Game.UI.Spellbook
     [Serializable]
     public sealed class SpellbookConfig
     {
-        /// <summary>InputSystem-Binding zum Oeffnen und Schliessen.</summary>
-        public string toggleBinding = "<Keyboard>/p";
-
         /// <summary>Abstand des Panels vom linken Bildschirmrand.</summary>
         public float anchorLeft = 16f;
         /// <summary>Abstand des Panels vom oberen Bildschirmrand.</summary>

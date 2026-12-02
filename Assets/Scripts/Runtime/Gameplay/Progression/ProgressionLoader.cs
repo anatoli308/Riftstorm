@@ -6,9 +6,10 @@ using UnityEngine;
 namespace Riftstorm.Gameplay.Progression
 {
     /// <summary>
-    /// Loads <c>StreamingAssets/progression</c> (rules, levels, classes, appearance) into
+    /// Loads <c>StreamingAssets/progression</c> (rules, levels, character start, appearance) into
     /// <see cref="ProgressionRules.Current"/>, <see cref="ProgressionTables.Current"/>,
-    /// <see cref="CharacterAppearance.Current"/> and <see cref="CharacterOptions.Current"/> before the
+    /// <see cref="CharacterStart.Current"/>, <see cref="CharacterAppearance.Current"/> and
+    /// <see cref="CharacterOptions.Current"/> before the
     /// first scene, or in the browser as soon as the boot content is preloaded. Server and clients
     /// read the same files, because both derive a player's base values and body from them.
     /// </summary>
@@ -23,8 +24,8 @@ namespace Riftstorm.Gameplay.Progression
         /// <summary>File with the level table.</summary>
         public const string LevelsFileName = "levels.json";
 
-        /// <summary>File with the class archetypes.</summary>
-        public const string ClassesFileName = "classes.json";
+        /// <summary>File with what every new character starts with.</summary>
+        public const string CharacterFileName = "character.json";
 
         /// <summary>File with the genders and their heads.</summary>
         public const string AppearanceFileName = "appearance.json";
@@ -36,8 +37,16 @@ namespace Riftstorm.Gameplay.Progression
         {
             ProgressionRules.Current = LoadRules();
             ProgressionTables.Current = LoadTables();
+            CharacterStart.Current = LoadCharacterStart();
             CharacterAppearance.Current = LoadAppearance();
-            CharacterOptions.Current = CharacterAppearance.Current.ToOptions(ProgressionTables.Current);
+            CharacterOptions.Current = CharacterAppearance.Current.ToOptions();
+        }
+
+        /// <summary>Start values from the file; <see cref="CharacterStart.Default"/> when it is missing or broken.</summary>
+        public static CharacterStart LoadCharacterStart()
+        {
+            string json = TuningFile.ReadOrNull(SubFolder, CharacterFileName, LogTag);
+            return CharacterStart.FromJson(json, message => Debug.LogWarning($"[{LogTag}] {message}"));
         }
 
         /// <summary>Genders and heads from the file; <see cref="CharacterAppearance.Default"/> when it is missing or broken.</summary>
@@ -58,12 +67,11 @@ namespace Riftstorm.Gameplay.Progression
             return ProgressionRules.FromJson(json, message => Debug.LogWarning($"[{LogTag}] {RulesFileName}: {message}"));
         }
 
-        /// <summary>Level table and classes from the files; <see cref="ProgressionTables.Empty"/> parts when they are missing or broken.</summary>
+        /// <summary>Level table from the file; <see cref="ProgressionTables.Empty"/> when it is missing or broken.</summary>
         public static ProgressionTables LoadTables()
         {
             string levels = TuningFile.ReadOrNull(SubFolder, LevelsFileName, LogTag);
-            string classes = TuningFile.ReadOrNull(SubFolder, ClassesFileName, LogTag);
-            return ProgressionTables.FromJson(levels, classes, message => Debug.LogWarning($"[{LogTag}] {message}"));
+            return ProgressionTables.FromJson(levels, message => Debug.LogWarning($"[{LogTag}] {message}"));
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]

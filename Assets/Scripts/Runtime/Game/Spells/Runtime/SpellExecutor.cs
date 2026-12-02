@@ -241,9 +241,10 @@ namespace Riftstorm.Game.Spells
         private static void StartCooldowns(ICombatUnit caster, SpellTemplate spell)
         {
             if (!caster.IsPlayer || caster.Cooldowns == null) { return; }
-            if (spell.Cooldown > 0)
+            int cooldownMs = SpellTimings.CooldownMs(spell, caster);
+            if (cooldownMs > 0)
             {
-                caster.Cooldowns.StartCooldown(spell.Entry, spell.Cooldown, spell.CooldownCategory);
+                caster.Cooldowns.StartCooldown(spell.Entry, cooldownMs, spell.CooldownCategory);
             }
             if (SpellMechanicRules.IsAutoAttack(spell))
             {

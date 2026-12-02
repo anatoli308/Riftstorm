@@ -1,10 +1,9 @@
 using System;
 using Riftstorm.Game.Items;
 using Riftstorm.Game.UI;
-using Riftstorm.Game.UI.Console;
+using Riftstorm.Game.Input;
 using Unity.Netcode;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
 namespace Riftstorm.Game.UI.Inventory
@@ -53,7 +52,6 @@ namespace Riftstorm.Game.UI.Inventory
         private ItemSlotView[] m_Slots;
         private Label m_GoldLabel;
 
-        private InputAction m_ToggleAction;
         private bool m_Visible;
 
         private PlayerInventory m_BoundInventory;
@@ -82,23 +80,13 @@ namespace Riftstorm.Game.UI.Inventory
         private void OnEnable()
         {
             BuildVisualTree();
-            ApplyVisibility(false); // Inventar startet versteckt; Toggle via I-Taste.
-
-            // Code-erzeugte InputAction (mirror PlayerInputController Spell-Slots).
-            m_ToggleAction = new(name: "InventoryToggle", type: InputActionType.Button, binding: m_Config.toggleBinding);
-            m_ToggleAction.performed += OnToggleInventory;
-            m_ToggleAction.Enable();
+            ApplyVisibility(false); // Inventar startet versteckt.
+            EscapeChain.Register(this, EscapeStep.CloseWindows, () => m_Visible, () => ApplyVisibility(false));
         }
 
         private void OnDisable()
         {
-            if (m_ToggleAction != null)
-            {
-                m_ToggleAction.performed -= OnToggleInventory;
-                m_ToggleAction.Disable();
-                m_ToggleAction.Dispose();
-                m_ToggleAction = null;
-            }
+            EscapeChain.Unregister(this);
 
             UnbindLocalPlayer();
 
@@ -131,6 +119,10 @@ namespace Riftstorm.Game.UI.Inventory
 
         private void Update()
         {
+            if (GameInput.WasPressed(GameActions.ToggleInventory))
+            {
+                ApplyVisibility(!m_Visible);
+            }
             if (m_BoundInventory == null)
             {
                 TryBindLocalPlayer();
@@ -366,17 +358,8 @@ namespace Riftstorm.Game.UI.Inventory
         }
 
         // ---------------------------------------------------------------------
-        // Input
+        // Sichtbarkeit
         // ---------------------------------------------------------------------
-
-        private void OnToggleInventory(InputAction.CallbackContext _)
-        {
-            if (ChatFocusState.IsTyping)
-            {
-                return;
-            }
-            ApplyVisibility(!m_Visible);
-        }
 
         private void ApplyVisibility(bool visible)
         {

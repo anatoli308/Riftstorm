@@ -1,9 +1,7 @@
+using Riftstorm.Game.Input;
 using Riftstorm.Game.Progression;
-using Riftstorm.Game.UI.Character;
-using Riftstorm.Game.UI.Spellbook;
 using Riftstorm.Management.FontManagement;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
 namespace Riftstorm.Game.UI
@@ -28,8 +26,6 @@ namespace Riftstorm.Game.UI
         private readonly VisualElement m_Fill;
         private readonly Label m_Value;
         private readonly Label m_Hint;
-        private readonly string m_CharacterKey;
-        private readonly string m_SpellbookKey;
 
         private TooltipPanel m_Tooltip;
         private PlayerProgression m_Progression;
@@ -67,8 +63,6 @@ namespace Riftstorm.Game.UI
             UIFonts.Apply(m_Hint, UIFonts.Numeric);
             bar.Add(m_Hint);
 
-            m_CharacterKey = KeyName(CharacterConfigLoader.Load().toggleBinding);
-            m_SpellbookKey = KeyName(SpellbookConfigLoader.Load().toggleBinding);
             Refresh();
         }
 
@@ -109,8 +103,8 @@ namespace Riftstorm.Game.UI
         /// <summary>True once experience and points of the bound player are known on this peer.</summary>
         private bool HasData => m_Progression != null && m_Progression.HasOwnerData;
 
-        /// <summary>Writes fill, text and points hint from the bound progression; empty without data.</summary>
-        private void Refresh()
+        /// <summary>Writes fill, text and points hint from the bound progression and the current keys; empty without data.</summary>
+        public void Refresh()
         {
             if (!HasData)
             {
@@ -126,7 +120,8 @@ namespace Riftstorm.Game.UI
             m_Value.text = ProgressionHudText.ExperienceBar(m_Progression.Level, experience, toNextLevel);
 
             string hint = ProgressionHudText.UnspentPointsHint(
-                m_Progression.UnspentStatPoints, m_Progression.UnspentSkillPoints, m_CharacterKey, m_SpellbookKey);
+                m_Progression.UnspentStatPoints, m_Progression.UnspentSkillPoints,
+                KeyName(GameActions.ToggleCharacter), KeyName(GameActions.ToggleSpellbook));
             m_Hint.text = hint;
             m_Hint.style.display = hint.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
         }
@@ -143,25 +138,24 @@ namespace Riftstorm.Game.UI
             string description = ProgressionHudText.Experience(m_Progression.Experience, m_Progression.ExperienceToNextLevel);
             if (statPoints > 0)
             {
-                description += $"\n{ProgressionHudText.StatPoints(statPoints)} (character window, {m_CharacterKey})";
+                description += $"\n{ProgressionHudText.StatPoints(statPoints)} (character window, {KeyName(GameActions.ToggleCharacter)})";
             }
             if (skillPoints > 0)
             {
-                description += $"\n{ProgressionHudText.SkillPoints(skillPoints)} (spellbook, {m_SpellbookKey})";
+                description += $"\n{ProgressionHudText.SkillPoints(skillPoints)} (spellbook, {KeyName(GameActions.ToggleSpellbook)})";
             }
             m_Tooltip.Show(
-                ProgressionHudText.ClassAndLevel(m_Progression.ClassName, m_Progression.Level),
-                m_Progression.Title,
+                ProgressionHudText.TitleAndLevel(m_Progression.Title, m_Progression.Level),
+                string.Empty,
                 description,
                 m_Row.worldBound,
                 TooltipPlacement.Above);
         }
 
-        /// <summary>Display name of the key of an Input System binding path, e.g. <c>C</c>.</summary>
-        private static string KeyName(string bindingPath)
+        /// <summary>Display name of the key that currently triggers <paramref name="action"/>, e.g. <c>C</c>.</summary>
+        private static string KeyName(GameAction action)
         {
-            return InputControlPath.ToHumanReadableString(
-                bindingPath, InputControlPath.HumanReadableStringOptions.OmitDevice);
+            return InputChordText.ToDisplay(GameInput.Bindings.GetShown(action));
         }
     }
 }

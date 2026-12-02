@@ -31,7 +31,6 @@ namespace Tolik.Riftstorm.Runtime.Metagame
                 App.View.NameChanged += HandleNameChanged;
                 App.View.GenderSelected += HandleGenderSelected;
                 App.View.HeadSelected += HandleHeadSelected;
-                App.View.ClassSelected += HandleClassSelected;
                 App.View.MovementSchemeSelected += HandleMovementSchemeSelected;
                 App.View.WeatherEffectsSelected += HandleWeatherEffectsSelected;
             }
@@ -79,7 +78,6 @@ namespace Tolik.Riftstorm.Runtime.Metagame
                 App.View.NameChanged -= HandleNameChanged;
                 App.View.GenderSelected -= HandleGenderSelected;
                 App.View.HeadSelected -= HandleHeadSelected;
-                App.View.ClassSelected -= HandleClassSelected;
                 App.View.MovementSchemeSelected -= HandleMovementSchemeSelected;
                 App.View.WeatherEffectsSelected -= HandleWeatherEffectsSelected;
             }
@@ -105,16 +103,11 @@ namespace Tolik.Riftstorm.Runtime.Metagame
         void ShowCharacter(MetagameModel model, MetagameView view)
         {
             CharacterAppearance appearance = CharacterAppearance.Current;
-            IReadOnlyList<ClassArchetype> classes = ProgressionTables.Current.Classes;
 
             CharacterChoice character = model.Character;
             if (character.Gender < 0 || character.Gender >= appearance.Genders.Count)
             {
                 character.Gender = 0;
-            }
-            if (ClassIndex(classes, character.ClassId) < 0 && classes.Count > 0)
-            {
-                character.ClassId = classes[0].Id;
             }
             model.Character = character;
 
@@ -125,19 +118,12 @@ namespace Tolik.Riftstorm.Runtime.Metagame
             }
             view.SetGenders(labels);
 
-            labels = new List<string>(classes.Count);
-            for (int index = 0; index < classes.Count; index++)
-            {
-                labels.Add(classes[index].Name);
-            }
-            view.SetClasses(labels);
-
             view.SetName(character.Name);
             view.SetNameError(null);
             view.SetChoiceError(null);
             view.SelectGender(character.Gender);
             ShowHeads(model, view);
-            ShowClass(model, view);
+            view.SetStartSummary($"Every character starts with {CharacterStart.Current.SummaryLine()}.");
         }
 
         /// <summary>Lists the heads of the chosen gender and keeps the chosen head inside that list.</summary>
@@ -155,25 +141,6 @@ namespace Tolik.Riftstorm.Runtime.Metagame
             }
             view.SetHeads(labels);
             view.SelectHead(model.Character.Head);
-        }
-
-        void ShowClass(MetagameModel model, MetagameView view)
-        {
-            IReadOnlyList<ClassArchetype> classes = ProgressionTables.Current.Classes;
-            int index = ClassIndex(classes, model.Character.ClassId);
-            view.SelectClass(index, index >= 0 ? ClassSummaryText.Line(classes[index]) : string.Empty);
-        }
-
-        static int ClassIndex(IReadOnlyList<ClassArchetype> classes, int classId)
-        {
-            for (int index = 0; index < classes.Count; index++)
-            {
-                if (classes[index].Id == classId)
-                {
-                    return index;
-                }
-            }
-            return -1;
         }
 
         void HandleNameChanged(string playerName)
@@ -195,18 +162,6 @@ namespace Tolik.Riftstorm.Runtime.Metagame
             App.Model.Character.Head = head;
             App.View.SelectHead(head);
             App.View.SetChoiceError(null);
-        }
-
-        void HandleClassSelected(int classIndex)
-        {
-            IReadOnlyList<ClassArchetype> classes = ProgressionTables.Current.Classes;
-            if (classIndex < 0 || classIndex >= classes.Count)
-            {
-                return;
-            }
-            App.Model.Character.ClassId = classes[classIndex].Id;
-            App.View.SetChoiceError(null);
-            ShowClass(App.Model, App.View);
         }
 
         void HandleMovementSchemeSelected(MovementScheme scheme)

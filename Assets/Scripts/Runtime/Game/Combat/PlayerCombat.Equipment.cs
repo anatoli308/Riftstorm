@@ -3,8 +3,10 @@ using Riftstorm.Game.Combat.CombatStates;
 using Riftstorm.Game.Input;
 using Riftstorm.Game.Items;
 using Riftstorm.Game.Movement;
+using Riftstorm.Game.Player;
 using Riftstorm.Game.Spells;
 using Riftstorm.Game.World;
+using Riftstorm.Gameplay.Access;
 using Riftstorm.Gameplay.Combat;
 using Riftstorm.Gameplay.Combat.Spells.Visuals;
 using Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime;
@@ -140,6 +142,11 @@ namespace Riftstorm.Game.Combat
         [ServerRpc]
         private void RequestEquipWeaponServerRpc(FixedString64Bytes weaponId, ServerRpcParams _ = default)
         {
+            // Umgeht Items und Anlege-Regeln: nur mit Zugriffsstufe.
+            if (!TryGetComponent(out PlayerIdentity identity) || !identity.ServerAuthorize(CommandAccessRules.Weapon))
+            {
+                return;
+            }
             if (weaponId.Length == 0)
             {
                 return;
@@ -201,6 +208,10 @@ namespace Riftstorm.Game.Combat
         [ServerRpc]
         private void RequestEquipOffhandServerRpc(FixedString64Bytes offhandId, ServerRpcParams _ = default)
         {
+            if (!TryGetComponent(out PlayerIdentity identity) || !identity.ServerAuthorize(CommandAccessRules.Offhand))
+            {
+                return;
+            }
             // Leere Id = ausziehen. Direkt setzen, ohne Katalog-Lookup.
             if (offhandId.Length == 0)
             {

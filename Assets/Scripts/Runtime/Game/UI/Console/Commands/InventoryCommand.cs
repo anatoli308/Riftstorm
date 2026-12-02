@@ -1,5 +1,6 @@
 using System.Text;
 using Riftstorm.Game.Items;
+using Riftstorm.Gameplay.Access;
 using Unity.Netcode;
 
 namespace Riftstorm.Game.UI.Console.Commands
@@ -19,7 +20,13 @@ namespace Riftstorm.Game.UI.Console.Commands
         public string Name => "inventory";
 
         /// <inheritdoc/>
-        public string Usage => "/inventory  (listet alle belegten Slots)";
+        public string Usage => "/inventory";
+
+        /// <inheritdoc/>
+        public string Description => "List the items in your inventory with their slot numbers.";
+
+        /// <inheritdoc/>
+        public GmLevel MinimumLevel => CommandAccessRules.MinimumLevel(Name);
 
         /// <inheritdoc/>
         public void Execute(string[] args)

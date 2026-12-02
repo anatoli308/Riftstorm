@@ -9,7 +9,7 @@ using UnityEngine.UIElements;
 namespace Riftstorm.Game.UI.Character
 {
     /// <summary>
-    /// One attribute line of the character window: short name and effective value, and for a
+    /// One attribute line of the character window: name and effective value, and for a
     /// spendable primary stat a "+" button that is only visible while a stat point can be spent on it.
     /// </summary>
     internal sealed class CharacterStatRow
@@ -18,7 +18,6 @@ namespace Riftstorm.Game.UI.Character
         private const string BuffColor = "#50FF50";
         private const float ButtonFontSize = 12f;
 
-        private readonly string m_Prefix;
         private readonly StatId m_Stat;
         private readonly PrimaryStat? m_SpendStat;
         private readonly Label m_Value;
@@ -26,15 +25,13 @@ namespace Riftstorm.Game.UI.Character
 
         /// <summary>Builds the row as a child of <paramref name="parent"/>.</summary>
         /// <param name="parent">Container of the attribute rows.</param>
-        /// <param name="prefix">Short name with padding, e.g. <c>"STR  "</c>.</param>
-        /// <param name="stat">Stat whose value the row shows.</param>
+        /// <param name="stat">Stat whose name (<see cref="StatCatalog"/>) and value the row shows.</param>
         /// <param name="spendStat">Primary stat a point is spent on; <c>null</c> for a stat without points.</param>
         /// <param name="config">Layout of the character window.</param>
         /// <param name="onSpend">Called with <paramref name="spendStat"/> when the "+" button is clicked.</param>
-        public CharacterStatRow(VisualElement parent, string prefix, StatId stat, PrimaryStat? spendStat,
+        public CharacterStatRow(VisualElement parent, StatId stat, PrimaryStat? spendStat,
             CharacterConfig config, Action<PrimaryStat> onSpend)
         {
-            m_Prefix = prefix;
             m_Stat = stat;
             m_SpendStat = spendStat;
 
@@ -68,7 +65,7 @@ namespace Riftstorm.Game.UI.Character
         public void Refresh(UnitStats stats, PlayerProgression progression, StringBuilder scratch)
         {
             scratch.Clear();
-            scratch.Append(m_Prefix);
+            scratch.Append(StatCatalog.Name((int)m_Stat)).Append(' ');
             AppendModified(scratch, stats, m_Stat);
             m_Value.text = scratch.ToString();
 
@@ -89,16 +86,17 @@ namespace Riftstorm.Game.UI.Character
         /// <param name="sb">Builder of the line.</param>
         /// <param name="stats">Stats of the unit.</param>
         /// <param name="stat">Stat to show.</param>
-        public static void AppendModified(StringBuilder sb, UnitStats stats, StatId stat)
+        /// <param name="unit">Text right after the value, e.g. <c>"%"</c>; <c>null</c> for none.</param>
+        public static void AppendModified(StringBuilder sb, UnitStats stats, StatId stat, string unit = null)
         {
             stats.GetDisplayStat(stat, out int baseValue, out int effective);
             if (effective == baseValue)
             {
-                sb.Append(effective);
+                sb.Append(effective).Append(unit);
                 return;
             }
             int delta = effective - baseValue;
-            sb.Append("<color=").Append(delta < 0 ? DebuffColor : BuffColor).Append('>').Append(effective).Append(" (");
+            sb.Append("<color=").Append(delta < 0 ? DebuffColor : BuffColor).Append('>').Append(effective).Append(unit).Append(" (");
             if (delta > 0)
             {
                 sb.Append('+');

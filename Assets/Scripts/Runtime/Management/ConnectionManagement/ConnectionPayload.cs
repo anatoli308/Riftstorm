@@ -8,8 +8,9 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
     /// Data a client sends with its connection request: the version of its build and the
     /// character it wants to play. The server reads it during connection approval.
     /// <para>
-    /// Format: UTF-8 text, six fields separated by a line feed:
-    /// <c>version, "char1", name, gender, class id, head</c>; at most <see cref="MaxBytes"/> bytes.
+    /// Format: UTF-8 text, five fields separated by a line feed:
+    /// <c>version, "char2", name, gender, head</c>; at most <see cref="MaxBytes"/> bytes. A payload
+    /// of another layout (such as the older <c>char1</c> with a class id) is refused as malformed.
     /// </para>
     /// </summary>
     public static class ConnectionPayload
@@ -18,10 +19,10 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
         public const int MaxBytes = 256;
 
         /// <summary>Marks the layout of the fields after the version.</summary>
-        public const string CharacterFormat = "char1";
+        public const string CharacterFormat = "char2";
 
         private const char Separator = '\n';
-        private const int FieldCount = 6;
+        private const int FieldCount = 5;
         private const int MaxFieldValue = byte.MaxValue;
 
         private static readonly UTF8Encoding s_StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
@@ -36,7 +37,6 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
                 .Append(CharacterFormat).Append(Separator)
                 .Append(character.Name).Append(Separator)
                 .Append(character.Gender.ToString(CultureInfo.InvariantCulture)).Append(Separator)
-                .Append(character.ClassId.ToString(CultureInfo.InvariantCulture)).Append(Separator)
                 .Append(character.Head.ToString(CultureInfo.InvariantCulture));
             return s_StrictUtf8.GetBytes(text.ToString());
         }
@@ -74,12 +74,11 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
             version = fields[0];
             if (fields.Length != FieldCount || fields[1] != CharacterFormat
                 || !TryField(fields[3], out int gender)
-                || !TryField(fields[4], out int classId)
-                || !TryField(fields[5], out int head))
+                || !TryField(fields[4], out int head))
             {
                 return false;
             }
-            character = new CharacterChoice(fields[2], gender, classId, head);
+            character = new CharacterChoice(fields[2], gender, head);
             return true;
         }
 

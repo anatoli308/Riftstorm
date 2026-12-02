@@ -1,7 +1,7 @@
 {
   "panelWidth": 437,
   "panelHeight": 523,
-  "anchorRight": 48,
+  "anchorRight": 80,
   "anchorBottom": 240,
 
   "columns": 7,
@@ -27,8 +27,6 @@
   "goldIconTexture": "item_icons/icon_item_coin01",
   "goldIconSize": 28,
   "goldIconSpacing": 6,
-
-  "toggleBinding": "<Keyboard>/i",
 
   "itemIconKeyPrefix": "item_icons/"
 }

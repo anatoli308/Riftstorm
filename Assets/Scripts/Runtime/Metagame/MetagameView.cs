@@ -10,7 +10,7 @@ namespace Tolik.Riftstorm.Runtime.Metagame
 {
     /// <summary>
     /// UI root for the metagame scene. Loads the ConnectScreen UIDocument with the character
-    /// creation form (name, body, head, class, server), exposes the form to the controller,
+    /// creation form (name, body, head, server), exposes the form to the controller,
     /// renders field and status messages and hosts the Settings panel that replaces the form
     /// while it is open. It decides nothing: the controller validates and connects.
     /// </summary>
@@ -32,9 +32,6 @@ namespace Tolik.Riftstorm.Runtime.Metagame
         /// <summary>Raised with the index of the head the user picked.</summary>
         public event Action<int> HeadSelected;
 
-        /// <summary>Raised with the list index of the class the user picked.</summary>
-        public event Action<int> ClassSelected;
-
         /// <summary>Raised when the user picks a movement scheme in the Settings panel.</summary>
         public event Action<MovementScheme> MovementSchemeSelected;
 
@@ -46,14 +43,13 @@ namespace Tolik.Riftstorm.Runtime.Metagame
         TextField m_NameField;
         Label m_NameError;
         Label m_ChoiceError;
-        Label m_ClassSummary;
+        Label m_StartSummary;
         VisualElement m_HeadSection;
         Button m_PlayButton;
         Label m_StatusLabel;
 
         OptionButtonGroup m_Genders;
         OptionButtonGroup m_Heads;
-        OptionButtonGroup m_Classes;
 
         VisualElement m_ConnectPanel;
         VisualElement m_SettingsPanel;
@@ -79,17 +75,15 @@ namespace Tolik.Riftstorm.Runtime.Metagame
             m_NameField = root.Q<TextField>("name-field");
             m_NameError = root.Q<Label>("name-error");
             m_ChoiceError = root.Q<Label>("choice-error");
-            m_ClassSummary = root.Q<Label>("class-summary");
+            m_StartSummary = root.Q<Label>("start-summary");
             m_HeadSection = root.Q<VisualElement>("head-section");
             m_PlayButton = root.Q<Button>("connect-button");
             m_StatusLabel = root.Q<Label>("status-label");
 
             m_Genders = new OptionButtonGroup(root.Q<VisualElement>("gender-options"));
             m_Heads = new OptionButtonGroup(root.Q<VisualElement>("head-options"));
-            m_Classes = new OptionButtonGroup(root.Q<VisualElement>("class-options"));
             m_Genders.Selected += OnGenderSelected;
             m_Heads.Selected += OnHeadSelected;
-            m_Classes.Selected += OnClassSelected;
 
             m_ConnectPanel = root.Q<VisualElement>("panel");
             m_SettingsPanel = root.Q<VisualElement>("settings-panel");
@@ -156,7 +150,7 @@ namespace Tolik.Riftstorm.Runtime.Metagame
             UIFonts.Apply(m_MovementHint, UIFonts.Small);
             UIFonts.Apply(m_WeatherOnButton, UIFonts.Body);
             UIFonts.Apply(m_WeatherOffButton, UIFonts.Body);
-            UIFonts.Apply(m_ClassSummary, UIFonts.Small);
+            UIFonts.Apply(m_StartSummary, UIFonts.Small);
             UIFonts.Apply(m_StatusLabel, UIFonts.Small);
 
             root.Query<Label>(className: "field-label").ForEach(label => UIFonts.Apply(label, UIFonts.Small));
@@ -171,7 +165,6 @@ namespace Tolik.Riftstorm.Runtime.Metagame
             {
                 m_Genders.Selected -= OnGenderSelected;
                 m_Heads.Selected -= OnHeadSelected;
-                m_Classes.Selected -= OnClassSelected;
             }
             m_NameField?.UnregisterValueChangedCallback(OnNameFieldChanged);
             if (m_PlayButton != null)
@@ -228,23 +221,19 @@ namespace Tolik.Riftstorm.Runtime.Metagame
         /// <summary>Highlights the chosen head.</summary>
         public void SelectHead(int index) => m_Heads?.Select(index);
 
-        /// <summary>Shows the classes to choose from.</summary>
-        public void SetClasses(IReadOnlyList<string> names) => m_Classes?.SetOptions(names);
-
-        /// <summary>Highlights the chosen class and shows its one-line summary.</summary>
-        public void SelectClass(int index, string summary)
+        /// <summary>Shows the line that tells what a new character starts with.</summary>
+        public void SetStartSummary(string summary)
         {
-            m_Classes?.Select(index);
-            if (m_ClassSummary != null)
+            if (m_StartSummary != null)
             {
-                m_ClassSummary.text = summary ?? string.Empty;
+                m_StartSummary.text = summary ?? string.Empty;
             }
         }
 
         /// <summary>Message under the name field; empty clears it.</summary>
         public void SetNameError(string message) => SetText(m_NameError, message);
 
-        /// <summary>Message under the body and class controls; empty clears it.</summary>
+        /// <summary>Message under the body controls; empty clears it.</summary>
         public void SetChoiceError(string message) => SetText(m_ChoiceError, message);
 
         // ---- Server ----
@@ -342,7 +331,6 @@ namespace Tolik.Riftstorm.Runtime.Metagame
 
         void OnHeadSelected(int index) => HeadSelected?.Invoke(index);
 
-        void OnClassSelected(int index) => ClassSelected?.Invoke(index);
 
         void OnPlayButtonClicked() => PlayClicked?.Invoke();
 

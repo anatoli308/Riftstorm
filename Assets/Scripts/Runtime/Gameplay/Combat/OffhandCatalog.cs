@@ -52,6 +52,13 @@ namespace Riftstorm.Gameplay.Combat
             }
         }
 
+        /// <summary>Katalog aus dem Text der <c>offhand_items.json</c>; wirft <see cref="JsonException"/> bei kaputtem JSON.</summary>
+        /// <param name="json">Inhalt der Datei.</param>
+        public static OffhandCatalog FromJson(string json)
+        {
+            return new OffhandCatalog(JsonConvert.DeserializeObject<OffhandCatalogDef>(json));
+        }
+
         /// <summary>
         /// Sucht ein Offhand-Item per Id. Liefert <c>false</c>, wenn nicht vorhanden.
         /// </summary>

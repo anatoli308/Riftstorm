@@ -1,4 +1,5 @@
 using Riftstorm.Game.Combat;
+using Riftstorm.Gameplay.Combat;
 
 namespace Riftstorm.Game.Spells
 {
@@ -17,10 +18,17 @@ namespace Riftstorm.Game.Spells
             ICombatUnit caster = context.Caster;
             ICombatUnit target = context.Target;
             if (target.Auras == null) { return; }
-            if ((AuraType)context.Effect.Data1 == AuraType.InflictMechanic
-                && target.Auras.HasMechanicImmunity((Mechanic)context.Effect.Data2))
+            if ((AuraType)context.Effect.Data1 == AuraType.InflictMechanic)
             {
-                return;
+                if (target.Auras.HasMechanicImmunity((Mechanic)context.Effect.Data2))
+                {
+                    return;
+                }
+                if (ResistsHostileMechanic(context))
+                {
+                    target.ApplyDamageInfo(new DamageInfo { HitResult = HitResult.Resist }, caster);
+                    return;
+                }
             }
 
             bool landsWithCharge = !ReferenceEquals(caster, target)
@@ -32,6 +40,24 @@ namespace Riftstorm.Game.Spells
                 return;
             }
             target.Auras.ApplyAuraFromSpell(caster, context.Spell, context.Effect.Index);
+        }
+
+        /// <summary>
+        /// True, wenn das Ziel die feindliche Mechanik dieses Slots mit seinem Courage-Wurf ganz
+        /// abwehrt (<see cref="DerivedStatRules.ResistsMechanic"/>). Eigene und positive Auren wuerfeln nicht.
+        /// </summary>
+        private static bool ResistsHostileMechanic(in SpellEffectContext context)
+        {
+            if (context.Effect.Positive || ReferenceEquals(context.Caster, context.Target))
+            {
+                return false;
+            }
+            IUnitStats targetStats = context.Target.Stats;
+            if (targetStats == null || DerivedStatRules.MechanicResistChance(targetStats.Courage) <= 0)
+            {
+                return false;
+            }
+            return DerivedStatRules.ResistsMechanic(targetStats.Courage, CombatFormulas.Roll100());
         }
 
         // Eigene Methode, damit nur der Charge-Fall ein Closure-Objekt anlegt.

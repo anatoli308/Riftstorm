@@ -93,6 +93,18 @@ namespace Riftstorm.Game.Player
 
         private float m_HeadHeight = k_DefaultHeadHeight;
         private NpcController m_Npc;
+        private float m_OverlayTopGuiY;
+        private int m_OverlayFrame = -1;
+
+        /// <summary>
+        /// Top edge of the drawn stack (name, health bar, cast bar) in GUI pixels. False when the
+        /// tag was not drawn in this or the previous frame, e.g. off screen or hidden.
+        /// </summary>
+        public bool TryGetOverlayTop(out float guiY)
+        {
+            guiY = m_OverlayTopGuiY;
+            return Time.frameCount - m_OverlayFrame <= 1;
+        }
 
         /// <summary>
         /// Sets how far above the anchor (the feet) the overlay starts, in world units. NPC models
@@ -311,7 +323,8 @@ namespace Riftstorm.Game.Player
             {
                 return;
             }
-            if (string.IsNullOrEmpty(m_CachedName))
+            // IMGUI liegt ueber den UI-Toolkit-Panels und wuerde das Spielmenue ueberdecken.
+            if (string.IsNullOrEmpty(m_CachedName) || Riftstorm.Game.Input.GameInput.MenuOpen)
             {
                 return;
             }
@@ -464,7 +477,8 @@ namespace Riftstorm.Game.Player
             // The name sits directly above the head and never moves; the health bar stacks above
             // the name and the cast bar above that, so no bar ever covers the sprite.
             float stackTop = DrawHealthBar(rect, isLocalPlayer, scale);
-            DrawCastBar(rect, stackTop, scale);
+            m_OverlayTopGuiY = DrawCastBar(rect, stackTop, scale);
+            m_OverlayFrame = Time.frameCount;
 
             // Klick auf das Label selektiert die Einheit (source-aequivalent zum
             // Overhead-Klick im SoF-Client). Manueller MouseDown-Hit-Test \u2014 kein
@@ -585,14 +599,15 @@ namespace Riftstorm.Game.Player
         /// <param name="nameRect">Rect of the name label; the bar is centred on it.</param>
         /// <param name="stackTop">Top edge of the name or health bar below this bar.</param>
         /// <param name="scale">HUD scale for the pixel sizes of the config.</param>
-        private void DrawCastBar(Rect nameRect, float stackTop, float scale)
+        /// <returns>Top edge of the stack: the cast bar when one is drawn, otherwise <paramref name="stackTop"/>.</returns>
+        private float DrawCastBar(Rect nameRect, float stackTop, float scale)
         {
             if (m_CastBarView == null)
             {
                 m_CastBarView = GetComponent<NpcCastBarView>();
                 if (m_CastBarView == null)
                 {
-                    return; // Keine NPC-Cast-Bar an dieser Einheit (z. B. Spieler).
+                    return stackTop; // Keine NPC-Cast-Bar an dieser Einheit (z. B. Spieler).
                 }
             }
 
@@ -603,7 +618,7 @@ namespace Riftstorm.Game.Player
                     out Texture2D fill,
                     out GUIStyle nameStyle))
             {
-                return;
+                return stackTop;
             }
 
             NameTagConfig cfg = NameTagConfigLoader.Load();
@@ -626,6 +641,7 @@ namespace Riftstorm.Game.Player
             {
                 GUI.Label(bgRect, spellName, nameStyle);
             }
+            return barTop;
         }
 
         /// <summary>

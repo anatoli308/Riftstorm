@@ -1,0 +1,31 @@
+{
+  "_comment": "What every new character starts with. There are no classes: a character is shaped by the stat points and abilities its player chooses. Keys starting with '_' are documentation. A missing or broken file keeps the same values built into the code (CharacterStart) and logs a warning.",
+
+  "_comment_vitals": "Maximum health = health_per_level x level x vitals_factor of the level (levels.json), rounded; mana likewise.",
+  "health_per_level": 55,
+  "mana_per_level": 50,
+
+  "_comment_stats": "Base primary stats at every level, before spent stat points, equipment and auras.",
+  "stats": {"strength": 5, "agility": 5, "willpower": 5, "intelligence": 5, "courage": 5, "fortitude": 5},
+
+  "_comment_points": "Unspent points of a new level 1 character. Points per level gained are in rules.json.",
+  "starting_stat_points": 25,
+  "starting_skill_points": 3,
+
+  "_comment_spells": "Abilities known at rank 1 from the start, in addition to always_known_spells of rules.json.",
+  "starting_spells": [],
+
+  "_comment_items": "Handed out in this order: an equippable item is equipped when its slot is still free, everything else goes into the inventory.",
+  "starting_items": [
+    {"item": 16, "count": 1, "_name": "Shirt"},
+    {"item": 14, "count": 1, "_name": "Pants"},
+    {"item": 15, "count": 1, "_name": "Shoes"},
+    {"item": 13, "count": 1, "_name": "Handwraps"},
+    {"item": 18, "count": 1, "_name": "Blade"},
+    {"item": 17, "count": 1, "_name": "Barricade"},
+    {"item": 19, "count": 1, "_name": "Shortbow"},
+    {"item": 23, "count": 1, "_name": "Staff"},
+    {"item": 1, "count": 5, "_name": "Minor Life Potion"},
+    {"item": 7, "count": 5, "_name": "Minor Mana Potion"}
+  ]
+}

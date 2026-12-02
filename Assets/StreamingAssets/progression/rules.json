@@ -1,14 +1,13 @@
 {
   "_comment": "Rules of character progression. Keys starting with '_' are documentation. A missing or invalid value keeps the default in code (ProgressionRules) and logs one warning.",
 
-  "_comment_points": "Points a character gets for every level gained, the skill points a new character starts with and the highest rank an ability can reach (a rank is also capped by the character level).",
+  "_comment_points": "Points a character gets for every level gained and the highest rank an ability can reach (a rank is also capped by the character level). The points of a new character are in character.json.",
   "stat_points_per_level": 5,
   "skill_points_per_level": 1,
-  "starting_skill_points": 0,
   "max_spell_rank": 10,
 
-  "_comment_spendable_stats": "Primary stats a stat point can be spent on (+1 each): strength, agility, willpower, intelligence, courage.",
-  "spendable_stats": ["strength", "agility", "willpower", "intelligence", "courage"],
+  "_comment_spendable_stats": "Primary stats a stat point can be spent on (+1 each): strength, agility, willpower, intelligence, courage, fortitude.",
+  "spendable_stats": ["strength", "agility", "willpower", "intelligence", "courage", "fortitude"],
 
   "experience": {
     "_comment": "Kill experience = kill_exp of the NPC level (levels.json) x rank multiplier x level multiplier / number of recipients. difference = NPC level - player level. difference <= -grey_level_difference: nothing. Negative: max(min_multiplier, 1 + penalty_per_level_below x difference). Positive: min(max_bonus_multiplier, 1 + bonus_per_level_above x difference). Recipients are the living players that fought the NPC within share_range_cells (map cells).",

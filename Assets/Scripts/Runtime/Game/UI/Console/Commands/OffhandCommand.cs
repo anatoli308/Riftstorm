@@ -1,5 +1,6 @@
 using System.Text;
 using Riftstorm.Game.Combat;
+using Riftstorm.Gameplay.Access;
 using Riftstorm.Gameplay.Combat;
 using Tolik.Riftstorm.Runtime.ApplicationLifecycle;
 using Unity.Netcode;
@@ -25,10 +26,16 @@ namespace Riftstorm.Game.UI.Console.Commands
         private const int k_PreviewIdCount = 12;
 
         /// <inheritdoc/>
-        public string Name => "offhand";
+        public string Name => CommandAccessRules.Offhand;
 
         /// <inheritdoc/>
-        public string Usage => "/offhand <id|none>  (e.g. /offhand buckler)";
+        public string Usage => "/offhand <id|none>";
+
+        /// <inheritdoc/>
+        public string Description => "Hold an off-hand of the off-hand catalog without an item, e.g. /offhand buckler.";
+
+        /// <inheritdoc/>
+        public GmLevel MinimumLevel => CommandAccessRules.MinimumLevel(Name);
 
         /// <inheritdoc/>
         public void Execute(string[] args)

@@ -117,23 +117,21 @@ namespace Riftstorm.Gameplay.Progression
         }
 
         /// <summary>
-        /// Starts a new level 1 character: starting skill points, no stat points, and the always
-        /// known abilities plus the starting abilities of <paramref name="archetype"/> at rank 1.
+        /// Starts a new level 1 character: the starting stat and skill points of
+        /// <paramref name="start"/>, nothing spent, and the always known abilities plus its
+        /// starting abilities at rank 1.
         /// </summary>
-        /// <param name="archetype">Class of the character; <c>null</c> adds no class abilities.</param>
-        public void Reset(ClassArchetype archetype)
+        /// <param name="start">What a new character starts with.</param>
+        public void Reset(CharacterStart start)
         {
             Level = 1;
             Experience = 0;
-            StatPoints = 0;
-            SkillPoints = m_Rules.StartingSkillPoints;
+            StatPoints = start.StartingStatPoints;
+            SkillPoints = start.StartingSkillPoints;
             System.Array.Clear(m_SpentPoints, 0, m_SpentPoints.Length);
             m_SpellRanks.Clear();
             AddAtFirstRank(m_Rules.AlwaysKnownSpells);
-            if (archetype != null)
-            {
-                AddAtFirstRank(archetype.StartingSpells);
-            }
+            AddAtFirstRank(start.StartingSpells);
         }
 
         /// <summary>

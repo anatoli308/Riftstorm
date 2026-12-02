@@ -56,7 +56,7 @@ namespace Riftstorm.Game.Items
         [JsonProperty("required_level")]
         public int RequiredLevel { get; set; }
 
-        /// <summary>Klassen-Bitmaske; 0 = alle Klassen.</summary>
+        /// <summary>Klassen-Id der Quelldaten (nur an den Folianten gesetzt); ohne Wirkung, es gibt keine Klassen.</summary>
         [JsonProperty("required_class")]
         public int RequiredClass { get; set; }
 

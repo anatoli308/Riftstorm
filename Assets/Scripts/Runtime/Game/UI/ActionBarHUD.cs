@@ -1,8 +1,12 @@
-using Riftstorm.Management.FontManagement;
+using Riftstorm.Core.Settings;
 using Riftstorm.Game.Combat;
 using Riftstorm.Game.Input;
+using Riftstorm.Game.Items;
 using Riftstorm.Game.Progression;
 using Riftstorm.Game.Spells;
+using Riftstorm.Game.UI.ActionBar;
+using Riftstorm.Game.UI.Inventory;
+using Tolik.Riftstorm.Runtime.ApplicationLifecycle;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -10,62 +14,42 @@ using UnityEngine.UIElements;
 namespace Riftstorm.Game.UI
 {
     /// <summary>
-    /// WoW-Style Action-Bar-HUD: eine horizontale Bar unten in der Mitte
-    /// (<see cref="PlayerSpellInput.SlotCount"/> Slots: Hotkeys 1..0 und ganz rechts
-    /// der Rechtsklick-Slot, dazu eine duenne XP-Bar) sowie zwei vertikale Bars am
-    /// rechten Bildrand (je <see cref="RightSlotCount"/> Slots, rein dekorativ).
+    /// Action-Bar-HUD des lokalen Spielers: die untere Bar (Zahlenreihe plus Maus-Slot, darin die
+    /// XP-Bar) und die vertikale Bar am rechten Bildrand. Diese Klasse setzt nur zusammen: die Bars
+    /// baut <see cref="ActionBarView"/>, einen Slot zeigt <see cref="ActionSlotView"/>, Cooldowns
+    /// und Slot-Zustaende haelt <see cref="ActionBarSlotUpdater"/> aktuell, die Belegung gehoert
+    /// <see cref="PlayerSpellInput"/>.
     /// <para>
-    /// Untere Slots werden zur Laufzeit an die Spell-Loadout-Eintraege aus
-    /// <see cref="PlayerSpellInput.SlotEntries"/> des lokalen Spielers gebunden
-    /// und zeigen pro Slot: Spell-Icon (aus <see cref="SpellTemplate.Icon"/>),
-    /// vertikaler Cooldown-Sweep (WoW-Klassik: dunkler Overlay schrumpft von
-    /// 100% auf 0% Hoehe) und Restzeit-Label in Sekunden. GCD wird ueberlagert:
-    /// pro Slot wird das Maximum aus Spell-CD und Global-CD angezeigt (LoL/WoW-Konvention).
-    /// </para>
-    /// <para>
-    /// Belegung: Spells werden aus dem Spellbook auf einen Slot gezogen
-    /// (<see cref="TryGetSlotAt"/> + <see cref="AssignSpell"/>). Innerhalb der Bar
-    /// tauscht Ziehen zwei Slots; Loslassen ausserhalb leert den Slot.
-    /// </para>
-    /// <para>
-    /// Bar-Hintergruende und XP-Fill stammen aus <see cref="HudConfig"/>
-    /// (Texturen <c>actionbar_base</c> und <c>xp_bar</c>). Spell-Icons loest
-    /// <see cref="SpellIcons"/> auf.
-    /// </para>
-    /// <para>
-    /// Cooldowns liegen server-authoritativ in <see cref="CooldownManager"/>
-    /// auf <see cref="UnitStats"/> (Zugriff via <see cref="ICombatUnit.Cooldowns"/>).
-    /// Im Host- oder Client-Host-Modus ist dieser Container fuer den lokalen
-    /// Spieler direkt lesbar; pure Remote-Clients ohne Sync-Layer sehen 0-Werte
-    /// — ein separater Netcode-Pass fuer Cooldown-Replikation ist out of scope.
+    /// Bedienung: Linksklick loest einen Slot aus wie seine Taste. Ziehen tauscht zwei Slots (auch
+    /// ueber die Bars hinweg), Loslassen neben den Bars leert den Slot; gezogen wird nur bei offener
+    /// Sperre oder mit Shift (<see cref="ActionBarSettings"/>). Spellbook und Inventar legen ueber
+    /// <see cref="TryGetSlotAt"/> + <see cref="Assign"/> ab.
     /// </para>
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(UIDocument))]
     public sealed class ActionBarHUD : MonoBehaviour
     {
-        /// <summary>Anzahl Slots in der rechten Vertikal-Bar (rein dekorativ).</summary>
-        private const int RightSlotCount = 12;
-
-        /// <summary>Semi-transparenter Cooldown-Overlay (gleicher Ton wie <see cref="UnitAuraBarUI"/>).</summary>
-        private static readonly Color SweepOverlayColor = new(0f, 0f, 0f, 0.55f);
+        private const string LockedText = "L";
+        private const string UnlockedText = "U";
+        private const string LockedHint = "Action bars are locked. Hold Shift to drag a slot.";
+        private const string UnlockedHint = "Action bars are unlocked. Drag slots to rearrange them, click to lock.";
 
         private UIDocument m_Document;
         private VisualElement m_Root;
-
-        // Bottom-Slot-Tracking: ein Eintrag pro gebundenem Hotkey-Slot.
-        private ActionSlotBinding[] m_BottomSlots;
-
-        // Geteiltes Tooltip-Panel fuer alle Slots (WoW-Style: ein einziges Overlay,
-        // wird beim Hover umpositioniert und neu befuellt). Initial unsichtbar.
+        private ActionBarView m_BottomBar;
+        private ActionBarView m_RightBar;
+        private ActionSlotView[] m_Slots;
+        private ActionBarSlotUpdater m_Updater;
         private TooltipPanel m_Tooltip;
-
-        private SpellIconDrag m_Drag;
+        private ItemIconDrag m_Drag;
         private ExperienceBarView m_ExperienceBar;
+        private Label m_LockButton;
+        private DisplaySettings m_Display;
+        private readonly ItemTooltipSource m_ItemTooltip = new();
 
-        // Lokaler Spieler (zur Laufzeit gebunden, sobald NGO einen LocalClient hat).
         private PlayerSpellInput m_BoundInput;
-        private UnitStats m_BoundStats;
+        private PlayerProgression m_BoundProgression;
 
         private void Awake()
         {
@@ -74,61 +58,63 @@ namespace Riftstorm.Game.UI
 
         private void OnEnable()
         {
+            m_Display = ServiceLocator.Get<DisplaySettings>();
             BuildVisualTree();
+            GameInput.Bindings.Changed += RefreshKeyLabels;
         }
 
         private void OnDisable()
         {
-            // Bindings loslassen — bei Scene-Reload baut OnEnable den Tree neu auf.
-            if (m_BoundInput != null)
-            {
-                m_BoundInput.SlotChanged -= OnSlotChanged;
-            }
-            m_BoundInput = null;
-            m_BoundStats = null;
-            m_ExperienceBar?.Unbind();
+            GameInput.Bindings.Changed -= RefreshKeyLabels;
+            Unbind();
+            m_Drag?.Cancel();
             m_ExperienceBar = null;
-            m_BottomSlots = null;
+            m_BottomBar = null;
+            m_RightBar = null;
+            m_Slots = null;
+            m_Updater = null;
             m_Tooltip = null;
             m_Drag = null;
+            m_LockButton = null;
         }
 
         /// <summary>Liefert den Slot unter einer Panel-Position, z. B. dem Ende einer Zieh-Geste.</summary>
-        public bool TryGetSlotAt(Vector2 panelPosition, out int slotIndex)
+        /// <param name="panelPosition">Position in Panel-Koordinaten.</param>
+        /// <param name="slot">Bar und Index des Slots.</param>
+        public bool TryGetSlotAt(Vector2 panelPosition, out ActionSlotRef slot)
         {
-            if (m_BottomSlots != null)
+            if (m_BottomBar != null
+                && (m_BottomBar.TryGetSlotAt(panelPosition, out ActionSlotView view)
+                    || m_RightBar.TryGetSlotAt(panelPosition, out view)))
             {
-                for (int i = 0; i < m_BottomSlots.Length; i++)
-                {
-                    if (m_BottomSlots[i].SlotRoot.worldBound.Contains(panelPosition))
-                    {
-                        slotIndex = i;
-                        return true;
-                    }
-                }
+                slot = view.Slot;
+                return true;
             }
-            slotIndex = -1;
+            slot = default;
             return false;
         }
 
-        /// <summary>Belegt einen Slot des lokalen Spielers mit einem Spell (&lt;= 0 leert ihn).</summary>
-        public void AssignSpell(int slotIndex, int spellEntry)
+        /// <summary>Belegt einen Slot des lokalen Spielers mit einer Faehigkeit oder einem Item (leer leert ihn).</summary>
+        /// <param name="slot">Slot einer der beiden Bars.</param>
+        /// <param name="content">Neue Belegung.</param>
+        /// <returns><c>true</c>, wenn sich die Belegung geaendert hat.</returns>
+        public bool Assign(ActionSlotRef slot, ActionSlotContent content)
         {
-            if (m_BoundInput != null)
-            {
-                m_BoundInput.SetSlot(slotIndex, spellEntry);
-            }
+            return m_BoundInput != null && m_BoundInput.SetSlot(slot, content);
         }
 
         private void Update()
         {
-            // Erst Local-Player binden, sobald NGO ein PlayerObject geliefert hat
-            // (mirror <see cref="PlayerFrameUI.TryBindLocalPlayer"/>).
-            if (m_BoundInput == null || m_BoundStats == null)
+            if (m_Slots == null)
+            {
+                return;
+            }
+            if (m_BoundInput == null)
             {
                 TryBindLocalPlayer();
             }
-            TickCooldowns();
+            m_RightBar.SetVisible(m_Display == null || m_Display.ShowRightActionBar);
+            m_Updater.Tick(Time.unscaledTime);
         }
 
         private void BuildVisualTree()
@@ -141,555 +127,238 @@ namespace Riftstorm.Game.UI
             m_Root.Clear();
             m_Root.pickingMode = PickingMode.Ignore;
 
-            HudConfig cfg = HudConfigLoader.Load();
-            Texture2D baseTex = HudConfigLoader.LoadTextureOrNull(cfg.actionBarBaseTexture);
-            Texture2D xpTex = HudConfigLoader.LoadTextureOrNull(cfg.actionBarXpFillTexture);
-            Texture2D slotIdleTex = HudConfigLoader.LoadTextureOrNull(cfg.actionSlotIconIdleTexture);
-            Texture2D slotHoverTex = HudConfigLoader.LoadTextureOrNull(cfg.actionSlotIconHoverTexture);
-            Texture2D slotPressTex = HudConfigLoader.LoadTextureOrNull(cfg.actionSlotIconPressTexture);
+            HudConfig config = HudConfigLoader.Load();
+            ActionBarTextures textures = new()
+            {
+                Base = HudConfigLoader.LoadTextureOrNull(config.actionBarBaseTexture),
+                SlotIdle = HudConfigLoader.LoadTextureOrNull(config.actionSlotIconIdleTexture),
+                SlotHover = HudConfigLoader.LoadTextureOrNull(config.actionSlotIconHoverTexture),
+                SlotPress = HudConfigLoader.LoadTextureOrNull(config.actionSlotIconPressTexture),
+            };
+            string itemIconKeyPrefix = InventoryConfigLoader.Load().itemIconKeyPrefix;
 
-            BuildBottomBar(m_Root, cfg, baseTex, xpTex, slotIdleTex, slotHoverTex, slotPressTex);
+            m_BottomBar = new ActionBarView(m_Root, ActionBarLayout.Bottom(config), textures, itemIconKeyPrefix, config.actionSlotCountFontSize);
+            // Die XP-Bar liegt in der Basis-Textur, unter der Slot-Reihe.
+            m_ExperienceBar = new ExperienceBarView(m_BottomBar.Root, config,
+                HudConfigLoader.LoadTextureOrNull(config.actionBarXpFillTexture));
+            m_BottomBar.SlotRun.BringToFront();
+            m_RightBar = new ActionBarView(m_Root, ActionBarLayout.Right(config), textures, itemIconKeyPrefix, config.actionSlotCountFontSize);
 
-            // Tooltip-Overlay als letztes Kind anhaengen, damit es per Z-Order
-            // immer ueber den Bars liegt. Eine einzige Instanz fuer alle Slots.
+            m_Slots = new ActionSlotView[ActionBarLoadout.TotalSlotCount];
+            m_BottomBar.Slots.CopyTo(m_Slots, 0);
+            m_RightBar.Slots.CopyTo(m_Slots, m_BottomBar.Slots.Length);
+            m_Updater = new ActionBarSlotUpdater(m_Slots, config.actionSlotStateInterval);
+
+            // Tooltip und Zieh-Icon zuletzt: sie liegen ueber beiden Bars.
             m_Tooltip = new TooltipPanel(m_Root);
             m_ExperienceBar.SetTooltip(m_Tooltip);
-
-            m_Drag = new SpellIconDrag(m_Root, cfg.actionBarBottomSlotSize);
-            for (int i = 0; i < m_BottomSlots.Length; i++)
+            m_Drag = new ItemIconDrag(m_Root, config.actionBarBottomSlotSize);
+            for (int index = 0; index < m_Slots.Length; index++)
             {
-                int slotIndex = i;
-                ActionSlotBinding binding = m_BottomSlots[i];
-                m_Drag.Register(binding.SlotRoot, () => binding.SpellEntry,
-                    (spellEntry, position) => OnSlotSpellDropped(slotIndex, spellEntry, position));
+                RegisterSlot(m_Slots[index]);
             }
-
-            float rightOffset = cfg.actionBarRightMargin;
-            for (int i = 0; i < cfg.actionBarRightCount; i++)
-            {
-                BuildRightBar(m_Root, cfg, baseTex, rightOffset, slotIdleTex, slotHoverTex, slotPressTex);
-                rightOffset += cfg.actionBarRightWidth + cfg.actionBarRightSpacing;
-            }
+            BuildLockButton(config);
+            RefreshKeyLabels();
         }
 
-        // -------------------------------------------------------------------------
-        // Bottom Bar (Action-Bar-Base-Textur + N Hotkey-Slots + XP-Bar darunter)
-        // -------------------------------------------------------------------------
-
-        private void BuildBottomBar(VisualElement root, HudConfig cfg, Texture2D baseTex, Texture2D xpTex,
-            Texture2D slotIdleTex, Texture2D slotHoverTex, Texture2D slotPressTex)
+        private void RegisterSlot(ActionSlotView view)
         {
-            int slotCount = PlayerSpellInput.SlotCount;
-            int hotkeySlotCount = PlayerInputController.SpellSlotCount;
+            m_Drag.Register(view.Root,
+                hasItem: () => !view.Content.IsEmpty,
+                getIcon: () => view.Icon,
+                onClicked: () => OnSlotClicked(view),
+                onRightClicked: null,
+                onDropped: (position, _) => OnSlotDropped(view, position),
+                canDrag: shiftHeld => ActionBarDragRules.CanDrag(ActionBarSettings.Locked, shiftHeld));
+            view.Root.RegisterCallback<MouseEnterEvent>(_ => ShowSlotTooltip(view));
+            view.Root.RegisterCallback<MouseLeaveEvent>(_ => m_Tooltip?.Hide());
+        }
 
-            float width = cfg.actionBarBottomWidth;
-            float height = cfg.actionBarBottomHeight;
-            float slotSize = cfg.actionBarBottomSlotSize;
-
-            // Aeusserer Wrapper: zentriert, traegt Bar + XP untereinander.
-            VisualElement wrapper = new() { name = "action-bar-bottom" };
-            wrapper.style.position = Position.Absolute;
-            wrapper.style.bottom = cfg.actionBarBottomMargin;
-            wrapper.style.left = new StyleLength(new Length(50f, LengthUnit.Percent));
-            wrapper.style.translate = new StyleTranslate(new Translate(
-                new Length(-50f, LengthUnit.Percent), 0f, 0f));
-            wrapper.style.width = width;
-            wrapper.style.flexDirection = FlexDirection.Column;
-            wrapper.style.alignItems = Align.Center;
-            wrapper.pickingMode = PickingMode.Ignore;
-
-            // Bar-Hintergrund mit eingebrannten Slot-Wells.
-            VisualElement bar = new() { name = "action-bar-bottom-base" };
-            bar.style.width = width;
-            bar.style.height = height;
-            if (baseTex != null)
+        /// <summary>Kleiner Umschalter rechts neben dem letzten Slot der unteren Bar.</summary>
+        private void BuildLockButton(HudConfig config)
+        {
+            ActionSlotView lastSlot = m_BottomBar.Slots[m_BottomBar.Slots.Length - 1];
+            m_LockButton = HudStyle.BuildSmallButton(string.Empty, config.actionBarLockButtonWidth,
+                config.actionBarLockButtonHeight, config.actionBarLockButtonFontSize);
+            m_LockButton.name = "action-bar-lock";
+            m_LockButton.style.position = Position.Absolute;
+            m_LockButton.style.left = lastSlot.Root.style.left.value.value + config.actionBarBottomSlotSize + config.actionBarLockButtonGap;
+            m_LockButton.style.top = Mathf.Round((config.actionBarBottomSlotSize - config.actionBarLockButtonHeight) * 0.5f);
+            m_LockButton.RegisterCallback<ClickEvent>(_ =>
             {
-                bar.style.backgroundImage = new StyleBackground(baseTex);
+                ActionBarSettings.Locked = !ActionBarSettings.Locked;
+                RefreshLockButton();
+                ShowLockTooltip();
+            });
+            m_LockButton.RegisterCallback<MouseEnterEvent>(_ => ShowLockTooltip());
+            m_LockButton.RegisterCallback<MouseLeaveEvent>(_ => m_Tooltip?.Hide());
+            m_BottomBar.SlotRun.Add(m_LockButton);
+            RefreshLockButton();
+        }
+
+        private void RefreshLockButton()
+        {
+            bool locked = ActionBarSettings.Locked;
+            m_LockButton.text = locked ? LockedText : UnlockedText;
+            m_LockButton.style.opacity = locked ? 1f : HudStyle.DisabledOpacity;
+        }
+
+        private void ShowLockTooltip()
+        {
+            bool locked = ActionBarSettings.Locked;
+            m_Tooltip?.Show(locked ? "Locked" : "Unlocked", string.Empty, locked ? LockedHint : UnlockedHint,
+                m_LockButton.worldBound, TooltipPlacement.Above);
+        }
+
+        /// <summary>Schreibt die aktuelle Taste jedes Slots (Kurzform, z. B. "1", "S-1", "RMB") und des XP-Hinweises.</summary>
+        private void RefreshKeyLabels()
+        {
+            if (m_Slots == null)
+            {
+                return;
             }
-
-            // XP-Bar als Overlay INNERHALB der Basis-Textur (League/WoW-Style:
-            // duenner Balken unten in die Bar gezeichnet). Wird zuerst dem bar
-            // hinzugefuegt, damit die Slot-Reihe danach darueber liegt.
-            m_ExperienceBar = new ExperienceBarView(bar, cfg, xpTex);
-
-            // Slot-Reihe als Container, absolut ueber den eingebrannten Wells.
-            // Slots werden INNERHALB der Reihe absolut positioniert (jede Position
-            // einzeln auf ganze Pixel gerundet), damit sich keine Subpixel-Fehler
-            // aufsummieren wie bei flex/marginLeft. Reihenbreite = N*slotSize +
-            // (N-1)*gap fuer die Hotkey-Slots; die Reihe wird in der Bar horizontal
-            // zentriert, der Rechtsklick-Slot belegt die naechste Well rechts davon.
-            float gap = cfg.actionBarBottomSlotGap;
-            float rowWidth = hotkeySlotCount * slotSize + (hotkeySlotCount - 1) * gap;
-            float rowLeft = Mathf.Round((width - rowWidth) * 0.5f + cfg.actionBarBottomSlotsRowOffsetX);
-
-            VisualElement slotsRow = new() { name = "action-bar-bottom-slots" };
-            slotsRow.style.position = Position.Absolute;
-            slotsRow.style.top = cfg.actionBarBottomSlotInsetY;
-            slotsRow.style.left = rowLeft;
-            slotsRow.style.width = rowWidth;
-            slotsRow.style.height = slotSize;
-
-            m_BottomSlots = new ActionSlotBinding[slotCount];
-
-            for (int i = 0; i < slotCount; i++)
+            KeyBindingStore bindings = GameInput.Bindings;
+            for (int index = 0; index < m_Slots.Length; index++)
             {
-                string bind = GetBottomKeyBind(i);
-                VisualElement slot = baseTex != null
-                    ? HudStyle.BuildTexturedActionSlot(slotSize, bind, slotIdleTex, slotHoverTex, slotPressTex)
-                    : HudStyle.BuildActionSlot((int)slotSize, bind);
-                slot.style.position = Position.Absolute;
-                slot.style.top = 0f;
-                // Jede Position unabhaengig runden -> Fehler bleibt <= 0.5px pro
-                // Slot statt sich linear aufzusummieren. Pro-Slot-Korrektur aus
-                // Config addieren, falls die eingebrannten Wells der PNG nicht
-                // exakt aequidistant sind.
-                float perSlotOffset = (cfg.actionBarBottomSlotOffsetsX != null
-                                       && i < cfg.actionBarBottomSlotOffsetsX.Length)
-                    ? cfg.actionBarBottomSlotOffsetsX[i]
-                    : 0f;
-                slot.style.left = Mathf.Round(i * (slotSize + gap) + perSlotOffset);
-
-                // Icon / Cooldown-Sweep / Restzeit-Label als Overlay-Layer einhaengen.
-                m_BottomSlots[i] = AttachSpellOverlay(slot);
-
-                slotsRow.Add(slot);
+                ActionSlotView view = m_Slots[index];
+                view.SetBindingLabel(InputChordText.ToShortLabel(bindings.GetShown(GameActions.ActionBarSlot(view.Slot))));
             }
-            bar.Add(slotsRow);
-            wrapper.Add(bar);
-
-            root.Add(wrapper);
+            m_ExperienceBar?.Refresh();
         }
-
-        /// <summary>
-        /// Ergaenzt einen vorhandenen Slot-Container (aus <see cref="HudStyle"/>)
-        /// um die drei Spell-Overlays: Icon, Cooldown-Sweep, Restzeit-Label. Alle
-        /// drei sind <c>PickingMode.Ignore</c>, damit Hover/Press am Slot-Root
-        /// weiterhin funktioniert. Reihenfolge: die Overlays werden VOR den
-        /// vorhandenen Kindern (insbesondere dem Keybind-Label) eingehaengt,
-        /// damit Keybind und Press-Border oben bleiben.
-        /// </summary>
-        private ActionSlotBinding AttachSpellOverlay(VisualElement slot)
-        {
-            int insertIndex = 0;
-
-            VisualElement icon = new() { name = "action-slot-icon" };
-            icon.style.position = Position.Absolute;
-            icon.style.left = 0;
-            icon.style.right = 0;
-            icon.style.top = 0;
-            icon.style.bottom = 0;
-            icon.pickingMode = PickingMode.Ignore;
-            icon.style.display = DisplayStyle.None;
-            slot.Insert(insertIndex++, icon);
-
-            VisualElement sweep = new() { name = "action-slot-sweep" };
-            sweep.style.position = Position.Absolute;
-            sweep.style.left = 0;
-            sweep.style.right = 0;
-            sweep.style.top = 0;
-            sweep.style.height = new StyleLength(new Length(0f, LengthUnit.Percent));
-            sweep.style.backgroundColor = SweepOverlayColor;
-            sweep.pickingMode = PickingMode.Ignore;
-            slot.Insert(insertIndex++, sweep);
-
-            Label cdLabel = new() { name = "action-slot-cd", text = string.Empty };
-            cdLabel.style.position = Position.Absolute;
-            cdLabel.style.left = 0;
-            cdLabel.style.right = 0;
-            cdLabel.style.top = 0;
-            cdLabel.style.bottom = 0;
-            cdLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
-            cdLabel.style.color = Color.white;
-            cdLabel.style.fontSize = 16;
-            cdLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
-            cdLabel.style.textShadow = new TextShadow
-            {
-                offset = new Vector2(1f, 1f),
-                blurRadius = 1f,
-                color = new Color(0f, 0f, 0f, 0.9f),
-            };
-            UIFonts.Apply(cdLabel, UIFonts.Numeric);
-            cdLabel.pickingMode = PickingMode.Ignore;
-            slot.Insert(insertIndex, cdLabel);
-
-            ActionSlotBinding binding = new()
-            {
-                SlotRoot = slot,
-                IconElement = icon,
-                SweepElement = sweep,
-                CooldownLabel = cdLabel,
-                SpellEntry = 0,
-                MaxCooldownMs = 0,
-            };
-
-            // Tooltip-Hover: einmalig pro Slot registrieren. Beim Enter wird der
-            // aktuelle Binding-State (SpellEntry) ausgewertet — leere Slots zeigen
-            // keinen Tooltip. Lambdas capturen das Binding-Objekt, nicht den Entry,
-            // damit BindSlot()/UnbindSlot() ohne Re-Registrierung funktioniert.
-            slot.RegisterCallback<MouseEnterEvent>(_ => ShowSlotTooltip(binding));
-            slot.RegisterCallback<MouseLeaveEvent>(_ => m_Tooltip?.Hide());
-
-            return binding;
-        }
-
-        /// <summary>Slot-Labels: Hotkeys parallel zu <see cref="PlayerInputController"/> ("1"…"9","0"), danach der Rechtsklick-Slot.</summary>
-        private static readonly string[] BottomKeyBinds =
-        {
-            "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "RMB",
-        };
-
-        private static string GetBottomKeyBind(int index)
-        {
-            return index >= 0 && index < BottomKeyBinds.Length
-                ? BottomKeyBinds[index]
-                : string.Empty;
-        }
-
-        // -------------------------------------------------------------------------
-        // LocalPlayer Binding + Cooldown-Tick
-        // -------------------------------------------------------------------------
 
         private void TryBindLocalPlayer()
         {
-            NetworkManager nm = NetworkManager.Singleton;
-            if (nm == null || !nm.IsClient)
+            NetworkManager networkManager = NetworkManager.Singleton;
+            if (networkManager == null || !networkManager.IsClient)
             {
                 return;
             }
-            NetworkObject playerObj = nm.LocalClient?.PlayerObject;
-            if (playerObj == null)
+            NetworkObject player = networkManager.LocalClient?.PlayerObject;
+            if (player == null)
             {
                 return;
             }
-
-            PlayerSpellInput input = playerObj.GetComponent<PlayerSpellInput>()
-                ?? playerObj.GetComponentInChildren<PlayerSpellInput>();
-            UnitStats stats = playerObj.GetComponent<UnitStats>()
-                ?? playerObj.GetComponentInChildren<UnitStats>();
+            PlayerSpellInput input = player.GetComponentInChildren<PlayerSpellInput>();
+            UnitStats stats = player.GetComponentInChildren<UnitStats>();
             if (input == null || stats == null)
             {
                 return;
             }
-
             m_BoundInput = input;
-            m_BoundStats = stats;
             m_BoundInput.SlotChanged += OnSlotChanged;
-            m_ExperienceBar?.Bind(playerObj.GetComponent<PlayerProgression>());
-
-            RefreshSlotIcons();
-        }
-
-        private void OnSlotChanged(int slotIndex)
-        {
-            if (m_BottomSlots != null && slotIndex >= 0 && slotIndex < m_BottomSlots.Length)
+            m_BoundInput.SlotTriggered += OnSlotTriggered;
+            m_BoundProgression = player.GetComponent<PlayerProgression>();
+            m_ExperienceBar?.Bind(m_BoundProgression);
+            m_ItemTooltip.Bind(player);
+            m_Updater.Bind(player, stats);
+            for (int index = 0; index < m_Slots.Length; index++)
             {
-                BindSlot(m_BottomSlots[slotIndex], m_BoundInput.SlotEntries[slotIndex]);
+                m_Slots[index].SetContent(m_BoundInput.GetSlot(m_Slots[index].Slot));
             }
         }
 
-        /// <summary>Ende einer Zieh-Geste aus einem Bar-Slot: tauschen oder leeren.</summary>
-        private void OnSlotSpellDropped(int sourceSlot, int spellEntry, Vector2 panelPosition)
+        private void Unbind()
+        {
+            if (m_BoundInput != null)
+            {
+                m_BoundInput.SlotChanged -= OnSlotChanged;
+                m_BoundInput.SlotTriggered -= OnSlotTriggered;
+            }
+            m_BoundInput = null;
+            m_BoundProgression = null;
+            m_ExperienceBar?.Unbind();
+            m_ItemTooltip.Bind(null);
+            m_Updater?.Unbind();
+        }
+
+        private ActionSlotView ViewOf(ActionSlotRef slot)
+        {
+            ActionBarView bar = slot.Bar == ActionBarId.Right ? m_RightBar : m_BottomBar;
+            return bar != null && slot.Index >= 0 && slot.Index < bar.Slots.Length ? bar.Slots[slot.Index] : null;
+        }
+
+        private void OnSlotChanged(ActionSlotRef slot)
+        {
+            ActionSlotView view = ViewOf(slot);
+            if (view != null)
+            {
+                view.SetContent(m_BoundInput.GetSlot(slot));
+                m_Updater.RequestStateRefresh();
+            }
+        }
+
+        private void OnSlotTriggered(ActionSlotRef slot)
+        {
+            ViewOf(slot)?.Flash(Time.unscaledTime);
+        }
+
+        private void OnSlotClicked(ActionSlotView view)
+        {
+            if (m_BoundInput != null)
+            {
+                m_BoundInput.TriggerSlot(view.Slot, SlotPressSource.HudClick);
+            }
+        }
+
+        /// <summary>Ende einer Zieh-Geste aus einem Slot: auf einem anderen Slot tauschen, sonst leeren.</summary>
+        private void OnSlotDropped(ActionSlotView source, Vector2 panelPosition)
         {
             if (m_BoundInput == null)
             {
                 return;
             }
-            if (!TryGetSlotAt(panelPosition, out int targetSlot))
+            if (TryGetSlotAt(panelPosition, out ActionSlotRef target))
             {
-                m_BoundInput.SetSlot(sourceSlot, 0);
+                m_BoundInput.SwapSlots(source.Slot, target);
                 return;
             }
-            if (targetSlot == sourceSlot)
-            {
-                return;
-            }
-            int displaced = m_BoundInput.SlotEntries[targetSlot];
-            m_BoundInput.SetSlot(targetSlot, spellEntry);
-            m_BoundInput.SetSlot(sourceSlot, displaced);
+            m_BoundInput.SetSlot(source.Slot, ActionSlotContent.Empty);
         }
 
-        /// <summary>
-        /// Belegung aller Slot-Icons aus dem aktuellen Loadout. Wird beim Binden des
-        /// lokalen Spielers aufgerufen; einzelne Aenderungen kommen ueber
-        /// <see cref="PlayerSpellInput.SlotChanged"/>.
-        /// </summary>
-        private void RefreshSlotIcons()
+        private void ShowSlotTooltip(ActionSlotView view)
         {
-            if (m_BottomSlots == null || m_BoundInput == null)
+            if (m_Tooltip == null || view.Content.IsEmpty)
             {
                 return;
             }
-            System.Collections.Generic.IReadOnlyList<int> entries = m_BoundInput.SlotEntries;
-            int count = Mathf.Min(m_BottomSlots.Length, entries.Count);
-            for (int i = 0; i < count; i++)
+            string key = InputChordText.ToDisplay(GameInput.Bindings.GetShown(GameActions.ActionBarSlot(view.Slot)));
+            if (view.Content.IsItem)
             {
-                BindSlot(m_BottomSlots[i], entries[i]);
+                ShowItemTooltip(view, key);
+                return;
             }
-        }
-
-        private static void BindSlot(ActionSlotBinding binding, int spellEntry)
-        {
-            if (binding == null)
+            SpellTemplate spell = view.Spell;
+            if (spell == null)
             {
                 return;
             }
-            if (spellEntry <= 0)
-            {
-                ClearSlot(binding);
-                return;
-            }
-
-            SpellTemplate template = SpellCatalogLoader.GetTemplateOrNull(spellEntry);
-            if (template == null)
-            {
-                Debug.LogWarning($"[ActionBarHUD] Slot-Eintrag {spellEntry} hat keinen SpellTemplate — Slot bleibt leer.");
-                ClearSlot(binding);
-                return;
-            }
-
-            Texture2D icon = SpellIcons.LoadOrNull(template);
-            if (icon != null)
-            {
-                binding.IconElement.style.backgroundImage = new StyleBackground(icon);
-                binding.IconElement.style.backgroundColor = new StyleColor(StyleKeyword.Initial);
-                binding.IconElement.style.display = DisplayStyle.Flex;
-            }
-            else
-            {
-                // Kein Icon vorhanden: dezent dunkle Fuellung, damit der Slot trotzdem
-                // belegt aussieht; Warnung, damit Designer fehlende Icons schnell finden.
-                binding.IconElement.style.backgroundImage = StyleKeyword.Null;
-                binding.IconElement.style.backgroundColor = new Color(0.15f, 0.15f, 0.15f, 0.75f);
-                binding.IconElement.style.display = DisplayStyle.Flex;
-                if (!string.IsNullOrEmpty(template.Icon))
-                {
-                    Debug.LogWarning($"[ActionBarHUD] Icon '{template.Icon}' fuer Spell {spellEntry} nicht gefunden.");
-                }
-            }
-
-            binding.SpellEntry = spellEntry;
-            // Total-Cooldown cachen: <see cref="CooldownManager"/> liefert nur Remaining,
-            // kein Max — die Sweep-Prozent-Berechnung braucht aber beides.
-            binding.MaxCooldownMs = Mathf.Max(0, template.Cooldown);
-            binding.UsesSwingTimer = SpellMechanicRules.IsAutoAttack(template);
-        }
-
-        private static void ClearSlot(ActionSlotBinding binding)
-        {
-            binding.SpellEntry = 0;
-            binding.MaxCooldownMs = 0;
-            binding.UsesSwingTimer = false;
-            binding.IconElement.style.display = DisplayStyle.None;
-            binding.IconElement.style.backgroundImage = StyleKeyword.Null;
-            binding.SweepElement.style.height = new StyleLength(new Length(0f, LengthUnit.Percent));
-            binding.CooldownLabel.text = string.Empty;
-        }
-
-        private void TickCooldowns()
-        {
-            if (m_BottomSlots == null || m_BoundStats == null)
-            {
-                return;
-            }
-
-            CooldownManager cd = ((ICombatUnit)m_BoundStats).Cooldowns;
-            if (cd == null)
-            {
-                return;
-            }
-
-            int gcdRemaining = cd.GetRemainingGcd();
-            int gcdTotal = CooldownManager.GcdDurationMs;
-
-            for (int i = 0; i < m_BottomSlots.Length; i++)
-            {
-                ActionSlotBinding b = m_BottomSlots[i];
-                if (b == null || b.SpellEntry <= 0)
-                {
-                    continue;
-                }
-
-                int spellRemaining = cd.GetRemainingCooldown(b.SpellEntry);
-                int spellTotal = b.MaxCooldownMs;
-                // Auto-Attacks laufen auf dem Swing-Timer, nicht auf dem GCD.
-                int sharedRemaining = b.UsesSwingTimer ? cd.GetRemainingSwingTimer() : gcdRemaining;
-                int sharedTotal = b.UsesSwingTimer ? cd.SwingTimerDurationMs : gcdTotal;
-
-                // LoL/WoW-Konvention: laengeren Cooldown anzeigen. GCD bzw. Swing-Timer
-                // ueberlagert seine Slots, Spell-CD nur den eigenen Slot.
-                int displayRemaining;
-                int displayTotal;
-                if (spellRemaining > 0 && spellRemaining >= sharedRemaining)
-                {
-                    displayRemaining = spellRemaining;
-                    displayTotal = spellTotal > 0 ? spellTotal : spellRemaining;
-                }
-                else if (sharedRemaining > 0)
-                {
-                    displayRemaining = sharedRemaining;
-                    displayTotal = sharedTotal;
-                }
-                else
-                {
-                    displayRemaining = 0;
-                    displayTotal = 0;
-                }
-
-                ApplyCooldownVisual(b, displayRemaining, displayTotal);
-            }
-        }
-
-        private static void ApplyCooldownVisual(ActionSlotBinding b, int remainingMs, int totalMs)
-        {
-            if (remainingMs <= 0 || totalMs <= 0)
-            {
-                b.SweepElement.style.height = new StyleLength(new Length(0f, LengthUnit.Percent));
-                b.CooldownLabel.text = string.Empty;
-                return;
-            }
-
-            // Sweep faellt von 100% (frisch) auf 0% (bereit).
-            float pct = Mathf.Clamp01((float)remainingMs / totalMs) * 100f;
-            b.SweepElement.style.height = new StyleLength(new Length(pct, LengthUnit.Percent));
-
-            float remainingSec = remainingMs / 1000f;
-            if (remainingSec >= 10f)
-            {
-                b.CooldownLabel.text = Mathf.CeilToInt(remainingSec).ToString();
-            }
-            else
-            {
-                // Unter 10s: eine Nachkommastelle, damit der Countdown weich wirkt.
-                b.CooldownLabel.text = remainingSec.ToString("0.0");
-            }
-        }
-
-        // -------------------------------------------------------------------------
-        // Tooltip-Bruecke (Visual-Tree liegt in <see cref="TooltipPanel"/>, hier
-        // nur das Slot-spezifische Befuellen).
-        // -------------------------------------------------------------------------
-
-        private void ShowSlotTooltip(ActionSlotBinding binding)
-        {
-            if (m_Tooltip == null || binding == null || binding.SpellEntry <= 0)
-            {
-                return;
-            }
-            SpellTemplate tpl = SpellCatalogLoader.GetTemplateOrNull(binding.SpellEntry);
-            if (tpl == null)
-            {
-                return;
-            }
-            string name = string.IsNullOrWhiteSpace(tpl.Name) ? $"#{tpl.Entry}" : tpl.Name;
-            // m_BoundStats (UnitStats) implementiert ICombatUnit — Cast direkt,
-            // damit der Tooltip-Formatter $E1min/$DUR/... mit echten Caster-Stats
-            // aufloesen kann. Vor dem LocalPlayer-Bind bleibt der Tooltip
-            // toleranter Fallback (Tokens literal).
-            ICombatUnit caster = m_BoundStats as ICombatUnit;
+            ICombatUnit caster = m_Updater.Caster;
+            int rank = m_BoundProgression != null ? m_BoundProgression.GetSpellRank(spell.Entry) : 0;
             m_Tooltip.Show(
-                name,
-                TooltipPanel.BuildSpellMeta(tpl, caster),
-                TooltipPanel.GetSpellDescription(tpl, caster),
-                binding.SlotRoot.worldBound,
+                ActionBarTooltipText.AbilityName(spell.Name, spell.Entry, rank),
+                ActionBarTooltipText.WithKey(TooltipPanel.BuildSpellMeta(spell, caster), key),
+                TooltipPanel.GetSpellDescription(spell, caster),
+                view.Root.worldBound,
                 TooltipPlacement.Above);
         }
 
-        /// <summary>
-        /// Per-Slot-Tracking-Struktur. Haelt sowohl die VisualElements (Icon/Sweep/Label)
-        /// als auch den gerade gebundenen Spell-Entry und dessen Total-Cooldown
-        /// (fuer die Sweep-Prozent-Berechnung).
-        /// </summary>
-        private sealed class ActionSlotBinding
+        /// <summary>Tooltip des ersten Stapels; ohne Stapel nur Name und Anzahl.</summary>
+        private void ShowItemTooltip(ActionSlotView view, string key)
         {
-            public VisualElement SlotRoot;
-            public VisualElement IconElement;
-            public VisualElement SweepElement;
-            public Label CooldownLabel;
-            public int SpellEntry;
-            public int MaxCooldownMs;
-            /// <summary>True fuer Auto-Attack-Slots: sie zeigen den Swing-Timer statt des GCD.</summary>
-            public bool UsesSwingTimer;
-        }
-
-        // -------------------------------------------------------------------------
-        // Right Vertical Bar (12 Slots, Basis-Textur 90deg rotiert)
-        // -------------------------------------------------------------------------
-
-        private static void BuildRightBar(VisualElement root, HudConfig cfg, Texture2D baseTex, float rightOffset,
-            Texture2D slotIdleTex, Texture2D slotHoverTex, Texture2D slotPressTex)
-        {
-            float w = cfg.actionBarRightWidth;
-            float h = cfg.actionBarRightHeight;
-            float slotSize = cfg.actionBarRightSlotSize;
-
-            VisualElement container = new() { name = "action-bar-right" };
-            container.style.position = Position.Absolute;
-            container.style.right = rightOffset;
-            container.style.top = new StyleLength(new Length(50f, LengthUnit.Percent));
-            container.style.translate = new StyleTranslate(new Translate(
-                0f, new Length(-50f, LengthUnit.Percent), 0f));
-            container.style.width = w;
-            container.style.height = h;
-            container.pickingMode = PickingMode.Ignore;
-
-            // Rotierte Basis-Textur als reine Hintergrund-Ebene.
-            // Pre-Rotation hat das Element die Masse der unteren Bar (lange Achse
-            // horizontal), wird dann um die Mitte 90deg gedreht und sitzt damit
-            // vertikal exakt im Container.
-            if (baseTex != null)
+            PlayerInventory inventory = m_Updater.Inventory;
+            int firstSlot = inventory != null
+                ? InventoryItemCounts.FirstSlotOf(inventory.GetSlot, inventory.Count, view.Content.Id)
+                : InventoryItemCounts.NoSlot;
+            if (firstSlot != InventoryItemCounts.NoSlot)
             {
-                VisualElement bg = new() { name = "action-bar-right-bg" };
-                bg.style.position = Position.Absolute;
-                // Pre-Rotation: width = lange Achse (= Container-Hoehe),
-                //               height = kurze Achse (= Container-Breite).
-                bg.style.width = h;
-                bg.style.height = w;
-                // Zentrieren: pre-rotation linke obere Ecke so platzieren, dass
-                // der Mittelpunkt des Bildes mit dem Mittelpunkt des Containers
-                // zusammenfaellt.
-                bg.style.left = (w - h) * 0.5f;
-                bg.style.top = (h - w) * 0.5f;
-                bg.style.backgroundImage = new StyleBackground(baseTex);
-                bg.style.rotate = new StyleRotate(new Rotate(new Angle(cfg.actionBarRightRotationDegrees, AngleUnit.Degree)));
-                bg.pickingMode = PickingMode.Ignore;
-                container.Add(bg);
+                InventoryItem item = inventory.GetSlot(firstSlot);
+                m_ItemTooltip.Show(m_Tooltip, item.Instance, view.ItemCount, view.Root.worldBound);
+                return;
             }
-
-            // Aufrechte Slot-Spalte ueber der rotierten Basis. Slots werden
-            // einzeln absolut positioniert (jede Y-Position auf ganze Pixel
-            // gerundet), damit sich keine Subpixel-Fehler aufsummieren. Pro-Slot-
-            // Korrektur aus Config gleicht Asymmetrien in der gemalten Basis aus
-            // (analog zur unteren Bar).
-            float rightGap = cfg.actionBarRightSlotGap;
-            float colHeight = RightSlotCount * slotSize + (RightSlotCount - 1) * rightGap;
-            float colTop = Mathf.Round((h - colHeight) * 0.5f + cfg.actionBarRightSlotsColOffsetY);
-            float colLeft = Mathf.Round((w - slotSize) * 0.5f);
-
-            VisualElement slotsCol = new() { name = "action-bar-right-slots" };
-            slotsCol.style.position = Position.Absolute;
-            slotsCol.style.top = colTop;
-            slotsCol.style.left = colLeft;
-            slotsCol.style.width = slotSize;
-            slotsCol.style.height = colHeight;
-
-            for (int i = 0; i < RightSlotCount; i++)
-            {
-                VisualElement slot = baseTex != null
-                    ? HudStyle.BuildTexturedActionSlot(slotSize, keyBind: null, slotIdleTex, slotHoverTex, slotPressTex)
-                    : HudStyle.BuildActionSlot((int)slotSize, keyBind: null);
-                slot.style.position = Position.Absolute;
-                slot.style.left = 0f;
-                float perSlotOffset = (cfg.actionBarRightSlotOffsetsY != null
-                                       && i < cfg.actionBarRightSlotOffsetsY.Length)
-                    ? cfg.actionBarRightSlotOffsetsY[i]
-                    : 0f;
-                slot.style.top = Mathf.Round(i * (slotSize + rightGap) + perSlotOffset);
-                slotsCol.Add(slot);
-            }
-            container.Add(slotsCol);
-
-            root.Add(container);
+            ItemTemplate template = ItemCatalogLoader.GetTemplateOrNull(view.Content.Id);
+            m_Tooltip.Show(template != null ? template.Name : string.Empty,
+                ActionBarTooltipText.WithKey(ActionBarTooltipText.NoneInInventory, key), string.Empty,
+                view.Root.worldBound, TooltipPlacement.Above);
         }
     }
 }
-

@@ -129,14 +129,14 @@ namespace Riftstorm.Game.Items
         /// equippable items are equipped while their slot is free and the rules allow it, the rest
         /// goes to the inventory.
         /// </summary>
-        /// <param name="items">Items of the class, e.g. <see cref="ClassArchetype.StartingItems"/>.</param>
+        /// <param name="items">Items of a new character, e.g. <see cref="CharacterStart.StartingItems"/>.</param>
         public void ServerGiveStartingItems(IReadOnlyList<StartingItem> items)
         {
             if (!IsServer || !IsSpawned || m_Inventory == null)
             {
                 return;
             }
-            StartingItemRules.Plan(items, ItemCatalogLoader.GetTemplateOrNull, CharacterLevel, CharacterClassId,
+            StartingItemRules.Plan(items, ItemCatalogLoader.GetTemplateOrNull, CharacterLevel,
                 m_IsSlotOccupied, s_Placements);
             for (int index = 0; index < s_Placements.Count; index++)
             {
@@ -171,8 +171,6 @@ namespace Riftstorm.Game.Items
         }
 
         private int CharacterLevel => m_Progression != null ? m_Progression.Level : int.MaxValue;
-
-        private int CharacterClassId => m_Progression != null ? m_Progression.ClassId : 0;
 
         private bool IsAlive => m_Stats == null || !m_Stats.IsDead;
 
@@ -255,7 +253,7 @@ namespace Riftstorm.Game.Items
                 ServerNotify(NotUsableMessage);
                 return;
             }
-            ItemRequirementResult requirement = ItemRequirementRules.Check(template, CharacterLevel, CharacterClassId);
+            ItemRequirementResult requirement = ItemRequirementRules.Check(template, CharacterLevel);
             if (requirement != ItemRequirementResult.Ok)
             {
                 ServerNotify(ItemRequirementRules.Message(requirement, template));

@@ -40,11 +40,13 @@ Browser läuft stattdessen:
 
 1. `RuntimeContent.PreloadAsync` lädt den Index und alle synchron gelesenen
    Dateien: `interface/`, Tabellen `_*.json`, `*.stats.json`,
-   `particles/particles.png`, `combat/formulas.json`, `progression/`,
+   `particles/particles.png`, `combat/formulas.json`, `combat/equipment.json`,
+   `progression/`,
    `maps/maps.json`, `maps/parallax.json` sowie `Art/interface`,
    `Art/item_icons` und `Art/spell_icons`. Unter die `_`-Regel fallen auch die
    am 2026-12-02 hinzugekommenen Tabellen: `npc/_scaling.json`,
    `items/_drop_rules.json`, `_loot_visuals.json`, `_armor_visuals.json`,
+   `items/_rarity.json`, `_base_stats.json`,
    `powers/_settings.json` und die Overlays `*_riftstorm.json`.
 2. TextureManager und SoundManager indexieren, die asynchronen Kataloge starten,
    danach `RuntimeContent.MarkReady`. Die Tuning- und Progression-Loader hängen
@@ -177,4 +179,4 @@ Preload-Listen wurden am 2026-12-02 erweitert, ohne dass ein Web-Build gebaut
 oder im Browser geladen wurde; ob Charakter-Formular, Progression, Loot,
 Power-Sheets und Parallax im Browser laden, ist ungeprüft.
 
-Reviewed: 2026-12-02 (Start-Reihenfolge und Preload-Listen gegen den Code; kein Web-Build); 2026-11-30
+Reviewed: 2026-12-02 (Start-Reihenfolge und Preload-Listen gegen den Code, abends um `combat/equipment.json` und die Item-Regeldateien ergänzt; kein Web-Build); 2026-11-30

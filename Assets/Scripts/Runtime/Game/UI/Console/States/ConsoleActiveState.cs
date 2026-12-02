@@ -1,6 +1,6 @@
-using System.Collections.Generic;
 using Riftstorm.Game.UI.Console.Commands;
 using Riftstorm.Game.Player;
+using Riftstorm.Gameplay.Access;
 using Tolik.Riftstorm.Runtime.Core;
 using Unity.Netcode;
 
@@ -18,18 +18,34 @@ namespace Riftstorm.Game.UI.Console.States
     ///   <item>Erstes Token (nach dem Slash) ist der case-insensitive Command-Name.</item>
     ///   <item>Weitere Tokens werden durch Whitespace gesplittet und als Argumente uebergeben.</item>
     /// </list>
+    /// <c>/help</c> und die Kanal-Commands <c>/1</c>, <c>/2</c> registriert der State selbst, weil
+    /// sie seine Registry bzw. seinen aktiven Kanal brauchen.
     /// </remarks>
     public sealed class ConsoleActiveState : State<ConsoleManager>
     {
+        private const string WorldChannelName = "World";
+        private const string RegionChannelName = "Falkenfurt";
+
         private static readonly char[] k_TokenSeparators = new[] { ' ', '\t' };
 
-        private readonly Dictionary<string, IConsoleCommand> m_Commands = new();
+        private readonly ConsoleCommandRegistry m_Registry = new();
         private ChatChannel m_ChatChannel = ChatChannel.World;
+
+        /// <summary>Erzeugt den State mit <c>/help</c> und den Kanal-Commands.</summary>
+        public ConsoleActiveState()
+        {
+            m_Registry.Register(new HelpCommand(m_Registry));
+            m_Registry.Register(new ChatChannelCommand(ChatChannel.World, WorldChannelName, SelectChannel));
+            m_Registry.Register(new ChatChannelCommand(ChatChannel.Region, RegionChannelName, SelectChannel));
+        }
+
+        /// <summary>Registry aller Commands dieser Konsole.</summary>
+        public ConsoleCommandRegistry Registry => m_Registry;
 
         /// <inheritdoc/>
         public override void Enter()
         {
-            // No-Op: Registry wird einmalig vom Manager via RegisterCommand befuellt.
+            // No-Op: Registry wird einmalig vom Manager befuellt.
         }
 
         /// <inheritdoc/>
@@ -39,22 +55,9 @@ namespace Riftstorm.Game.UI.Console.States
         }
 
         /// <summary>
-        /// Registriert einen Handler unter seinem <see cref="IConsoleCommand.Name"/>
-        /// (case-insensitive). Doppelregistrierung ueberschreibt den vorherigen
-        /// Eintrag — letzter Aufruf gewinnt (Mod-Hook-Reihenfolge).
-        /// </summary>
-        public void RegisterCommand(IConsoleCommand command)
-        {
-            if (command == null || string.IsNullOrWhiteSpace(command.Name))
-            {
-                return;
-            }
-            m_Commands[command.Name.ToLowerInvariant()] = command;
-        }
-
-        /// <summary>
         /// Parst und dispatcht einen vom <see cref="ConsoleHUD"/> abgeschickten Submit.
-        /// Unbekannte Commands erzeugen eine Error-Zeile im Backlog.
+        /// Unbekannte Commands erzeugen eine Error-Zeile im Backlog; ein Command oberhalb der
+        /// eigenen Zugriffsstufe wird abgelehnt (der Server prueft unabhaengig davon).
         /// </summary>
         public void HandleCommand(string raw)
         {
@@ -82,22 +85,14 @@ namespace Riftstorm.Game.UI.Console.States
             }
 
             string name = tokens[0].ToLowerInvariant();
-            if (name == "1" || name == "2")
-            {
-                m_ChatChannel = name == "1" ? ChatChannel.World : ChatChannel.Region;
-                ConsoleLog.System(m_ChatChannel == ChatChannel.World
-                    ? "Active channel: [1. World]" : "Active channel: [2. Falkenfurt]");
-                int messageStart = body.IndexOfAny(k_TokenSeparators);
-                if (messageStart >= 0)
-                {
-                    string message = body.Substring(messageStart).Trim();
-                    if (message.Length > 0) { SendChat(message); }
-                }
-                return;
-            }
-            if (!m_Commands.TryGetValue(name, out IConsoleCommand command))
+            if (!m_Registry.TryGet(name, out IConsoleCommand command))
             {
                 ConsoleLog.Add($"Unknown command: /{name}", ConsoleChannel.Error);
+                return;
+            }
+            if (command.MinimumLevel > LocalPlayerAccess.Level)
+            {
+                ConsoleLog.Warning(CommandAccessRules.RefusedMessage);
                 return;
             }
 
@@ -107,6 +102,17 @@ namespace Riftstorm.Game.UI.Console.States
                 args[i - 1] = tokens[i];
             }
             command.Execute(args);
+        }
+
+        private void SelectChannel(ChatChannel channel, string message)
+        {
+            m_ChatChannel = channel;
+            string channelName = channel == ChatChannel.World ? WorldChannelName : RegionChannelName;
+            ConsoleLog.System($"Active channel: [{(int)channel}. {channelName}]");
+            if (message.Length > 0)
+            {
+                SendChat(message);
+            }
         }
 
         private void SendChat(string message)

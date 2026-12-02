@@ -41,24 +41,12 @@ namespace Riftstorm.Game.UI
             return experienceToNextLevel <= 0 ? "Maximum level" : $"{experience} / {experienceToNextLevel} XP";
         }
 
-        /// <summary>Class and level in one line, e.g. <c>Paladin  —  Level 3</c>; without a class only the level.</summary>
-        /// <param name="className">Display name of the class; may be empty.</param>
-        /// <param name="level">Character level.</param>
-        public static string ClassAndLevel(string className, int level)
-        {
-            return string.IsNullOrEmpty(className) ? $"Level {level}" : $"{className}  {Dash}  Level {level}";
-        }
-
-        /// <summary>Class and rank title for the player frame, e.g. <c>Paladin, Sergeant</c>; empty parts are left out.</summary>
-        /// <param name="className">Display name of the class; may be empty.</param>
+        /// <summary>Rank title and level in one line, e.g. <c>Sergeant  —  Level 5</c>; without a title only the level.</summary>
         /// <param name="title">Rank title of the level; may be empty.</param>
-        public static string ClassAndTitle(string className, string title)
+        /// <param name="level">Character level.</param>
+        public static string TitleAndLevel(string title, int level)
         {
-            if (string.IsNullOrEmpty(title))
-            {
-                return className ?? string.Empty;
-            }
-            return string.IsNullOrEmpty(className) ? title : $"{className}, {title}";
+            return string.IsNullOrEmpty(title) ? $"Level {level}" : $"{title}  {Dash}  Level {level}";
         }
 
         /// <summary>Level-up banner, e.g. <c>Level 3 — Lance Corporal</c>; without a title only the level.</summary>
