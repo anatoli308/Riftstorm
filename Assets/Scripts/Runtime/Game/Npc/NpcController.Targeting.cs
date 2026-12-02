@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Riftstorm.Game.Combat;
 using Riftstorm.Game.Spells;
 using Riftstorm.Game.Sprites;
+using Riftstorm.Game.World;
 using Riftstorm.Gameplay.Combat;
 using Riftstorm.Gameplay.Combat.Spells.Visuals;
 using Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime;
@@ -16,6 +17,9 @@ namespace Riftstorm.Game.Npc
 {
     public sealed partial class NpcController
     {
+        /// <summary>How far inside melee range a chasing NPC stops, in cells, so it does not jitter at the edge.</summary>
+        private const float k_ChaseStopMarginCells = 0.25f;
+
         /// <summary>
         /// Port von <c>NpcAI::findAggroTarget</c>: closest hostile player im
         /// Aggro-Radius. Source nutzt eine Entity-Map; wir scannen per
@@ -27,14 +31,15 @@ namespace Riftstorm.Game.Npc
             ContactFilter2D filter = new();
             filter.SetLayerMask(m_TargetLayerMask);
             filter.useTriggers = m_IncludeTriggers;
+            // The overlap only collects candidates; the range itself is measured between the feet, in cells.
             int hits = Physics2D.OverlapCircle(
                 transform.position,
-                m_AggroRange,
+                CellMapSpace.EnclosingWorldRadius(m_AggroRange),
                 filter,
                 s_OverlapBuffer);
 
             UnitStats closest = null;
-            float closestSqr = float.PositiveInfinity;
+            float closestCells = float.PositiveInfinity;
             Vector3 myPos = transform.position;
 
             for (int i = 0; i < hits; i++)
@@ -60,10 +65,10 @@ namespace Riftstorm.Game.Npc
                     continue;
                 }
 
-                float sqr = (stats.transform.position - myPos).sqrMagnitude;
-                if (sqr < closestSqr)
+                float cells = CellMapSpace.CellDistance(stats.transform.position - myPos);
+                if (cells <= m_AggroRange && cells < closestCells)
                 {
-                    closestSqr = sqr;
+                    closestCells = cells;
                     closest = stats;
                 }
             }
@@ -73,19 +78,13 @@ namespace Riftstorm.Game.Npc
 
         /// <summary>
         /// Port von <c>Entity::isInRange</c> + <c>NpcAI::isInMeleeRange</c>:
-        /// rein skalare Distanz. Wir addieren die HitRadii auf beiden Seiten,
-        /// damit grosse Modelle sich nicht "ineinanderschieben" muessen, bevor
-        /// der Schlag laendet.
+        /// rein skalare Distanz zwischen den Fusspunkten, gemessen in Kartenzellen
+        /// wie im Original.
         /// </summary>
         private bool IsInMeleeRange(UnitStats target)
         {
-            if (target == null)
-            {
-                return false;
-            }
-            float effective = m_MeleeRange + m_Stats.HitRadius + target.HitRadius;
-            float distSqr = (target.transform.position - transform.position).sqrMagnitude;
-            return distSqr <= effective * effective;
+            return target != null
+                && CellMapSpace.CellDistance(target.transform.position - transform.position) <= m_MeleeRange;
         }
 
         /// <summary>
@@ -100,13 +99,8 @@ namespace Riftstorm.Game.Npc
         /// </summary>
         private bool IsInRangedRange(UnitStats target)
         {
-            if (target == null)
-            {
-                return false;
-            }
-            float effective = m_RangedRange + m_Stats.HitRadius + target.HitRadius;
-            float distSqr = (target.transform.position - transform.position).sqrMagnitude;
-            return distSqr <= effective * effective;
+            return target != null
+                && CellMapSpace.CellDistance(target.transform.position - transform.position) <= m_RangedRange;
         }
 
         /// <summary>
@@ -126,8 +120,10 @@ namespace Riftstorm.Game.Npc
                 return;
             }
 
-            float stopDistance = Mathf.Max(0.1f,
-                m_MeleeRange + m_Stats.HitRadius + target.HitRadius - 0.1f);
+            // Stop a little inside melee range. The range is in cells; along one direction
+            // cells and world units differ by a constant factor.
+            float cellsPerUnit = CellMapSpace.CellDistance(diff) / dist;
+            float stopDistance = Mathf.Max(0.1f, (m_MeleeRange - k_ChaseStopMarginCells) / cellsPerUnit);
             float step = Mathf.Max(0f, speed) * dt;
             float moveDist = Mathf.Min(step, Mathf.Max(0f, dist - stopDistance));
             if (moveDist <= 0f)
@@ -176,8 +172,7 @@ namespace Riftstorm.Game.Npc
             {
                 return false;
             }
-            float distSqr = (transform.position - m_HomePosition).sqrMagnitude;
-            return distSqr > m_LeashRange * m_LeashRange;
+            return CellMapSpace.CellDistance(transform.position - m_HomePosition) > m_LeashRange;
         }
 
         /// <summary>Port von <c>NpcAI::isValidTarget</c>: nicht null, nicht tot.</summary>
@@ -207,9 +202,7 @@ namespace Riftstorm.Game.Npc
 
         private static bool IsHostileFaction(int faction)
         {
-            // Shared/UnitDefines.h: PlayerDefault=0, Friendly=1, Neutral=2, Hostile=3, PvP=4
-            // TODO: UnitFaction.cs implementieren und hier nutzen, statt hardcoded.
-            return faction == 3;
+            return faction == (int)UnitFaction.Hostile;
         }
 
         // -------------------------------------------------------------------

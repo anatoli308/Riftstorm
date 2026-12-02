@@ -6,7 +6,6 @@ using Riftstorm.Game.UI.Console;
 using Riftstorm.Game.UI.Console.States;
 using Riftstorm.Game.World;
 using UnityEngine;
-using UnityEngine.Tilemaps;
 
 namespace Riftstorm.Tests
 {
@@ -59,26 +58,26 @@ namespace Riftstorm.Tests
         }
 
         [Test]
-        public void RegionContainsOnlyCellsWithGround()
+        public void RegionContainsOnlyCellsInsideTheMapBounds()
         {
-            GameObject grid = new("Grid", typeof(Grid));
-            Tile tile = ScriptableObject.CreateInstance<Tile>();
+            GameObject grid = new("Map", typeof(Grid));
             try
             {
-                GameObject world = new("World", typeof(Tilemap), typeof(TilemapRenderer));
-                world.transform.SetParent(grid.transform, false);
-                Tilemap ground = world.GetComponent<Tilemap>();
-                ground.SetTile(Vector3Int.zero, tile);
-                GameObject spawn = new("Player Spawns");
-                spawn.transform.SetParent(grid.transform, false);
-                IsometricMapSpawn map = spawn.AddComponent<IsometricMapSpawn>();
-                Assert.That(map.ContainsPosition(ground.GetCellCenterWorld(Vector3Int.zero)), Is.True);
-                Assert.That(map.ContainsPosition(ground.GetCellCenterWorld(Vector3Int.right)), Is.False);
+                grid.transform.position = new Vector3(40f, -7f, 0f);
+                WorldMap map = grid.AddComponent<WorldMap>();
+                UnityEditor.SerializedObject serialized = new(map);
+                serialized.FindProperty("m_Size").intValue = 4;
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+
+                Assert.That(map.Contains(map.CellToWorld(0.5f, 0.5f)), Is.True);
+                Assert.That(map.Contains(map.CellToWorld(3.5f, 3.5f)), Is.True);
+                Assert.That(map.Contains(map.CellToWorld(4.5f, 0.5f)), Is.False);
+                Assert.That(map.Contains(map.CellToWorld(0.5f, -0.5f)), Is.False);
+                Assert.That(Vector2.Distance(map.WorldToCell(map.CellToWorld(2.25f, 1.75f)), new Vector2(2.25f, 1.75f)), Is.LessThan(1e-4f));
             }
             finally
             {
                 Object.DestroyImmediate(grid);
-                Object.DestroyImmediate(tile);
             }
         }
 

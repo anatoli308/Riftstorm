@@ -82,6 +82,8 @@ namespace Riftstorm.Game.Combat
 
         private void Awake()
         {
+            // OnGUI only draws at fixed rects; without this IMGUI runs it a second time per frame for layout.
+            useGUILayout = false;
             if (m_Stats == null)
             {
                 m_Stats = GetComponent<UnitStats>();
@@ -175,7 +177,7 @@ namespace Riftstorm.Game.Combat
 
         private void OnGUI()
         {
-            if (m_Active.Count == 0)
+            if (m_Active.Count == 0 || Event.current.type != EventType.Repaint)
             {
                 return;
             }

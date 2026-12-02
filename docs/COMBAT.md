@@ -14,7 +14,13 @@ Jeder Kampfwert ist Basis + Ausrüstung + Auren:
 - Basis: serialisierte Felder in UnitStats. `UnitStats.GetRawStat` ist die einzige
   Zuordnung von `StatId` auf diese Felder. NPCs bekommen ihre Werte vor dem Spawn
   aus dem NPC-Template (FlareNpcSpawner): Stärke, Agility, Rüstung, Leben, Mana,
-  Level, Waffenschaden, Intellect, Willpower, Courage, Melee-/Ranged-Skill.
+  Level, Waffenschaden, Intellect, Willpower, Courage, Melee-/Ranged-Skill,
+  die vier Resistenzen (`resistance_frost/fire/shadow/holy`), Schild-Skill
+  (`shield_skill`; ein Wert über 0 gilt zugleich als „trägt Schild“) und die
+  Mechanik-Immunitäten. Das Level zwischen `min_level` und `max_level` folgt aus
+  der Spawn-Position, damit Server und Clients ohne Replikation übereinstimmen.
+  Ohne Quelle in den NPC-Daten und damit 0: Fortitude, die Crit-, Dodge-, Parry-
+  und Block-Ratings.
 - Ausrüstung (nur Spieler): `PlayerStats` summiert Item- und Affix-Boni je `StatId`.
 - Auren: `ModifyStat` (flach) und `ModifyStatPct`, über die Stat-Maske des Spells.
   Reihenfolge `(Basis + Ausrüstung + flach) * (1 + Prozent/100)`.
@@ -93,6 +99,30 @@ Shot und Smite sind damit weder ausweich- noch parier- oder blockbar.
 Heilung: `Effektwert + WIL/15 + INT/30`, Streuung ±5 %, Crit ×2, dann die
 Heil-Auren.
 
+## Reichweiten
+
+Die Karte ist isometrisch gestaucht: eine Zelle misst waagerecht auf dem
+Bildschirm 0,71 Welt-Einheiten, senkrecht 0,35. Die NPC-KI misst deshalb in
+Kartenzellen von Fußpunkt zu Fußpunkt (`CellMapSpace.CellDistance`), wie das
+Vorbild:
+
+| NPC-Reichweite | Wert | Quelle |
+|---|---|---|
+| Aggro | 5 Zellen | Vorgabe; `aggro_range` ist in allen Templates -1 |
+| Nahkampf | 3 Zellen | Vorgabe; `melee_range` ist in allen Templates -1 |
+| Fernkampf-Auto-Attack | 20 Zellen | Riftstorm-Vorgabe, kein Datenfeld im Vorbild |
+| Leash (Abstand vom Spawn) | 50 Zellen | Vorgabe; sechs Templates setzen `leash_range` |
+
+Ein verfolgender NPC bleibt 0,25 Zellen innerhalb der Nahkampf-Reichweite stehen.
+Bis 2026-12-01 wurden dieselben Zahlen als Welt-Einheiten gelesen und um die
+Trefferradien erhöht; ein NPC schlug damit aus 5 bis 10 Zellen Entfernung zu.
+
+Nicht umgestellt: Spell- und Waffenreichweiten der Spieler (`range` in Pixeln
+durch 64), Projektile und Flächenradien vergleichen weiter Welt-Einheiten. Die
+130 Pixel des Nahkampf-Schlags (Spell 81) sind damit je nach Richtung 2,9 bis
+5,7 Zellen. Ob das Vorbild diese Werte in Zellen oder Bildschirmpixeln misst,
+ist nicht geklärt.
+
 ## Bewusste Abweichungen Vom Vorbild
 
 - Rüstung skaliert mit dem Level des Opfers; das Vorbild rechnet fest mit Level 20
@@ -117,4 +147,10 @@ teilweiser Resist, Block-Faktor, Ranged-Crit, Angriffs-Einschränkungen. Am
 Nicht geprüft: ein Kampf im laufenden Spiel nach dieser Änderung. Im Editor-Client
 wurden nur die Spielerwerte gelesen; auf dem Testserver standen keine NPCs.
 
-Reviewed: 2026-11-30
+NPC-Reichweiten am 2026-12-02 im Editor als Host gegen einen feindlichen NPC
+(Antipede): sechs Zellen entfernt keine Reaktion; 4,5 Zellen entfernt Aggro und
+Verfolgung; erster Treffer bei 2,93 Zellen Abstand (1,64 Welt-Einheiten). Die
+neuen NPC-Werte (Resistenzen, Schild-Skill, Level aus der Position) sind nur
+über den Code geprüft, nicht in einem Kampf gemessen.
+
+Reviewed: 2026-12-02 (NPC-Werte, Reichweiten); 2026-11-30

@@ -1,0 +1,181 @@
+[
+ {
+  "id": 1,
+  "name": "fanadin",
+  "start": [
+   524.5,
+   280.5
+  ]
+ },
+ {
+  "id": 2,
+  "name": "wolf_cave_1",
+  "start": [
+   56.5,
+   65.5
+  ]
+ },
+ {
+  "id": 3,
+  "name": "goblin_cave",
+  "start": [
+   18.5,
+   44.5
+  ]
+ },
+ {
+  "id": 4,
+  "name": "arena",
+  "start": [
+   18.5,
+   44.5
+  ]
+ },
+ {
+  "id": 5,
+  "name": "stormrock_ruins",
+  "start": [
+   47.5,
+   96.5
+  ]
+ },
+ {
+  "id": 6,
+  "name": "fort_nasu",
+  "start": [
+   96.5,
+   66.5
+  ]
+ },
+ {
+  "id": 7,
+  "name": "fort_amir",
+  "start": [
+   11.5,
+   76.5
+  ]
+ },
+ {
+  "id": 8,
+  "name": "dilapidated_sewers",
+  "start": [
+   22.5,
+   72.5
+  ]
+ },
+ {
+  "id": 9,
+  "name": "gmisland",
+  "start": [
+   63.5,
+   70.5
+  ]
+ },
+ {
+  "id": 10,
+  "name": "wizards_tower_2",
+  "start": [
+   11.5,
+   68.5
+  ]
+ },
+ {
+  "id": 11,
+  "name": "st_maria_3",
+  "start": [
+   7.5,
+   47.5
+  ]
+ },
+ {
+  "id": 12,
+  "name": "st_maria_1",
+  "start": [
+   39.5,
+   66.5
+  ]
+ },
+ {
+  "id": 13,
+  "name": "temple_of_mez_1",
+  "start": [
+   77.5,
+   34.5
+  ]
+ },
+ {
+  "id": 14,
+  "name": "abandoned_mines",
+  "start": null
+ },
+ {
+  "id": 15,
+  "name": "antlion_nest",
+  "start": null
+ },
+ {
+  "id": 16,
+  "name": "blackmire_mines",
+  "start": null
+ },
+ {
+  "id": 17,
+  "name": "book_of_the_dead",
+  "start": null
+ },
+ {
+  "id": 18,
+  "name": "debug",
+  "start": null
+ },
+ {
+  "id": 19,
+  "name": "family_crypt",
+  "start": null
+ },
+ {
+  "id": 20,
+  "name": "hyperspace",
+  "start": null
+ },
+ {
+  "id": 21,
+  "name": "mog_caverns",
+  "start": null
+ },
+ {
+  "id": 22,
+  "name": "nazia_mines",
+  "start": null
+ },
+ {
+  "id": 23,
+  "name": "nazia_underground",
+  "start": null
+ },
+ {
+  "id": 24,
+  "name": "perdition_mines",
+  "start": null
+ },
+ {
+  "id": 25,
+  "name": "st_maria_2",
+  "start": null
+ },
+ {
+  "id": 26,
+  "name": "temple_of_mez_2",
+  "start": null
+ },
+ {
+  "id": 27,
+  "name": "the_breach",
+  "start": null
+ },
+ {
+  "id": 28,
+  "name": "wizards_tower_1",
+  "start": null
+ }
+]

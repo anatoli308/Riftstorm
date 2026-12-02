@@ -97,6 +97,14 @@ namespace Riftstorm.Game.Npc
         [JsonProperty("melee_skill")] public int MeleeSkill { get; set; }
         [JsonProperty("ranged_skill")] public int RangedSkill { get; set; }
 
+        /// <summary>Skill with a shield; feeds the block chance.</summary>
+        [JsonProperty("shield_skill")] public int ShieldSkill { get; set; }
+
+        [JsonProperty("resistance_frost")] public int ResistanceFrost { get; set; }
+        [JsonProperty("resistance_fire")] public int ResistanceFire { get; set; }
+        [JsonProperty("resistance_shadow")] public int ResistanceShadow { get; set; }
+        [JsonProperty("resistance_holy")] public int ResistanceHoly { get; set; }
+
         /// <summary>Millisekunden zwischen Melee-Swings (JSON-Rohwert, z. B. 2000).</summary>
         [JsonProperty("melee_speed")] public float MeleeSpeed { get; set; }
 

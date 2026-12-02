@@ -39,8 +39,8 @@ namespace Riftstorm.Game.Bootstrap
         {
             if (IsServer)
             {
-                Riftstorm.Game.World.IsometricMapSpawn map = FindFirstObjectByType<Riftstorm.Game.World.IsometricMapSpawn>();
-                if (map != null) { transform.position = map.GetPosition(OwnerClientId); }
+                Riftstorm.Game.World.WorldMaps maps = FindFirstObjectByType<Riftstorm.Game.World.WorldMaps>();
+                if (maps != null && maps.StartMap != null) { transform.position = maps.StartMap.GetSpawnPosition(OwnerClientId); }
             }
             // Auf einem Dedicated Server haben wir keinen Renderer — Sprites/Kamera
             // wären reine Verschwendung. Pure-Server-Branch früh verlassen.

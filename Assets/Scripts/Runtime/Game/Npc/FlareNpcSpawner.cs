@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Riftstorm.Core.Content;
 using Riftstorm.Game.Combat;
 using Riftstorm.Game.Sprites;
+using Unity.Netcode;
 using UnityEngine;
 
 namespace Riftstorm.Game.Npc
@@ -91,6 +92,7 @@ namespace Riftstorm.Game.Npc
         private FlareCharacter m_Character;
         private NpcTemplate m_Template;
         private NpcModel m_Model;
+        private bool m_BuildStarted;
 
         /// <summary>Geladener Character (oder <c>null</c>, solange BuildAsync laeuft).</summary>
         public FlareCharacter Character => m_Character;
@@ -126,25 +128,65 @@ namespace Riftstorm.Game.Npc
             }
 
             ApplyStatsToUnitStats(m_Template, m_Model);
-
-            // Talker-NPC (Vendor/Quest/Gossip ohne Combat-Daten) faellt nicht in
-            // die Combat-AI. Visuals laufen weiter.
-            if (m_Template.IsPureTalker)
+            if (m_Model != null && m_Model.Height > 0f && TryGetComponent(out Riftstorm.Game.Player.UnitNameTag nameTag))
             {
-                if (TryGetComponent<NpcController>(out var controller))
+                // The model height is where the original draws the name: pixels above the feet.
+                nameTag.SetHeadHeight(m_Model.Height / Riftstorm.Game.World.CellMapSpace.PixelsPerUnit);
+            }
+
+            if (TryGetComponent<NpcController>(out var controller))
+            {
+                // Talker-NPC (Vendor/Quest/Gossip ohne Combat-Daten) faellt nicht in
+                // die Combat-AI. Visuals laufen weiter.
+                if (m_Template.IsPureTalker)
                 {
                     controller.enabled = false;
+                }
+                else
+                {
+                    // Bound here, not after the atlas load: a server without art must still run the AI.
+                    controller.BindTemplate(m_Template);
+                    controller.BindModelName(m_Model != null ? m_Model.Name : null);
                 }
             }
         }
 
         private void Start()
         {
-            if (m_Template == null || m_Model == null)
+            TryBuildVisuals();
+        }
+
+        /// <summary>
+        /// Called when the NPC's network object spawns. Covers placed NPCs that the server shows to
+        /// this client only after the scene has started.
+        /// </summary>
+        public void NotifyNetworkSpawned()
+        {
+            TryBuildVisuals();
+        }
+
+        private void TryBuildVisuals()
+        {
+            if (m_BuildStarted || m_Template == null || m_Model == null || !ShouldBuildVisuals())
             {
                 return;
             }
+            m_BuildStarted = true;
             _ = BuildAsync();
+        }
+
+        /// <summary>
+        /// The server and offline scenes build at once. A client builds only NPCs it has been shown,
+        /// so the atlases of the rest of the map are never decoded.
+        /// </summary>
+        private bool ShouldBuildVisuals()
+        {
+            NetworkManager network = NetworkManager.Singleton;
+            if (network == null || !network.IsListening || network.IsServer)
+            {
+                return true;
+            }
+            return !TryGetComponent(out NetworkObject networkObject) || networkObject.IsSpawned;
         }
 
         // ---- Steps -----------------------------------------------------
@@ -246,6 +288,9 @@ namespace Riftstorm.Game.Npc
             // melee_skill/ranged_skill ergeben keinen Trefferbonus.
             unitStats.SetAttributes(tpl.Intellect, tpl.Willpower, tpl.Courage);
             unitStats.SetWeaponSkills(tpl.MeleeSkill, tpl.RangedSkill);
+            unitStats.SetDefenses(tpl.ResistanceFrost, tpl.ResistanceFire, tpl.ResistanceShadow, tpl.ResistanceHoly,
+                tpl.ShieldSkill);
+            unitStats.SetMechanicImmuneMask(tpl.MechanicImmuneMask);
         }
 
         private async Task BuildAsync()
@@ -260,8 +305,11 @@ namespace Riftstorm.Game.Npc
 
             string jsonFolder = Path.Combine(Application.streamingAssetsPath, m_AtlasJsonSubFolder);
             string textureFolder = Path.Combine(RuntimeContent.ArtParentPath, m_AtlasTextureSubFolder);
-            FlareAtlasLoader loader = new(jsonFolder, textureFolder);
-            FlareAtlas atlas = await loader.LoadAsync(m_Model.Name);
+            // Hundreds of placed NPCs share a few models; without the cache each would decode its own copy.
+            FlareAtlasCache cache = GetComponentInParent<FlareAtlasCache>();
+            FlareAtlas atlas = cache != null
+                ? await cache.LoadAsync(jsonFolder, textureFolder, m_Model.Name)
+                : await new FlareAtlasLoader(jsonFolder, textureFolder).LoadAsync(m_Model.Name);
             if (atlas == null)
             {
                 Debug.LogWarning(
@@ -307,8 +355,6 @@ namespace Riftstorm.Game.Npc
             NpcController controller = GetComponent<NpcController>();
             if (controller != null && controller.enabled)
             {
-                controller.BindTemplate(m_Template);
-                controller.BindModelName(m_Model != null ? m_Model.Name : null);
                 controller.BindCharacter(character);
             }
             else
@@ -325,15 +371,20 @@ namespace Riftstorm.Game.Npc
         // ---- Source-Stat-Sentinel-Helpers ------------------------------
 
         /// <summary>
-        /// Port von <c>Server/src/World/Npc.cpp::initFromTemplate</c> Zeile 72-79:
-        /// uniform random zwischen <c>min_level</c> und <c>max_level</c>, sonst
-        /// <c>min_level</c>. Sentinel <c>&lt;=0</c> ⇒ Level 1.
+        /// Level between <c>min_level</c> and <c>max_level</c>; sentinel <c>&lt;=0</c> means level 1.
+        /// The original rolls it at random. Here it follows from the spawn position, because the
+        /// server and every client compute it on their own before the network spawn and must agree.
         /// </summary>
-        private static int ResolveLevel(NpcTemplate tpl)
+        private int ResolveLevel(NpcTemplate tpl)
         {
             int min = Mathf.Max(1, tpl.MinLevel);
             int max = tpl.MaxLevel > min ? tpl.MaxLevel : min;
-            return max > min ? Random.Range(min, max + 1) : min;
+            if (max == min) { return min; }
+            Vector3 position = transform.position;
+            uint hash = unchecked((uint)(Mathf.RoundToInt(position.x * 16f) * 73856093)
+                ^ (uint)(Mathf.RoundToInt(position.y * 16f) * 19349663)
+                ^ (uint)(tpl.Entry * 83492791));
+            return min + (int)(hash % (uint)(max - min + 1));
         }
 
         /// <summary>

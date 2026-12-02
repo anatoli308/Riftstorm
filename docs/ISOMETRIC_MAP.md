@@ -1,115 +1,210 @@
-# Isometric 2D Map
+# Maps
 
-The Game scene uses the existing Grid/World (Isometric Z As Y), with a 192x192
-starter region built from Assets/Art/tiles. It includes six village buildings,
-a spawn plaza, garden plots, two river crossings, a pond and a ruined outpost.
-This is a finite authored starting region, not an infinite streamed MMO world.
-The editor builder uses the configured seed for parts of the decoration; it does
-not generate a random settlement or synchronize a persistent world seed at runtime.
-There is currently no separate enterable cave or dungeon in this map flow.
+The world consists of cell maps. Each map is a prefab in Assets/Prefabs/Maps, and
+the Game scene holds thirteen of them side by side below one "Maps" object. A map
+change is a server-side teleport to another map in the same scene. There is no
+streaming, no instancing and no per-player loading of maps.
 
-The read-only Dreadmyst reference separates map-cell terrain, collision, zone and
-area data from client rendering and loads server maps through a map manager.
-Riftstorm does not yet have an equivalent runtime map/instance lifecycle.
+The maps, their NPC spawns and their passages were converted from the original
+Dreadmyst data. That data now lies inside the project; nothing is read from
+backup_stuff or other folders any more.
 
-## Editing
+## Where Things Are
 
-- Open Assets/Scenes/Game.unity.
-- Select the "Riftstorm Isometric" palette in Unity's Tile Palette window.
-- Paint Meadow, Track, Paving, Shore and Water terrain on Grid/World.
-- The terrain tiles select their atlas phase automatically from the cell position.
-- Paint visible walls and props on Grid/Buildings and roofs on Grid/Roofs.
-- Paint Solid Footprint on Grid/Obstacles wherever movement must be blocked.
-- Paint transparent flowers on Grid/Ground Details.
-- Directional houses, trees, bridges and settlement props are separate palette
-	entries. Choose the baked view rather than rotating a sprite in XY.
-- Terrain Transitions and Water Edges contain faded neighbour-aware overlays;
-	World retains the continuous meadow beneath them.
-- Paint Soft terrain palette entries on Terrain Transitions (roads/paving/shore)
-	or Water Edges (water) for neighbour-aware fading when manually extending the map.
-- Move the fifteen Player Spawns to clear, walkable tile centres.
-- Save the scene before starting the existing server/client workflow through Boot.
+| What | Where |
+|---|---|
+| Map prefabs (27) | Assets/Prefabs/Maps |
+| Tile assets and the tilemap material | Assets/Prefabs/Tiles, mirroring the folders of Assets/Art/tiles |
+| Map images | Assets/Art/tiles (category folders such as tree, grass, cave) |
+| Source data of the prefabs | Assets/StreamingAssets/maps |
+| Runtime code | Assets/Scripts/Runtime/Game/World |
+| Builder, placement, checks | Assets/Scripts/Editor/Maps |
+| Reference renderer and comparison | Tools/Scripts/map_tools |
 
-Palette and generated Tile assets: Assets/Art/tiles/IsometricDemo/.
-Original images are unchanged. Ground uses 128x64-pixel diamonds in 1 by 0.5
-unit cells, with slight alpha coverage beyond the diamond boundary. The earlier
-64x32 downsample and strict mask caused visible cracks; per-tile texture repetition
-also made the original grass look like separate patches.
+Assets/StreamingAssets/maps holds the 28 `.map` files, `maps.json` (id, name,
+start position), `sprite_hotspots.json`, `npc_spawns.json`,
+`object_templates.json`, `object_spawns.json`, `object_models.json` and three
+`.sa` animation descriptions. Only the builder reads them; no runtime code does.
+Their names carry no leading underscore so that the web client does not preload
+them. Object names in `object_templates.json` still contain the original place
+name "Dreadmyst Island".
 
-ContinuousTerrainTile samples the larger patch images across world coordinates.
-Each terrain material needs one texture atlas and one paintable Tile asset, not
-a texture for every cell. Source image changes invalidate the generated cache.
-Raised artwork uses a foot pivot and keeps its native isometric projection.
+## Cell Map Format
 
-Detailed props preserve source resolution, crop empty canvas margins and remove
-only border-connected opaque backgrounds when a keyed image needs it. Their world
-width is configured per family in starter_world.json. Houses replace the old
-repeated stone-wall/flat-roof placeholders; trees, bushes, a well, carts, camp props
-and plank bridges add environmental detail.
+Read by [CellMapFile](../Assets/Scripts/Runtime/Game/World/CellMapFile.cs) and by
+[map_file.py](../Tools/Scripts/map_tools/map_file.py). Both were checked by
+parsing all 28 files to their exact end. Little endian:
 
-The isometric grid itself need not be visibly angular. Hard material boundaries
-and placeholder buildings caused that appearance. SoftTerrainTile fades terrain
-at exposed neighbour edges while retaining its continuous phase. These overlays
-are visual, not the source of server walkability.
+- `int32 size` (the map is square), `int32 textureCount`, zero-terminated names.
+- `int32 cellCount`; per cell `int32 id` (`y * size + x`), `uint8 flags` and three
+  layers, each `uint8 has` followed, if set, by `int32 textureIndex` and
+  `float32 scale`. Scale 0 keeps the image size; a negative value mirrors it.
+- `int32 terrainTextureCount` and names; if not zero, `int32 count` and pairs
+  `(terrainId, textureIndex)`, then optional zone and area pair tables.
+- Flag `0x20` marks a cell unwalkable. `0x40` appears on walls and trees and is
+  read as sight blocking; that meaning is inferred and not used yet.
 
-## Physics And Networking
+## Coordinates, Drawing And Distances
+
+[CellMapSpace](../Assets/Scripts/Runtime/Game/World/CellMapSpace.cs) owns the
+conversion. A cell is 64x32 pixels at 64 pixels per unit. Map position `(x, y)`
+maps to the grid cell `(size - 1 - y, size - 1 - x)` and to the grid position
+`((x - y) / 2, (2 * size - x - y) / 4)`. Images are anchored at the cell centre
+with the pivot from `sprite_hotspots.json`; without an entry the pivot is
+`(w / 2, h / 1.25)`.
+
+- World: soft-edged ground blocks, one per 13x13 cells, in Chunk mode. Only
+  fanadin, arena and gmisland have ground blocks.
+- Layer 1 and Layer 2: always below units. Layer 3: sorted against units per tile.
+  Each layer is split into tilemaps of 20x20 cells, because the renderer prepares
+  every tile of a visible tilemap each frame. Each region's culling bounds are
+  widened by the overhang of its sprites, otherwise tall trees just outside the
+  view disappear.
+- Map images keep their size and are imported uncompressed (most sizes are not
+  divisible by four). fanadin alone uses 2780 of the 3088 images.
+
+The projection squeezes the map: one cell is 0.71 world units along the screen's
+horizontal and 0.35 along its vertical. `CellMapSpace.CellDistance` measures a
+world offset in cells. The NPC ranges use it (see [Combat](COMBAT.md)); spell and
+weapon ranges of players still compare plain world distances.
+
+## Map Prefabs
+
+A map prefab is a Grid (Isometric Z As Y, cell 1 x 0.5) with a
+[WorldMap](../Assets/Scripts/Runtime/Game/World/WorldMap.cs) and these children:
+
+- World, Layer 1 to 3: artwork as described above.
+- Obstacles: movement blocking, see below.
+- Player Spawns: up to fifteen anchors on the walkable cells nearest the map's
+  start position. Players respawn on the map they are on.
+- NPCs: one Flare_NPC instance per spawn, with its `npc_template` entry and
+  facing. Its level between `min_level` and `max_level` follows from the spawn
+  position, so that server and clients agree without replication.
+- Portals: one [MapPortal](../Assets/Scripts/Runtime/Game/World/MapPortal.cs) per
+  passage, with target map id, arrival cell, required item and reach.
+
+Maps can be edited by hand in the prefab: paint on the tilemaps with the Tile
+assets, move or add Flare_NPC instances, add MapPortal objects. New obstacle
+cells need the Solid Footprint tile on an Obstacles tilemap (layer 8, tile anchor
+`(0.5, 0.5, 0.5)`).
+
+Menu Riftstorm/Maps/Build All Map Prefabs
+([MapPrefabBuilder](../Assets/Scripts/Editor/Maps/MapPrefabBuilder.cs)) rebuilds
+every prefab from the source data and overwrites hand edits. It is only needed
+again if the conversion itself changes. `debug.map` has no cells and gets no
+prefab.
+
+## Game Scene And Map Changes
+
+Menu Riftstorm/Maps/Place Maps In Game Scene
+([GameSceneMaps](../Assets/Scripts/Editor/Maps/GameSceneMaps.cs)) replaces the
+scene's "Maps" object with instances of the prefabs of all maps that have a
+start position in `maps.json`: fanadin (id 1) at the origin, then wolf_cave_1,
+goblin_cave, arena, stormrock_ruins, fort_nasu, fort_amir, dilapidated_sewers,
+gmisland, wizards_tower_2, st_maria_3, st_maria_1 and temple_of_mez_1 to its
+right, 100 units apart. The other fourteen prefabs are not in the scene; the
+original data has neither an entry, NPCs nor passages for them. After placing, it
+assigns the in-scene network ids of the NPCs and saves the scene.
+
+"Maps" carries [WorldMaps](../Assets/Scripts/Runtime/Game/World/WorldMaps.cs)
+(lookup by id or position, start map, placing players),
+[MapTransitions](../Assets/Scripts/Runtime/Game/World/MapTransitions.cs), the
+shared NPC atlas cache and the NPC visibility (see
+[Architecture](ARCHITECTURE.md)).
+
+MapTransitions runs on the server only. Every three network ticks it compares
+each player's cell with the portals of the map the player stands on. Entering a
+portal's cell teleports the player to the target cell, makes the target map the
+respawn map, and the camera jumps instead of gliding. A portal inside a wall has
+reach 1 and also triggers from the neighbouring cells. A player arriving on a
+portal cell must step off it before it triggers again. A portal with a required
+item does nothing for a player who does not carry that item; there is no message
+yet.
+
+Deviations from the original: there, passages are clicked, dungeons are instanced
+and have a party size and level requirement. Here they trigger by walking, all
+players share one copy of each map, and only the required item is checked.
+Animated passage models (obelisk, instance entrance) show their first frame as a
+still image; its placement is derived from the animation data, not confirmed
+against the original client. Chests, waypoints, zone and area names, the
+sight-blocking flag and `.psi` particle entries are not converted.
+
+## Physics
 
 Gameplay positions, picking, range checks and projectiles use XY; Z is rendering
-depth. The camera is orthographic and looks straight into XY. Do not tilt it to
-obtain isometry: the artwork and Grid already supply that projection.
+depth. The camera is orthographic and looks straight into XY.
 
-World and the visual layers have no blocking collider. Obstacles uses layer 8 (WorldObstacles), a static
-Rigidbody2D, TilemapCollider2D and CompositeCollider2D. Solid Tiles use Grid
-collider geometry rather than the tall artwork outline. Buildings are blocked
-scenery, while the ruined outpost is accessible. Interiors, quests and village
-NPC interactions are not implemented by this world authoring tool. Keep collision cells at
-Z=0; use separate visual layers for elevated Z-as-Y artwork.
+Movement blocking comes from the cell flags, not from artwork.
+[MapObstacleBuilder](../Assets/Scripts/Editor/Maps/MapObstacleBuilder.cs) builds
+Obstacles on layer 8 (WorldObstacles): tilemaps of 16x16 cells without a
+renderer, each with a static Rigidbody2D and a TilemapCollider2D holding one grid
+shape per unwalkable cell, plus a blocked ring around the map. Three engine
+facts shape this:
 
-Player and NPC prefabs use kinematic 2D bodies and selection triggers. Manual
-foot-circle sweeps stop/slide at walls on both server and predicted client.
-Initial touching/partial overlap hits allow separating and tangential movement;
-moving into the wall is still stopped. The movement-contact menu reproduces this
-case against a real BoxCollider2D.
-Movement remains intent-driven and server authoritative. This does not add
-pathfinding: a click still requests straight-line movement.
+- A CompositeCollider2D drops cells that touch others only at a corner (2811 of
+  39672 on fanadin), so there is no composite.
+- On a Z-as-Y grid the cell collider sits 0.125 units below the drawn cell unless
+  the tilemap's `tileAnchor` is `(0.5, 0.5, 0.5)`.
+- `Collider2D.ClosestPoint` visits every shape of its collider: 2.6 ms on one
+  collider with 40000 shapes, 15 microseconds with 256. Hence the regions.
 
-IsometricMapSpawn places new players and players already connected during map
-loading on authored spawn anchors. The same positions are used for respawning.
+[WorldCollision2D](../Assets/Scripts/Runtime/Game/Movement/WorldCollision2D.cs)
+sweeps a foot circle that stops and slides at walls, on the server and in the
+predicted client. A circle cast reports one hit per collider. While the circle
+touches a wall and moves along or away from it, that touch is the only hit and
+hides every wall behind it; the sweep therefore steps 0.02 units clear of the
+touched wall and casts again. Teleport spell effects (`ServerTeleportTo`) still
+place a unit without a collision check. Movement remains intent-driven and server
+authoritative, without pathfinding.
 
 ## Verification
 
-Editor tools are under Riftstorm/2D. Build Starter Open World deliberately replaces
-the generated map layers, but preserves HUDs, managers and other scene objects.
-It refuses unsaved scenes and first backs up the original saved Game scene to
-Assets/Scenes/Backups/Game_before_open_world.unity; the later detailed upgrade also
-keeps Assets/Scenes/Backups/Game_before_detail_upgrade.unity. The JSON layout is in
-Assets/StreamingAssets/maps/starter_world.json. Save manual map changes before
-testing, and back them up before deliberately regenerating the region.
+Riftstorm/Maps/Validate Placed Maps
+([MapChecks](../Assets/Scripts/Editor/Maps/MapChecks.cs)) writes
+Logs/map-validation.txt. Result on 2026-12-02 for the saved scene, 40 of 40
+checks passed:
 
-Validate Starter World checks tile edges, real building sweeps, spawn clearance
-and connections to the four main roads and both river routes. Capture Map Preview
-renders real player atlas layers without entering Play Mode.
+- Per map: every blocked cell has a collider, no walkable data cell is blocked or
+  too tight for the foot circle (fanadin: 39672 blocked, 33355 walkable).
+- Per map: spawn anchors free and on the map; twelve walkers x 1000 steps in
+  changing directions, every fourth at 0.8 units per step, none ended inside an
+  obstacle or off the map.
+- Per map: every passage stands on its map, leads to a placed map and arrives on
+  a free position (33 passages).
+- 817 NPCs, 817 distinct in-scene network ids, none without a template, none
+  spawning with observers. Three stand on blocked cells, as in the source data.
 
-Validate Movement Contacts checks touching-wall release, tangential sliding,
-blocking and all eight direction round-trips. The actual FLARE player rows are
-0=W, 1=NW, 2=N, 3=NE, 4=E, 5=SE, 6=S, 7=SW. The earlier reversed North/South mapping
-made vertical walking animations appear inverted; resetting the prefab is not
-the fix. Movement and input stay on the same XY plane.
+[check_scene_network_ids.py](../Tools/Scripts/map_tools/check_scene_network_ids.py)
+confirmed the 817 distinct ids in the saved scene file.
 
-The check also invokes the real PlayerCharacter prefab's shared movement simulator
-with up/down inputs. Validate Terrain Transitions measures opaque interiors and
-faded exposed edges in all four soft-terrain atlases. These are focused engine
-checks, not a complete live multiplayer playtest.
+`MapChecks.Capture` renders a map position at the original pixel scale;
+[render_reference.py](../Tools/Scripts/map_tools/render_reference.py) draws the
+same view from the map file, and
+[compare_views.py](../Tools/Scripts/map_tools/compare_views.py) compares both.
+Mean difference per channel on 2026-12-02: fanadin 3.08 and 2.90 of 255 (two
+positions, at most 0.10 % of the pixels differing by more than 48), wolf_cave_1
+0.13, fort_amir 0.03; best alignment at a shift of zero pixels each time. The
+images were compared by script only, not judged by eye.
 
-The player nametag anchor is at the prefab origin; UnitNameTag adds 0.8 world units
-in screen-up direction. The separately authored NPC anchors are unchanged.
+EditMode tests: CellMapTests (format, coordinates, cell distance),
+MapTransitionTests (which cells trigger a passage, where it arrives),
+WorldCollisionTests (a walled room on two colliders), WorldChatTests (map
+bounds). 57 of 57 EditMode tests passed on 2026-12-02.
 
-Logs/starter-world-validation.txt records the actual Unity checks.
-The existing saved world was revalidated on 2026-11-29; all 15 spawn anchors
-also resolved to the Falkenfurt region's ground tiles. This does not verify
-multiplayer region routing or future dungeon transitions.
-Logs/isometric-map-preview.png shows the village, and Logs/starter-world-overview.png
-shows the whole region. Runtime and editor builds
-were checked; a live server/client Play Mode session remains to be tested.
+Play Mode on 2026-12-02 in the editor:
 
-Reviewed: 2026-11-01 (map authoring, render/physics checks; live multiplayer unverified)
+- Client at the Multiplayer Play Mode server: connected with all thirteen maps in
+  the scene, 22 NPCs shown near the start, console without errors. Longest frame
+  while loading the scene 3.6 s; afterwards PlayerLoop 12.3 ms on average.
+- The editor as host (not a supported setup, used because the server process
+  cannot be driven by the tooling): walking onto "Wolf's Den" arrived on
+  wolf_cave_1 at cell (56.5, 65.5) with the camera on the player; the return
+  passage led back; touching a wall passage of goblin_cave from the neighbouring
+  cell arrived on fanadin; "Abandoned Barracks" did nothing without item 1131 and
+  led to fort_nasu with it.
+
+Not tested: map changes with a remote client, a second client, a standalone or
+web build, the laptop. Validate Movement Contacts (Riftstorm/2D) still checks the
+sweep against a BoxCollider2D.
+
+Reviewed: 2026-12-02

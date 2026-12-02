@@ -50,7 +50,7 @@ namespace Riftstorm.Game.Npc
         [SerializeField] private UnitCombatVisuals m_Visuals;
         [SerializeField] private FlareCharacter m_Character;
 
-        [Header("AI-Reichweiten (Meter)")]
+        [Header("AI-Reichweiten (Kartenzellen, Fusspunkt zu Fusspunkt)")]
         [Tooltip("Source-Default DEFAULT_AGGRO_RANGE=5. Auto-Aggro-Suchradius fuer Hostile-Mobs.")]
         [SerializeField, Min(0f)] private float m_AggroRange = 5f;
 
@@ -595,6 +595,11 @@ namespace Riftstorm.Game.Npc
 
             // Auf allen Peers: Ziel-Aenderungen weiterreichen (Target-of-Target-UI).
             m_ServerCurrentTargetId.OnValueChanged += OnServerCurrentTargetIdChanged;
+
+            if (TryGetComponent(out FlareNpcSpawner spawner))
+            {
+                spawner.NotifyNetworkSpawned();
+            }
 
             if (m_Stats != null)
             {

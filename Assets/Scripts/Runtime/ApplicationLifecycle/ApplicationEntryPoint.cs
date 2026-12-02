@@ -246,6 +246,9 @@ namespace Tolik.Riftstorm.Runtime.ApplicationLifecycle
                     break;
 
                 case MultiplayerRoleFlags.Client:
+                    // The editor keeps a server frame limit from an earlier run; uncapped rendering only heats weak GPUs.
+                    Application.targetFrameRate = -1;
+                    QualitySettings.vSyncCount = 1;
                     Debug.Log("[ApplicationEntryPoint] Client mode — loading Metagame scene.");
                     SceneManager.LoadScene(k_MetagameSceneName);
                     break;

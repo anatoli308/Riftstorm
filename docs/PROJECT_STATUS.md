@@ -8,13 +8,14 @@ Status beschreibt überprüfbare Implementierung, nicht automatisch getestetes G
 | Web-Build | Browser-Client über WebSockets, Content per HTTP, Art-Kopie und Content-Index im Build-Schritt, Build-Menü für Web-Client, Windows-Client, Windows- und Linux-Server ([Web-Build](WEB_BUILD.md)) | Development- und Release-Builds am 2026-11-30 über das Menü gebaut; Browser-Client lokal in Chromium mit dem Dedicated-Server-Build verbunden und die Game-Szene betreten; Grenzen siehe unten |
 | HUD-Skalierung | PanelSettings Scale With Screen Size 1920x1080 (Expand), IMGUI-Overlays über `HudScale`, fensterfüllendes Web-Canvas ([Architektur](ARCHITECTURE.md)) | Action-Bar im Browser bei fünf Fenstergrößen per Pixelvergleich geprüft (siehe Evidenz); Nametags und Schadenszahlen nicht geprüft |
 | Distribution | Version aus den Player Settings, Versionsabgleich bei der Verbindung, Release-Upload nach MinIO, Deploy-Skript und systemd-Service auf dem Game-Host ([Distribution](DISTRIBUTION.md)) | Siehe Evidenz |
-| Bewegung | Server-Commands, Owner-Prediction/Replay, Remote-Interpolation, XY-Wandsweeps; Steuerung per W/A/S/D (Standard) oder Rechtsklick, wählbar im Settings-Panel | Echter Player-Prefab-Simulationspfad für Hoch/Runter, Wandkontakt-Freigabe/Gleiten und acht FLARE-Richtungen geprüft; beide Steuerungsschemata am 2026-11-30 mit zwei Clients am Dedicated Server geprüft (siehe Evidenz); Kampf im Tastatur-Schema offen |
-| Map | 192x192 Region mit Hausansichten, Wäldern, Dorfobjekten, Brücken und weichen Terrain-Overlays | 36.864 Bodenzellen, 15 freie Spawns, 33.566 verbundene begehbare Zellen, Hauptwege/Brücken, Kantenpixel und Gebäude-Sweep geprüft |
-| Rendering | Orthografische XY-Kamera, FLARE-Layer, Y-Sortierung und getrennte Map-Layer | Dorf-/Gesamtvorschau gerendert; kein kompletter Combat-Playtest |
+| Bewegung | Server-Commands, Owner-Prediction/Replay, Remote-Interpolation, XY-Wandsweeps; Steuerung per W/A/S/D (Standard) oder Rechtsklick, wählbar im Settings-Panel | Echter Player-Prefab-Simulationspfad für Hoch/Runter, Wandkontakt-Freigabe/Gleiten und acht FLARE-Richtungen geprüft; beide Steuerungsschemata am 2026-11-30 mit zwei Clients am Dedicated Server geprüft (siehe Evidenz); Wandsweep am 2026-12-01 korrigiert (Spieler konnte in Hindernissen stecken bleiben), drei EditMode-Tests und Laufprüfung auf der Karte; Kampf im Tastatur-Schema offen |
+| Map | 27 Karten als Prefabs aus den Original-Kartendateien, 13 davon in der Game-Szene; Kartenwechsel über Durchgänge als Teleport des Servers ([Maps](ISOMETRIC_MAP.md)) | Am 2026-12-02: 40 von 40 Kartenprüfungen bestanden, Pixelvergleich mit Referenz-Renderer auf drei Karten, Kartenwechsel im Editor als Host geprüft; nicht mit entferntem Client, keine Instanzen, keine Truhen, Wegpunkte oder Zonennamen |
+| NPCs | 817 Original-Spawns als Flare_NPC in den Karten-Prefabs; serverseitige Sichtbarkeit nach Entfernung; Lebensbalken nur für Ziel oder Gegner im Kampf; Reichweiten in Kartenzellen ([Architektur](ARCHITECTURE.md), [Kampf](COMBAT.md)) | Am 2026-12-02 im Editor geprüft: Verbindung als Client, Aggro und Nahkampf-Abstand als Host; zweiter Client, Late Join und ein ganzer Kampf offen |
+| Rendering | Orthografische XY-Kamera, FLARE-Layer, Y-Sortierung und getrennte Map-Layer; Stufe PC ohne SSAO, Depth- und Opaque-Kopie, Client mit vSync ([Architektur](ARCHITECTURE.md)) | Renderkosten am 2026-12-01 im Editor gemessen, auch mit der Karte fanadin und 22 sichtbaren NPCs; nicht in einem Build und nicht auf einer integrierten GPU; Kartenbilder unkomprimiert (rund 317 MiB); kein kompletter Combat-Playtest |
 | Kampf / Equipment / Spells | Datengetriebene Runtime und Netcode-Pfade; Formeln und Stat-Auswertung am 2026-11-30 gegen den Dreadmyst-Server abgeglichen ([Kampf](COMBAT.md)) | 17 EditMode-Tests der Formeln bestanden; kein Kampf im laufenden Spiel geprüft; Regeneration und Angriffstempo ohne Wirkung (siehe Kampf-Dokument) |
 | Action-Bar / Spellbook | Spellbook-Overlay (Taste P), Belegung per Drag-and-drop, Rechtsklick-Slot, lokale Speicherung ([Architektur](ARCHITECTURE.md)) | Im Editor-Client und im Browser-Client am Dedicated Server geprüft (siehe Evidenz) |
-| Chat | `/1 World` und `/2 Falkenfurt`, serverseitige Filterung anhand der Startkartenfläche | Zehn EditMode-Tests am 2026-11-29 bestanden; Region-Routing mit mehreren Clients offen |
-| Tests | Python-Tests für Importer, Doku-Checks und Distribution; Unity-EditMode-Tests für Chat, Content-Index, Kampf-Formeln, Verbindungs-Handshake und HUD-Maßstab | Kein Ersatz für Multiplayer-Tests |
+| Chat | `/1 World` und `/2 Falkenfurt`, serverseitige Filterung auf die Karte des Absenders | Zehn EditMode-Tests am 2026-11-29 bestanden; Region-Routing mit mehreren Clients offen |
+| Tests | Python-Tests für Importer, Doku-Checks und Distribution; Unity-EditMode-Tests für Chat, Content-Index, Kampf-Formeln, Verbindungs-Handshake, HUD-Maßstab, Kartenformat, Kartenwechsel und Wandsweep (57 am 2026-12-02 bestanden) | Kein Ersatz für Multiplayer-Tests |
 | Copilot-Pflege | Thematisch getrennte Regeln, aktuelle Docs, historische Referenztrennung | 5 Regressionstests, 18 Dokumente und strikte Pylance-Diagnostik geprüft; kein semantischer Komplettaudit |
 | Unity MCP | Laufende Riftstorm-Editorverbindung | Native Console-/Menü- und Custom-Tool-Aufrufe erfolgreich; Instanz und Editorzustand gelesen |
 
@@ -24,6 +25,11 @@ Status beschreibt überprüfbare Implementierung, nicht automatisch getestetes G
 - Live-Multiplayer-Verifikation der umgestellten XY-/Physics2D-Pfade.
 - Persistente Charakter-/Weltzustände oder echtes Chunk-/Region-Streaming.
 - Betretbare Dorfinteriors, Quests und vollständige NPC-Dorfinteraktionen.
+- Dungeon-Instanzen mit Gruppengröße und Levelgrenze, Truhen, Wegpunkte und
+  Zonen-/Gebietsnamen; vierzehn Karten-Prefabs ohne Zugang in der Szene.
+- Die Karten im Web- oder Standalone-Build und auf dem Laptop:
+  Downloadgröße, Speicher und Ladezeit sind ungemessen.
+- Spell- und Waffenreichweiten der Spieler in Kartenzellen (siehe Kampf).
 - Vollständige Combat-/Spell-Abdeckung aus einem historischen Audit ableiten.
 - Web-Client im Internet: Release-Build auf anderen Browsern als Chromium und
   Ladezeiten über eine echte Leitung sind ungeprüft.
@@ -106,4 +112,4 @@ sie sind ausdrücklich nicht als fertig verifiziert, nicht pauschal als überall
 		ein Release mit geändertem Inhalt, das Aufräumen alter Ordner außerhalb
 		der Unit-Tests, mehrere Spieler.
 
-Reviewed: 2026-11-30 (Bootstrap, Web-Build, HUD-Skalierung, Distribution, Bewegung, Kampf, Action-Bar, Tests; übrige Zeilen 2026-11-01)
+Reviewed: 2026-12-02 (Map, NPCs, Chat, Tests); 2026-12-01 (Rendering, Bewegung); 2026-11-30 (Bootstrap, Web-Build, HUD-Skalierung, Distribution, Kampf, Action-Bar; übrige Zeilen 2026-11-01)

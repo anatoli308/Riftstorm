@@ -1,8 +1,9 @@
 # Riftstorm
 
 Isometrisches 2D-MMORPG/ARPG in Unity mit FLARE-Grafiken, datengetriebenem Kampf
-und serverautoritativen Multiplayer-Intentionen. Die aktuelle Karte ist eine
-endliche Startregion, keine bereits gestreamte persistente MMO-Welt.
+und serverautoritativen Multiplayer-Intentionen. Die Welt besteht aus dreizehn
+Karten in einer Szene, zwischen denen Durchgänge wechseln; sie ist keine bereits
+gestreamte persistente MMO-Welt.
 
 https://riftstorm.tolikwebsolutions.de/
 
@@ -30,8 +31,9 @@ Quellen: [manifest.json](Packages/manifest.json),
 	Clients wechseln ins Metagame, Server laden Game über den vorhandenen NGO-Fluss.
 3. Den bestehenden Server-/Client-Workflow verwenden. Host ist derzeit nicht
 	offiziell unterstützt; Play Mode in Game allein ersetzt den Bootstrap nicht.
-4. Die Karte in [Game](Assets/Scenes/Game.unity) bearbeiten. Regeneration ersetzt
-	bewusst die generierten Map-Layer; vorher sichern. Details: [Map](docs/ISOMETRIC_MAP.md).
+4. Karten sind Prefabs unter Assets/Prefabs/Maps und stehen in
+	[Game](Assets/Scenes/Game.unity). Ein erneuter Bau aus den Quelldaten
+	überschreibt Händisches im Prefab. Details: [Maps](docs/ISOMETRIC_MAP.md).
 
 ## Architektur
 
@@ -69,7 +71,7 @@ Einrichtung, Zugangsdaten, Host und nginx: [Distribution](docs/DISTRIBUTION.md).
 Die Schadensformeln der früheren README stehen unverändert als historische Notiz
 in [Legacy-Formeln](docs/LEGACY_STATS.md); sie sind kein heutiger Komplettaudit.
 
-Reviewed: 2026-11-30 (Release veröffentlichen; übrige Abschnitte 2026-11-01)
+Reviewed: 2026-12-02 (Karten); 2026-11-30 (Release veröffentlichen; übrige Abschnitte 2026-11-01)
 
 
 ## Ablauf pro Release
@@ -83,10 +85,6 @@ Umschalten: Ja, python set_version.py --version 0.1.0 --deploy schaltet eine ber
 
 Der Riftstorm-Server läuft als systemd-Service, und die Ports (9000, 9001, 8000) kollidieren nicht.
 
-
-Ran terminal command: curl -s -o NUL -m 15 -w "https %{http_code} ssl_verify=%{ssl_verify_result} http_version=%{http_version}\n" https://riftstorm.tolikwebsolutions.de/ & curl -s -m 15 https://riftstorm.tolikwebsolutions.de/build_info.json & echo. & curl -s -o NUL -m 8 -w "ws-upgrade %{http_code}\n" --http1.1 -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" https://riftstorm.tolikwebsolutions.de/ws
-
-Replacing 6 lines with 9 lines in 
 
 
 ```

@@ -105,6 +105,20 @@ namespace Riftstorm.Game.Combat
             m_RangedSkill = Mathf.Max(0, ranged);
         }
 
+        /// <summary>
+        /// Sets an NPC's resistances and shield skill before the network spawn, from its
+        /// <c>npc_template</c>. Negative template values mean "none". Players get these from
+        /// <see cref="PlayerStats"/> instead.
+        /// </summary>
+        public void SetDefenses(int resistFrost, int resistFire, int resistShadow, int resistHoly, int shieldSkill)
+        {
+            m_ResistFrost = Mathf.Max(0, resistFrost);
+            m_ResistFire = Mathf.Max(0, resistFire);
+            m_ResistShadow = Mathf.Max(0, resistShadow);
+            m_ResistHoly = Mathf.Max(0, resistHoly);
+            m_ShieldSkill = Mathf.Max(0, shieldSkill);
+        }
+
         /// <inheritdoc/>
         public int Intelligence => GetEffectiveStat(StatId.Intelligence);
 

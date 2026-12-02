@@ -101,8 +101,9 @@ namespace Riftstorm.Game.Player
             ClientRpcParams recipients = default;
             if (channel == ChatChannel.Region)
             {
-                IsometricMapSpawn map = FindFirstObjectByType<IsometricMapSpawn>();
-                if (map == null || !map.ContainsPosition(transform.position))
+                WorldMaps maps = FindFirstObjectByType<WorldMaps>();
+                WorldMap map = maps != null ? maps.FindAt(transform.position) : null;
+                if (map == null)
                 {
                     RejectWorldChatClientRpc("Region chat is unavailable at your current location.", OwnerRpcParams());
                     return;
@@ -112,7 +113,7 @@ namespace Riftstorm.Game.Player
                 foreach (NetworkClient client in NetworkManager.ConnectedClientsList)
                 {
                     NetworkObject player = client.PlayerObject;
-                    if (player != null && map.ContainsPosition(player.transform.position))
+                    if (player != null && map.Contains(player.transform.position))
                     {
                         ids.Add(client.ClientId);
                     }

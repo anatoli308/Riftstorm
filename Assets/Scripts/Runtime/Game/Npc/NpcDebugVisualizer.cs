@@ -105,9 +105,7 @@ namespace Riftstorm.Game.Npc
             }
             if (m_ShowAttackRange && m_AttackRing != null)
             {
-                UnitStats selfStats = m_Npc.GetComponent<UnitStats>();
-                float selfRadius = selfStats != null ? selfStats.HitRadius : 0f;
-                FillCircle(m_AttackRing, m_Npc.MeleeRange + selfRadius);
+                FillCircle(m_AttackRing, m_Npc.MeleeRange);
             }
         }
 
@@ -187,11 +185,12 @@ namespace Riftstorm.Game.Npc
             {
                 lr.widthMultiplier = m_LineWidth;
             }
+            // A range in cells is an ellipse in world units, see CellMapSpace.CellDistance.
             float step = 2f * Mathf.PI / m_Segments;
             for (int i = 0; i < m_Segments; i++)
             {
                 float a = step * i;
-                lr.SetPosition(i, new(Mathf.Cos(a) * radius, Mathf.Sin(a) * radius, 0f));
+                lr.SetPosition(i, new(Mathf.Cos(a) * radius * 0.70710678f, Mathf.Sin(a) * radius * 0.35355339f, 0f));
             }
         }
 

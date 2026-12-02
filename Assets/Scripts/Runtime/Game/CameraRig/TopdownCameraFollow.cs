@@ -15,6 +15,8 @@ namespace Riftstorm.Game.CameraRig
         [SerializeField] private float m_Height = 12f;
         [SerializeField] private float m_FollowLerp = 10f;
 
+        private const float k_SnapDistance = 30f;
+
         /// <summary>Setzt das Ziel der Kamera-Verfolgung und richtet sie sofort aus.</summary>
         public void SetTarget(Transform target)
         {
@@ -39,6 +41,12 @@ namespace Riftstorm.Game.CameraRig
                 return;
             }
             Vector3 desired = ComputePosition(m_Target.position);
+            // A map change moves the target hundreds of units; gliding there would sweep across other maps.
+            if ((desired - transform.position).sqrMagnitude > k_SnapDistance * k_SnapDistance)
+            {
+                SnapTo(m_Target.position);
+                return;
+            }
             float t = 1f - Mathf.Exp(-m_FollowLerp * Time.deltaTime);
             transform.position = Vector3.Lerp(transform.position, desired, t);
             transform.rotation = ComputeRotation();

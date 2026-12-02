@@ -8,7 +8,7 @@ timestamp does not make an old architecture claim authoritative.
 | Topic | Owning Document |
 |---|---|
 | Project overview | [README](../README.md) |
-| Isometric terrain, collision and spawn authoring | [Isometric Map](ISOMETRIC_MAP.md) |
+| Maps: prefabs, source data, map changes, collision, NPC placement | [Maps](ISOMETRIC_MAP.md) |
 | Architecture / lifecycle / authority | [Architecture](ARCHITECTURE.md) |
 | Implemented, verified and open work | [Project Status](PROJECT_STATUS.md) |
 | FLARE layers / animation / coordinates | [Animation](ANIMATION.md) |
@@ -38,4 +38,4 @@ Review the affected owning document, change code and documentation together, run
 relevant checks and record their limits. Structural checks cannot prove runtime
 semantics; do not change historical dates to hide that distinction.
 
-Reviewed: 2026-11-30
+Reviewed: 2026-12-02 (map entry); 2026-11-30

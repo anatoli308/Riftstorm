@@ -23,7 +23,8 @@ applyTo: "Assets/Scripts/**/*.cs,Assets/StreamingAssets/**/*.json,Packages/*.jso
 - Gameplay changes need relevant Play Mode checks. Network changes need server,
   owner, remote and late-join coverage; report untested roles explicitly.
 - World edits need actual Collider2D checks and rendered inspection. Reuse the
-  Riftstorm/2D starter-region validation and preview menus.
+  Riftstorm/Maps validation menu and the capture and comparison tools described
+  in docs/ISOMETRIC_MAP.md.
 - Do not call compilation a gameplay test, server health a successful MCP tool
   call, or a screenshot proof of server authority.
 
