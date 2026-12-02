@@ -388,7 +388,11 @@ wie das Vorbild:
 | Hilferuf | 6 Zellen | `npc/_scaling.json` |
 | Leash (Abstand vom Spawn) | 50 Zellen | `npc/_scaling.json`; sechs Templates setzen `leash_range` |
 
-Ein verfolgender NPC bleibt 0,25 Zellen innerhalb der Nahkampf-Reichweite stehen.
+Ein verfolgender NPC rückt bis 0,25 Zellen innerhalb seiner Nahkampf-Reichweite
+auf, also bis 2,75 Zellen, und schlägt schon auf dem Weg dorthin zu. Damit steht
+er innerhalb der Nahkampf-Reichweite des Spielers (130 Pixel, 2,87 Zellen). Bis
+2026-12-02 blieb er stehen, sobald er selbst in Reichweite war (gemessen 2,89 bis
+2,97 Zellen), und der Spieler konnte ihn von dort nicht mit Nahkampf erreichen.
 Bis 2026-12-01 wurden die NPC-Zahlen als Welt-Einheiten gelesen und um die
 Trefferradien erhöht; bis 2026-12-02 verglichen Spell-Reichweiten, Projektile und
 Flächen Welt-Einheiten, der Nahkampf-Schlag reichte damit je nach Richtung 2,9
@@ -527,11 +531,31 @@ des NPCs mit vollem Leben, Kill mit Erfahrung und Beute, Respawn nach 60
 Sekunden; ein Caster bleibt auf Distanz stehen, zaubert und rückt nach, wenn das
 Ziel außer Reichweite springt; ein Fernkämpfer trifft aus der Distanz.
 
-Nicht geprüft: Zauber des Spielers gegen Gegner, Unterbrechungen, Mechaniken,
-Block und Absorb im laufenden Spiel, alles Sichtbare, Dedicated Server, zweiter
-Client, Web-Build. Die Balance (Auto-Attack-Tempo, Block-Werte, NPC-Fähigkeiten)
-ist ungespielt; im Test verlor ein Paladin auf Level 1 gegen einen Level-5-NPC
-in rund 20 Sekunden.
+Zweiter Lauf am selben Tag, gleicher Aufbau, Paladin auf Level 10 gegen Antipede
+(Level 5):
+
+- Spielerzauber: Holy Wrath trifft für 24 und tickt mit 1; Blazing Orb (1001)
+  als Skillshot für 12 bis 14; Shock (1005) für 40 bis 42; Mending Light (1020)
+  heilt 44; Force Shield (1003) legt einen Vorrat von 4 an und endet mit dem
+  ersten Treffer; Mighty Blow trifft aus 2,75 Zellen für 17. Earthquake (1002)
+  trifft und betäubt bei 1,5 Zellen (Schlag des NPCs um die 2 Sekunden
+  verschoben) und verfehlt bei 2,45 und 2,9 Zellen, wie sein Radius von 2 Zellen
+  es verlangt.
+- NPC: kein Aggro bei 5,39 und 6,95 Zellen; rückt in drei Richtungen jeweils auf
+  2,75 Zellen auf; schlägt alle 2 Sekunden, in einem Lauf 14 von 17 Schlägen mit
+  Schaden bei 70 % Trefferchance und je 5 % Dodge, Parry und Block.
+- Ungeklärt: in einem von vier Läufen machte der NPC nach einem ersten Treffer
+  17 Sekunden lang keinen Nahkampfschaden, während sein Gift weiter tickte und
+  die Zauber des Spielers trafen. Der Zustand des NPCs wurde in diesem Lauf
+  nicht mitgeschrieben; drei Wiederholungen derselben Abfolge zeigten das
+  Verhalten nicht, das Editor-Log enthält keine Ausnahme.
+
+Nicht geprüft: Unterbrechungen, weitere Mechaniken und Block im laufenden
+Spiel, die übrigen 19 neuen Fähigkeiten, alles Sichtbare, Dedicated Server,
+zweiter Client, Web-Build. Die Balance (Auto-Attack-Tempo, Block-Werte,
+NPC-Fähigkeiten) ist ungespielt; im Test verlor ein Paladin auf Level 1 gegen
+einen Level-5-NPC in rund 20 Sekunden, und Force Shield nimmt einem Paladin mit
+Intelligence 5 nur 4 Schaden ab.
 
 Älterer Lauf, vor den genannten Änderungen: NPC-Reichweiten am 2026-12-02 im
 Editor als Host gegen einen feindlichen NPC (Antipede): sechs Zellen entfernt
@@ -568,5 +592,7 @@ Zellen Abstand (1,64 Welt-Einheiten).
   gibt es nur für Spieler-Casts. NPCs ohne Mana-Quelle im Template haben wenige
   Casts; ihre Mana-Regeneration im Kampf ist ungespielt.
 - Balance insgesamt ungespielt.
+- Ein Lauf ohne Nahkampfschaden des NPCs über 17 Sekunden ist ungeklärt (siehe
+  Nachweis).
 
 Reviewed: 2026-12-02 (alle Abschnitte gegen Code-Stand und Arbeitsberichte des Tages; Spieltest nur als Host über Zustandsabfragen)

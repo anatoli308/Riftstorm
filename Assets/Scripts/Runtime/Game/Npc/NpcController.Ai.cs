@@ -131,16 +131,18 @@ namespace Riftstorm.Game.Npc
         /// </summary>
         private void UpdateAttack(UnitStats target, float now, float dt)
         {
-            switch (ResolveAttackStance(target, now))
+            NpcAttackStance stance = ResolveAttackStance(target, now);
+            if (stance == NpcAttackStance.RangedHold)
             {
-                case NpcAttackStance.RangedHold:
-                    TryRangedAttack(target, now);
-                    return;
-                case NpcAttackStance.Melee when IsInMeleeRange(target):
-                    // Pacify verbietet nur die Auto-Attacks; Verfolgen und Casten bleiben moeglich.
-                    if (!m_Stats.IsPacified) { TryMeleeAttack(target, now); }
-                    return;
+                TryRangedAttack(target, now);
+                return;
             }
+            // Pacify verbietet nur die Auto-Attacks; Verfolgen und Casten bleiben moeglich.
+            if (stance == NpcAttackStance.Melee && IsInMeleeRange(target) && !m_Stats.IsPacified)
+            {
+                TryMeleeAttack(target, now);
+            }
+            // Auch in Reichweite weiter bis zur Stop-Distanz: sonst steht der NPC ausserhalb der Nahkampf-Reichweite des Spielers.
             if (!m_Stats.IsImmobilized)
             {
                 MoveTowardsEntity(target, dt, m_Stats.WalkSpeed * m_Stats.MoveSpeedMultiplier);

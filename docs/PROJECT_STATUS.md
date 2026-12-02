@@ -163,9 +163,21 @@ sie sind ausdrücklich nicht als fertig verifiziert, nicht pauschal als überall
 		bis 155; nach einem Sprung des Spielers auf 16 Zellen rückt er bis etwa
 		12 Zellen nach. Fernkämpfer (Terror Clan Archer): bleibt bei 4,5 Zellen
 		stehen und trifft aus der Distanz; bei 1,5 Zellen trifft er weiter.
+	- Zweiter Host-Lauf nach einer Korrektur am NPC-Halteabstand (943 von 943
+		EditMode-Tests danach): Spielerzauber gegen einen Gegner (Holy Wrath,
+		Blazing Orb, Shock, Earthquake mit Betäubung, Force Shield, Mending
+		Light, Mighty Blow) und der NPC-Halteabstand von 2,75 Zellen in drei
+		Richtungen; Zahlen im [Kampf-Dokument](COMBAT.md). Ein Lauf mit 17
+		Sekunden ohne Nahkampfschaden des NPCs ist ungeklärt und ließ sich in
+		drei Wiederholungen nicht nachstellen.
+	- HUD im Client bei 1920x1080 über den UI-Baum gelesen: Spielerrahmen,
+		Action-Bar, Erfahrungsbalken („Level 1 — 0 / 100 XP“) und Chat-Zeile
+		liegen innerhalb des Panels; der Text des Erfahrungsbalkens ist 11 Pixel
+		hoch in einem 12 Pixel hohen Balken. Zwei Bildschirmfotos wurden erzeugt
+		(nicht einfarbig), konnten aber nicht betrachtet werden.
 	- Nicht geprüft: alles Sichtbare (Formular, HUD, Fenster, Etiketten,
 		Sprite-Größen, Zauber- und Power-Grafik, Parallax, Leiche), Bedienung
-		per Maus und Tastatur, Zauber des Spielers auf Gegner, zweiter Client,
-		Late Join, eindeutige Namen, Dedicated-Server- und Web-Build, Balance.
+		per Maus und Tastatur, zweiter Client, Late Join, eindeutige Namen,
+		Dedicated-Server- und Web-Build, Balance.
 
 Reviewed: 2026-12-02 (Map, NPCs, Chat, Tests, Kampf, Action-Bar, Progression, Loot, Start, FLARE-Powers, Parallax; Spieltest nur über Zustandsabfragen im Editor, siehe Evidenz); 2026-12-01 (Rendering, Bewegung); 2026-11-30 (Bootstrap, Web-Build, HUD-Skalierung, Distribution; übrige Zeilen 2026-11-01)
