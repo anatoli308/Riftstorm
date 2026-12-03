@@ -58,6 +58,7 @@ namespace Riftstorm.Game.Spells
             if (caster == null) { return CastResult.InternalError; }
             if (spell == null) { return CastResult.UnknownSpell; }
             if (!SpellEffectSupport.HasSupportedEffect(spell)) { return CastResult.NotAvailableYet; }
+            if (!PassiveAbilities.CanBeCast(spell)) { return CastResult.PassiveSpell; }
 
             CastResult r = CheckCasterState(caster, spell);
             if (r != CastResult.Success) { return r; }
@@ -347,9 +348,11 @@ namespace Riftstorm.Game.Spells
             // Die Resurrect-Spells tragen kein CanTargetDead; ihr Effekt verlangt einen toten Spieler.
             if (resurrects && (!targetDead || !target.IsPlayer)) { return CastResult.InvalidTarget; }
 
-            bool sameFaction = caster.FactionId == target.FactionId;
-            if (sameFaction && !canFriendly && !targetIsCaster) { return CastResult.TargetFriendly; }
-            if (!sameFaction && !canHostile) { return CastResult.TargetHostile; }
+            // Ein angreifbarer Spieler ist zugleich ein gueltiges freundliches Ziel; ein Spell passt, wenn eine Seite passt.
+            bool friendly = CombatRelations.IsFriendlyTarget(caster, target);
+            bool usable = (canFriendly && friendly) || (canHostile && CombatRelations.MayHarm(caster, target));
+            if (!targetIsCaster && !usable) { return friendly ? CastResult.TargetFriendly : CastResult.TargetHostile; }
+            if (CombatRelations.AttacksProtectedPlayer(caster, target, spell)) { return CastResult.TargetFriendly; }
 
             bool targetNotInCombat = (spell.Attributes & SpellAttributes.TargetNotInCombat) != 0;
             if (targetNotInCombat && !targetIsCaster && target.IsInCombat) { return CastResult.TargetInCombat; }

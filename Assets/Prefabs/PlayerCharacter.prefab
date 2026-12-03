@@ -36,6 +36,8 @@ GameObject:
   - component: {fileID: 965823479810274998}
   - component: {fileID: 3597126677334675372}
   - component: {fileID: 2556026917351517007}
+  - component: {fileID: 7574879822405360770}
+  - component: {fileID: 7041793423761882721}
   m_Layer: 6
   m_Name: PlayerCharacter
   m_TagString: Untagged
@@ -117,13 +119,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 76ed6a74abfdd71419315d319d8af03f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Riftstorm.Game::Riftstorm.Game.Input.PlayerInputController
-  m_InputAsset: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
-  m_ActionMap: Player
-  m_AttackAction: Attack
-  m_NextTargetAction: NextTarget
-  m_ClearTargetAction: ClearTarget
-  m_AttackRangeIndicatorAction: AttackrangeIndicator
-  m_MoveCommandAction: MoveCommand
 --- !u!114 &5172720370931407651
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -566,6 +561,32 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c1bdc4de807912946a0d169228efb38c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Riftstorm.Game::Riftstorm.Game.Items.PlayerItemActions
+  ShowTopMostFoldoutHeaderGroup: 1
+--- !u!114 &7574879822405360770
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2550141141547264444}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b387a44d04ddcdb418446c963eccf032, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Riftstorm.Game::Riftstorm.Game.Pvp.PlayerPvp
+  ShowTopMostFoldoutHeaderGroup: 1
+--- !u!114 &7041793423761882721
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2550141141547264444}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d5a13896057dff1459cad7b300a01bc7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Riftstorm.Game::Riftstorm.Game.Items.PlayerBags
   ShowTopMostFoldoutHeaderGroup: 1
 --- !u!1 &2863245749116129191
 GameObject:

@@ -30,6 +30,7 @@ namespace Riftstorm.Game.Items
         private readonly ulong[] m_OwnerClientIds = new ulong[1];
         private ClientRpcParams m_OwnerRpcParams;
         private PlayerInventory m_Inventory;
+        private PlayerBags m_Bags;
         private PlayerEquipment m_Equipment;
         private PlayerCombat m_Combat;
         private PlayerProgression m_Progression;
@@ -114,6 +115,22 @@ namespace Riftstorm.Game.Items
             }
         }
 
+        /// <summary>Owner: asks the server to equip the bag lying in an inventory slot; a bag already in the bag slot is swapped (<see cref="BagRules.Equip"/>).</summary>
+        /// <param name="inventorySlot">Inventory slot of the bag.</param>
+        /// <param name="bagSlot">Bag slot that receives it.</param>
+        public void RequestEquipBag(int inventorySlot, int bagSlot)
+        {
+            if (m_Bags != null) { m_Bags.RequestEquip(inventorySlot, bagSlot); }
+        }
+
+        /// <summary>Owner: asks the server to take a bag off into an empty inventory slot outside that bag (<see cref="BagRules.Unequip"/>).</summary>
+        /// <param name="bagSlot">Bag slot to empty.</param>
+        /// <param name="inventorySlot">Inventory slot that receives the bag.</param>
+        public void RequestUnequipBag(int bagSlot, int inventorySlot)
+        {
+            if (m_Bags != null) { m_Bags.RequestUnequip(bagSlot, inventorySlot); }
+        }
+
         /// <summary>Server: shows <paramref name="message"/> to the owning player.</summary>
         /// <param name="message">Short text; ignored when empty.</param>
         public void ServerNotify(string message)
@@ -126,8 +143,8 @@ namespace Riftstorm.Game.Items
 
         /// <summary>
         /// Server: hands a fresh character its starting items (<see cref="StartingItemRules"/>):
-        /// equippable items are equipped while their slot is free and the rules allow it, the rest
-        /// goes to the inventory.
+        /// equippable items are equipped while their slot is free and the rules allow it, bags go
+        /// into the bag slots, the rest goes to the inventory.
         /// </summary>
         /// <param name="items">Items of a new character, e.g. <see cref="CharacterStart.StartingItems"/>.</param>
         public void ServerGiveStartingItems(IReadOnlyList<StartingItem> items)
@@ -137,12 +154,13 @@ namespace Riftstorm.Game.Items
                 return;
             }
             StartingItemRules.Plan(items, ItemCatalogLoader.GetTemplateOrNull, CharacterLevel,
-                m_IsSlotOccupied, s_Placements);
+                m_IsSlotOccupied, s_Placements, m_Bags != null ? m_Bags.BagSlotCount : 0);
             for (int index = 0; index < s_Placements.Count; index++)
             {
                 StartingItemPlacement placement = s_Placements[index];
                 ItemInstance instance = ItemFactory.CreateNew(placement.Item);
                 bool equipped = placement.Slot != EquipSlot.None && m_Equipment != null && m_Equipment.TryEquipNewServer(instance);
+                equipped |= placement.BagSlot != StartingItemPlacement.NoBagSlot && m_Bags.ServerEquipNew(instance, placement.BagSlot);
                 if (!equipped)
                 {
                     m_Inventory.TryAddItemServer(placement.Item, placement.Count);
@@ -154,6 +172,7 @@ namespace Riftstorm.Game.Items
         private void Awake()
         {
             m_Inventory = GetComponent<PlayerInventory>();
+            m_Bags = GetComponent<PlayerBags>();
             m_Equipment = GetComponent<PlayerEquipment>();
             m_Combat = GetComponent<PlayerCombat>();
             m_Progression = GetComponent<PlayerProgression>();

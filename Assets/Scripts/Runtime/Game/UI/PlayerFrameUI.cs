@@ -57,6 +57,10 @@ namespace Riftstorm.Game.UI
         private UnitStats m_BoundStats;
         private PlayerIdentity m_BoundIdentity;
         private PlayerProgression m_BoundProgression;
+        private Pvp.PvpFrameMarker m_PvpMarker;
+
+        /// <summary>The frame element (portrait, name, bars); <c>null</c> before the visual tree exists.</summary>
+        public VisualElement Frame => m_Frame;
 
         private void Awake()
         {
@@ -143,6 +147,7 @@ namespace Riftstorm.Game.UI
             m_NameLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
             UIFonts.Apply(m_NameLabel, UIFonts.Heading);
             m_Frame.Add(m_NameLabel);
+            m_PvpMarker = new Pvp.PvpFrameMarker(m_Frame, m_NameLabel, c.hpBarInset, c.nameTop, rightAligned: false, c);
 
             // Rang-Titel direkt unter der Mana-Bar, oberhalb der Aura-Leiste.
             m_TitleLabel = new Label(string.Empty) { name = "player-frame-title" };
@@ -223,6 +228,7 @@ namespace Riftstorm.Game.UI
             m_BoundStats = stats;
             m_BoundStats.HpChanged += OnHpChanged;
             m_BoundStats.ManaChanged += OnManaChanged;
+            m_PvpMarker?.Bind(stats);
 
             if (m_ManaRow != null)
             {
@@ -257,6 +263,7 @@ namespace Riftstorm.Game.UI
 
         private void DetachFromLocalPlayer()
         {
+            m_PvpMarker?.Unbind();
             if (m_BoundStats != null)
             {
                 m_BoundStats.HpChanged -= OnHpChanged;

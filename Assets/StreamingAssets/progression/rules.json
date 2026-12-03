@@ -6,6 +6,10 @@
   "skill_points_per_level": 1,
   "max_spell_rank": 10,
 
+  "_comment_talent_points": "Second point pool: talents (passive abilities, abilities_tab 2 in the spell data) are learned and ranked with talent points instead of skill points. A talent's highest rank is its max_rank (spell data), never above max_spell_rank.",
+  "talent_points_per_level": 1,
+  "starting_talent_points": 0,
+
   "_comment_spendable_stats": "Primary stats a stat point can be spent on (+1 each): strength, agility, willpower, intelligence, courage, fortitude.",
   "spendable_stats": ["strength", "agility", "willpower", "intelligence", "courage", "fortitude"],
 

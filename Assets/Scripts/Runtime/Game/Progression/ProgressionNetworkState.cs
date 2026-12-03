@@ -50,6 +50,9 @@ namespace Riftstorm.Game.Progression
         /// <summary>Unspent skill points.</summary>
         public ushort SkillPoints;
 
+        /// <summary>Unspent talent points.</summary>
+        public ushort TalentPoints;
+
         /// <summary>Points spent on strength.</summary>
         public ushort SpentStrength;
 
@@ -77,6 +80,7 @@ namespace Riftstorm.Game.Progression
                 Experience = progress.Experience,
                 StatPoints = ToUShort(progress.StatPoints),
                 SkillPoints = ToUShort(progress.SkillPoints),
+                TalentPoints = ToUShort(progress.TalentPoints),
                 SpentStrength = ToUShort(progress.GetSpentPoints(PrimaryStat.Strength)),
                 SpentAgility = ToUShort(progress.GetSpentPoints(PrimaryStat.Agility)),
                 SpentWillpower = ToUShort(progress.GetSpentPoints(PrimaryStat.Willpower)),
@@ -91,7 +95,7 @@ namespace Riftstorm.Game.Progression
         /// <param name="level">Replicated level of the character.</param>
         public readonly void CopyTo(CharacterProgress progress, int level)
         {
-            progress.RestoreScalars(level, Experience, StatPoints, SkillPoints);
+            progress.RestoreScalars(level, Experience, StatPoints, SkillPoints, TalentPoints);
             progress.RestoreSpentPoints(PrimaryStat.Strength, SpentStrength);
             progress.RestoreSpentPoints(PrimaryStat.Agility, SpentAgility);
             progress.RestoreSpentPoints(PrimaryStat.Willpower, SpentWillpower);
@@ -106,6 +110,7 @@ namespace Riftstorm.Game.Progression
             serializer.SerializeValue(ref Experience);
             serializer.SerializeValue(ref StatPoints);
             serializer.SerializeValue(ref SkillPoints);
+            serializer.SerializeValue(ref TalentPoints);
             serializer.SerializeValue(ref SpentStrength);
             serializer.SerializeValue(ref SpentAgility);
             serializer.SerializeValue(ref SpentWillpower);
@@ -120,6 +125,7 @@ namespace Riftstorm.Game.Progression
             return Experience == other.Experience
                 && StatPoints == other.StatPoints
                 && SkillPoints == other.SkillPoints
+                && TalentPoints == other.TalentPoints
                 && SpentStrength == other.SpentStrength
                 && SpentAgility == other.SpentAgility
                 && SpentWillpower == other.SpentWillpower
@@ -137,19 +143,43 @@ namespace Riftstorm.Game.Progression
         private static ushort ToUShort(int value) => (ushort)Math.Clamp(value, 0, ushort.MaxValue);
     }
 
-    /// <summary>Which spells a player can learn and rank up with skill points.</summary>
+    /// <summary>Which spells a player can learn and rank up, and which point pool pays for them.</summary>
     public static class SpellLearnRules
     {
         /// <summary>Value of <c>abilities_tab</c> for the abilities a character can learn; tab 0 holds the general ones.</summary>
         public const int LearnableAbilitiesTab = 1;
 
-        /// <summary>True for a learnable ability the server can execute.</summary>
+        /// <summary>Value of <c>abilities_tab</c> for talents: passive abilities bought with talent points.</summary>
+        public const int TalentsTab = 2;
+
+        /// <summary>True for a learnable ability or talent the server can execute.</summary>
         /// <param name="spell">Spell template; may be <c>null</c>.</param>
         public static bool IsLearnable(SpellTemplate spell)
         {
             return spell != null
-                && spell.AbilitiesTab == LearnableAbilitiesTab
+                && (spell.AbilitiesTab == LearnableAbilitiesTab || IsTalent(spell))
                 && SpellEffectSupport.HasSupportedEffect(spell);
+        }
+
+        /// <summary>True for a talent: a passive ability of the talents tab.</summary>
+        /// <param name="spell">Spell template; may be <c>null</c>.</param>
+        public static bool IsTalent(SpellTemplate spell)
+        {
+            return spell != null && spell.AbilitiesTab == TalentsTab && spell.IsPassive;
+        }
+
+        /// <summary>Pool that pays for learning and ranking <paramref name="spell"/>: talent points for talents, else skill points.</summary>
+        /// <param name="spell">Spell template; may be <c>null</c>.</param>
+        public static SpellPointPool PoolOf(SpellTemplate spell)
+        {
+            return IsTalent(spell) ? SpellPointPool.Talent : SpellPointPool.Skill;
+        }
+
+        /// <summary>Value of <c>max_rank</c> of the spell; 0 = the maximum of the progression rules.</summary>
+        /// <param name="spell">Spell template; may be <c>null</c>.</param>
+        public static int MaxRankOf(SpellTemplate spell)
+        {
+            return spell != null ? spell.MaxRank : 0;
         }
 
         /// <summary>True when the rank of the spell can be raised (<c>can_level_up</c>).</summary>

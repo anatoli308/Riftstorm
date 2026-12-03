@@ -139,9 +139,10 @@ namespace Riftstorm.Game.Spells
 
     /// <summary>
     /// Trigger-Bedingungen einer <see cref="AuraType.Proc"/>-Aura (steckt in
-    /// <c>effectN_data2</c> = <see cref="AuraEffect.MiscValue"/>). 1:1 aus
-    /// <c>source_server/Shared/SpellDefines.h</c> (<c>enum ProcFlags : uint32_t</c>).
-    /// Bitfeld — eine Proc-Aura kann auf mehrere Ereignisse reagieren.
+    /// <c>effectN_data2</c> = <see cref="AuraEffect.MiscValue"/>). Die Bits 1 bis 8 stammen aus
+    /// <c>source_server/Shared/SpellDefines.h</c> (<c>enum ProcFlags : uint32_t</c>), alle hoeheren
+    /// sind Riftstorm-Erweiterungen. Bitfeld — eine Proc-Aura kann auf mehrere Ereignisse reagieren.
+    /// Welches Ereignis welche Bits setzt, steht in <see cref="ProcEvents"/>.
     /// </summary>
     [Flags]
     public enum ProcFlags
@@ -160,12 +161,31 @@ namespace Riftstorm.Game.Spells
         HolderWasImmune = 1 << 2,
         /// <summary>Der Aura-Traeger ist einem Angriff ausgewichen (Dodge).</summary>
         HolderDodged = 1 << 3,
+        /// <summary>Der Aura-Traeger hat einen Angriff pariert.</summary>
+        HolderParried = 1 << 4,
+        /// <summary>Der Aura-Traeger hat einen Angriff geblockt.</summary>
+        HolderBlocked = 1 << 5,
+        /// <summary>Der Aura-Traeger hat einen kritischen Treffer ausgeteilt.</summary>
+        HolderDealtCrit = 1 << 6,
+        /// <summary>Der Aura-Traeger hat einen kritischen Treffer erlitten.</summary>
+        HolderTookCrit = 1 << 7,
+        /// <summary>Der Aura-Traeger hat eine Einheit getoetet.</summary>
+        HolderKilledUnit = 1 << 8,
+        /// <summary>Der Aura-Traeger hat mit der Nahkampfwaffe Schaden ausgeteilt.</summary>
+        HolderDealtMeleeDamage = 1 << 9,
+        /// <summary>Der Aura-Traeger hat mit der Fernkampfwaffe Schaden ausgeteilt.</summary>
+        HolderDealtRangedDamage = 1 << 10,
+        /// <summary>Der Aura-Traeger hat Zauberschaden ausgeteilt.</summary>
+        HolderDealtSpellDamage = 1 << 11,
+        /// <summary>Der Aura-Traeger hat eine Einheit geheilt.</summary>
+        HolderHealedUnit = 1 << 12,
     }
 
     /// <summary>
     /// Aktion, die beim Ausloesen einer <see cref="AuraType.Proc"/>-Aura
-    /// ausgefuehrt wird (steckt in <c>effectN_data3</c>). 1:1 aus
-    /// <c>source_server/Shared/SpellDefines.h</c> (<c>enum ProcType : uint8_t</c>).
+    /// ausgefuehrt wird (steckt in <c>effectN_data3</c>). <see cref="RemoveCharge"/> stammt aus
+    /// <c>source_server/Shared/SpellDefines.h</c> (<c>enum ProcType : uint8_t</c>),
+    /// <see cref="CastSpell"/> ist eine Riftstorm-Erweiterung.
     /// </summary>
     public enum ProcType
     {
@@ -173,6 +193,8 @@ namespace Riftstorm.Game.Spells
         None = 0,
         /// <summary>Verbraucht eine Ladung der Aura (entfernt sie bei 0 Ladungen).</summary>
         RemoveCharge = 1,
+        /// <summary>Wirkt den Spell aus <c>effectN_proc_spell</c> (<see cref="SpellProcData"/>).</summary>
+        CastSpell = 2,
     }
 
     /// <summary>

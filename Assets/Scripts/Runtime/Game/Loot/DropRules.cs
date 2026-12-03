@@ -42,6 +42,7 @@ namespace Riftstorm.Game.Loot
         private readonly int[] m_GearRolls = new int[RankCount];
         private readonly float[] m_GearChancePercent = new float[RankCount];
         private readonly float[] m_PotionChancePercent = new float[RankCount];
+        private readonly float[] m_BagChancePercent = new float[RankCount];
         private readonly float[][] m_QualityWeights = new float[RankCount][];
 
         /// <summary>Rules with the defaults in code; used when no file was loaded.</summary>
@@ -93,6 +94,11 @@ namespace Riftstorm.Game.Loot
         /// <summary>Chance in percent that a kill drops one junk item of the NPC's model.</summary>
         public float JunkChancePercent { get; }
 
+        // ---- bags ----
+
+        /// <summary>Chance in percent that a dropped bag is the next smaller one instead of the largest the NPC level allows.</summary>
+        public float BagSmallerChancePercent { get; }
+
         // ---- ground ----
 
         /// <summary>Seconds until loot on the ground disappears.</summary>
@@ -124,12 +130,14 @@ namespace Riftstorm.Game.Loot
             int[] defaultRolls = { 1, 2, 4 };
             float[] defaultGearChance = { 22f, 60f, 100f };
             float[] defaultPotionChance = { 12f, 30f, 100f };
+            float[] defaultBagChance = { 1.5f, 6f, 25f };
             for (int rank = 0; rank < RankCount; rank++)
             {
                 string name = s_RankNames[rank];
                 m_GearRolls[rank] = json.Int("gear", "rolls_" + name, defaultRolls[rank], 0, 100);
                 m_GearChancePercent[rank] = json.Float("gear", "chance_percent_" + name, defaultGearChance[rank], 0f, 100f);
                 m_PotionChancePercent[rank] = json.Float("potions", "chance_percent_" + name, defaultPotionChance[rank], 0f, 100f);
+                m_BagChancePercent[rank] = json.Float("bags", "chance_percent_" + name, defaultBagChance[rank], 0f, 100f);
                 m_QualityWeights[rank] = ReadQualityWeights(json, "gear_quality_weights_" + name, s_DefaultQualityWeights[rank]);
             }
             WeaponSharePercent = json.Float("gear", "weapon_share_percent", 30f, 0f, 100f);
@@ -145,6 +153,7 @@ namespace Riftstorm.Game.Loot
             }
 
             JunkChancePercent = json.Float("junk", "chance_percent", 30f, 0f, 100f);
+            BagSmallerChancePercent = json.Float("bags", "smaller_bag_chance_percent", 35f, 0f, 100f);
 
             LifetimeSeconds = json.PositiveFloat("ground", "lifetime_seconds", 180f);
             OwnerReservedSeconds = json.Float("ground", "owner_reserved_seconds", 30f, 0f);
@@ -175,6 +184,10 @@ namespace Riftstorm.Game.Loot
         /// <summary>Chance in percent that a kill drops a potion.</summary>
         /// <param name="rank">Rank of the NPC.</param>
         public float PotionChancePercent(LootRank rank) => m_PotionChancePercent[(int)rank];
+
+        /// <summary>Chance in percent that a kill drops a bag.</summary>
+        /// <param name="rank">Rank of the NPC.</param>
+        public float BagChancePercent(LootRank rank) => m_BagChancePercent[(int)rank];
 
         /// <summary>Weight of <paramref name="quality"/> among the gear of an NPC of <paramref name="rank"/>.</summary>
         /// <param name="rank">Rank of the NPC.</param>

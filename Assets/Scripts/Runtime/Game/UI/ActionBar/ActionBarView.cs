@@ -23,6 +23,8 @@ namespace Riftstorm.Game.UI.ActionBar
         public float SlotGap;
         /// <summary>Number of slots that are centred on the bar; further slots follow behind them.</summary>
         public int CenteredSlots;
+        /// <summary>Number of slots at the end of the index order that are drawn in front of the centred run.</summary>
+        public int LeadingSlots;
         /// <summary>Fine offset of the slot run along the bar.</summary>
         public float RunOffset;
         /// <summary>Distance of the slots to the top of a row; a column centres them.</summary>
@@ -32,7 +34,7 @@ namespace Riftstorm.Game.UI.ActionBar
         /// <summary>Rotation of the base texture of a column.</summary>
         public float BaseRotationDegrees;
 
-        /// <summary>The bottom bar: number row centred, the mouse slot behind it.</summary>
+        /// <summary>The bottom bar: number row centred, the mouse slot behind it, the last slot in front of it.</summary>
         public static ActionBarLayout Bottom(HudConfig config)
         {
             return new ActionBarLayout
@@ -45,6 +47,7 @@ namespace Riftstorm.Game.UI.ActionBar
                 SlotSize = config.actionBarBottomSlotSize,
                 SlotGap = config.actionBarBottomSlotGap,
                 CenteredSlots = PlayerInputController.SpellSlotCount,
+                LeadingSlots = ActionBarSlotPlacement.BottomLeadingSlots,
                 RunOffset = config.actionBarBottomSlotsRowOffsetX,
                 CrossInset = config.actionBarBottomSlotInsetY,
                 SlotOffsets = config.actionBarBottomSlotOffsetsX,
@@ -68,6 +71,25 @@ namespace Riftstorm.Game.UI.ActionBar
                 SlotOffsets = config.actionBarRightSlotOffsetsY,
                 BaseRotationDegrees = config.actionBarRightRotationDegrees,
             };
+        }
+    }
+
+    /// <summary>Where a slot index sits along its bar; stored indices never move when a slot is added in front.</summary>
+    public static class ActionBarSlotPlacement
+    {
+        /// <summary>Slots of the bottom bar drawn in front of the number row.</summary>
+        public const int BottomLeadingSlots = 1;
+
+        /// <summary>
+        /// Position of a slot in slot pitches from the start of the centred run: the index itself,
+        /// except for the last <paramref name="leadingSlots"/> indices, which count backwards (-1 = directly in front).
+        /// </summary>
+        /// <param name="index">Slot index on the bar.</param>
+        /// <param name="slotCount">Number of slots of the bar.</param>
+        /// <param name="leadingSlots">Number of slots drawn in front of the run.</param>
+        public static int VisualPosition(int index, int slotCount, int leadingSlots)
+        {
+            return index >= slotCount - leadingSlots ? index - slotCount : index;
         }
     }
 
@@ -149,7 +171,7 @@ namespace Riftstorm.Game.UI.ActionBar
                     ? HudStyle.BuildTexturedActionSlot(layout.SlotSize, string.Empty, textures.SlotIdle, textures.SlotHover, textures.SlotPress)
                     : HudStyle.BuildActionSlot((int)layout.SlotSize, string.Empty);
                 float offset = layout.SlotOffsets != null && index < layout.SlotOffsets.Length ? layout.SlotOffsets[index] : 0f;
-                float along = Mathf.Round(index * pitch + offset);
+                float along = Mathf.Round(ActionBarSlotPlacement.VisualPosition(index, slotCount, layout.LeadingSlots) * pitch + offset);
                 slot.style.position = Position.Absolute;
                 slot.style.left = layout.Vertical ? 0f : along;
                 slot.style.top = layout.Vertical ? along : 0f;

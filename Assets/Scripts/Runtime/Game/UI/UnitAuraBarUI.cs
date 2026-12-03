@@ -349,27 +349,32 @@ namespace Riftstorm.Game.UI
             }
 
             IReadOnlyList<UnitStats.AuraSnapshot> auras = m_BoundStats.ClientAuras;
-            int count = auras.Count;
 
             // Pool wachsen lassen, niemals destruieren (kein GC-Churn beim Refresh).
-            while (m_IconPool.Count < count)
+            int shown = 0;
+            for (int i = 0; i < auras.Count; i++)
             {
-                AuraIconView v = CreateIconView();
-                RegisterIconTooltipCallbacks(v);
-                m_Container.Add(v.Root);
-                m_IconPool.Add(v);
-            }
-
-            for (int i = 0; i < m_IconPool.Count; i++)
-            {
-                AuraIconView view = m_IconPool[i];
-                if (i >= count)
+                UnitStats.AuraSnapshot snapshot = auras[i];
+                if (snapshot.IsHiddenInBar)
                 {
-                    view.Root.style.display = DisplayStyle.None;
-                    view.SpellEntry = 0;
                     continue;
                 }
-                ApplySnapshotToView(view, auras[i]);
+                if (shown >= m_IconPool.Count)
+                {
+                    AuraIconView v = CreateIconView();
+                    RegisterIconTooltipCallbacks(v);
+                    m_Container.Add(v.Root);
+                    m_IconPool.Add(v);
+                }
+                ApplySnapshotToView(m_IconPool[shown], snapshot);
+                shown++;
+            }
+
+            for (int i = shown; i < m_IconPool.Count; i++)
+            {
+                AuraIconView view = m_IconPool[i];
+                view.Root.style.display = DisplayStyle.None;
+                view.SpellEntry = 0;
             }
         }
 

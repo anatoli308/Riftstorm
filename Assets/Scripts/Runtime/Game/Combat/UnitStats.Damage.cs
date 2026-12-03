@@ -42,6 +42,10 @@ namespace Riftstorm.Game.Combat
             }
             if (IsDead || info.FinalDamage <= 0)
             {
+                if (!IsDead)
+                {
+                    ProcEvents.AttackResolved(this, attacker, in info, 0);
+                }
                 // Trotzdem den Client-Fanout schicken, damit Miss/Dodge/Block-FX laufen können.
                 BroadcastDamageClientRpc(info.FinalDamage, (byte)info.HitResult);
                 return;
@@ -54,7 +58,7 @@ namespace Riftstorm.Game.Combat
             SpellSchool school = SpellSchools.FromIndex(info.School);
             if (m_Auras != null && m_Auras.HasSchoolImmunity(school))
             {
-                m_Auras.TriggerImmuneProc();
+                ProcEvents.AttackAbsorbedByImmunity(this, attacker);
                 BroadcastDamageClientRpc(0, (byte)HitResult.Immune);
                 return;
             }
@@ -99,6 +103,9 @@ namespace Riftstorm.Game.Combat
                 Debug.LogException(ex, this);
             }
 
+            // Bei einem toedlichen Treffer ist das Opfer hier schon tot: es wirkt keinen Proc und ist kein Ziel mehr.
+            ProcEvents.AttackResolved(this, attacker, in info, incomingDamage);
+
             if (newHp == 0)
             {
                 ServerHandleDeath(attacker);
@@ -124,6 +131,7 @@ namespace Riftstorm.Game.Combat
 
             ServerLeaveCombat();
             m_Auras.ClearAll();
+            ProcEvents.UnitKilled(killer, this);
             TryTriggerReincarnationRevive();
         }
 

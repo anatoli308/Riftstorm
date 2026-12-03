@@ -46,5 +46,8 @@ namespace Riftstorm.Gameplay.Combat
         /// auf direkten Schaden reagieren, bleiben bei solchen Ticks bestehen.
         /// </summary>
         public bool IsPeriodic;
+
+        /// <summary>Art des Treffers (Nahkampf, Fernkampf, Zauber); Default <see cref="DamageKind.Unspecified"/>.</summary>
+        public DamageKind Kind;
     }
 }

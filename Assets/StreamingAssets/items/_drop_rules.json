@@ -62,6 +62,14 @@
         "chance_percent": 30
     },
 
+    "bags": {
+        "_comment": "chance_percent_* = chance that a kill drops one bag (item templates with bag_slots > 0). The bag is the largest one whose required_level is not above the npc level; with smaller_bag_chance_percent it is the next smaller one instead.",
+        "chance_percent_normal": 1.5,
+        "chance_percent_elite": 6,
+        "chance_percent_boss": 25,
+        "smaller_bag_chance_percent": 35
+    },
+
     "ground": {
         "_comment": "A drop is reserved for its owner for owner_reserved_seconds and disappears after lifetime_seconds. Ranges are map cells. Drops land within scatter_cells of the corpse. With more than max_items entries the oldest is removed.",
         "lifetime_seconds": 180,

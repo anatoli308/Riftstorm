@@ -82,7 +82,7 @@ namespace Riftstorm.Game.Spells
             if (target.Auras == null) { return; }
             int dispelMask = (int)context.Effect.Data1;
             int maxCount = context.Effect.Data2 > 0 ? (int)context.Effect.Data2 : DefaultDispelCount;
-            bool removePositiveAuras = context.Caster.FactionId != target.FactionId;
+            bool removePositiveAuras = CombatRelations.ActsHostile(context.Caster, target, context.Effect);
             target.Auras.RemoveDispellable(removePositiveAuras, dispelMask, maxCount);
         }
 

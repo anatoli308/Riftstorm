@@ -238,6 +238,7 @@ namespace Riftstorm.Tests
                 ("Handwraps", EquipSlot.Hands, 1), ("Blade", EquipSlot.MainHand, 1), ("Barricade", EquipSlot.Offhand, 1),
                 ("Shortbow", EquipSlot.Ranged, 1), ("Staff", EquipSlot.None, 1),
                 ("Minor Life Potion", EquipSlot.None, 5), ("Minor Mana Potion", EquipSlot.None, 5),
+                ("Worn Pouch", EquipSlot.None, 1),
             };
             Assert.AreEqual(expected.Length, placements.Count, "Every starting item has a template.");
             for (int index = 0; index < expected.Length; index++)
@@ -247,7 +248,7 @@ namespace Riftstorm.Tests
                 Assert.AreEqual(expected[index].Slot, placements[index].Slot, template.Name);
                 Assert.AreEqual(expected[index].Count, placements[index].Count, template.Name);
                 Assert.LessOrEqual(template.RequiredLevel, 1, template.Name);
-                if (!template.IsEquippable)
+                if (!template.IsEquippable && !template.IsBag)
                 {
                     Assert.IsTrue(template.HasUseEffect, template.Name);
                     Assert.LessOrEqual(placements[index].Count, template.StackCount, template.Name);

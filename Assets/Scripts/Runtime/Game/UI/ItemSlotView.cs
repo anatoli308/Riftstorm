@@ -12,10 +12,12 @@ namespace Riftstorm.Game.UI
     internal sealed class ItemSlotView
     {
         private const float CountInset = 2f;
+        private const float PlaceholderFontSize = 10f;
 
         private readonly VisualElement m_Icon;
         private readonly VisualElement m_Border;
         private readonly Label m_Count;
+        private readonly Label m_Placeholder;
         private readonly string m_IconKeyPrefix;
 
         /// <summary>The slot element; pointer handlers and tooltips attach here.</summary>
@@ -32,10 +34,17 @@ namespace Riftstorm.Game.UI
         /// <param name="iconKeyPrefix">Texture key prefix of item icons, e.g. <c>item_icons/</c>.</param>
         /// <param name="borderWidth">Width of the quality border in pixels.</param>
         /// <param name="countFontSize">Font size of the stack count.</param>
-        public ItemSlotView(VisualElement root, string iconKeyPrefix, float borderWidth, float countFontSize)
+        /// <param name="placeholder">Dimmed text an empty slot shows, e.g. the name of an equipment slot; <c>null</c> for none.</param>
+        /// <param name="placeholderColor">Colour of <paramref name="placeholder"/>.</param>
+        public ItemSlotView(VisualElement root, string iconKeyPrefix, float borderWidth, float countFontSize,
+            string placeholder = null, Color placeholderColor = default)
         {
             Root = root;
             m_IconKeyPrefix = iconKeyPrefix;
+            if (!string.IsNullOrEmpty(placeholder))
+            {
+                m_Placeholder = BuildPlaceholder(placeholder, placeholderColor);
+            }
 
             m_Icon = BuildOverlay("item-slot-icon");
             m_Border = BuildOverlay("item-slot-quality");
@@ -64,6 +73,10 @@ namespace Riftstorm.Game.UI
             Icon = HasItem ? ConfigTextureResolver.LoadItemIconOrNull(nameof(ItemSlotView), template.Icon, m_IconKeyPrefix) : null;
             m_Icon.style.backgroundImage = Icon != null ? new StyleBackground(Icon) : new StyleBackground(StyleKeyword.Null);
             m_Border.style.display = HasItem ? DisplayStyle.Flex : DisplayStyle.None;
+            if (m_Placeholder != null)
+            {
+                m_Placeholder.style.display = HasItem ? DisplayStyle.None : DisplayStyle.Flex;
+            }
             if (HasItem)
             {
                 Color color = ItemTooltipSource.QualityColor(template.Quality);
@@ -78,6 +91,27 @@ namespace Riftstorm.Game.UI
             {
                 m_Count.text = count.ToString(System.Globalization.CultureInfo.InvariantCulture);
             }
+        }
+
+        private Label BuildPlaceholder(string text, Color color)
+        {
+            Label label = new(text) { name = "item-slot-placeholder" };
+            label.style.position = Position.Absolute;
+            label.style.left = 0;
+            label.style.right = 0;
+            label.style.top = 0;
+            label.style.bottom = 0;
+            label.style.marginLeft = 0;
+            label.style.marginRight = 0;
+            label.style.paddingLeft = 0;
+            label.style.paddingRight = 0;
+            label.style.fontSize = PlaceholderFontSize;
+            label.style.color = color;
+            label.style.whiteSpace = WhiteSpace.Normal;
+            label.style.unityTextAlign = TextAnchor.MiddleCenter;
+            label.pickingMode = PickingMode.Ignore;
+            Root.Add(label);
+            return label;
         }
 
         private VisualElement BuildOverlay(string name)

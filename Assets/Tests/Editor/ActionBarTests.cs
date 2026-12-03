@@ -24,11 +24,11 @@ namespace Riftstorm.Tests
         [Test]
         public void Loadout_HasBothBarsWithTheirSlotCounts()
         {
-            Assert.AreEqual(11, ActionBarLoadout.SlotCount(ActionBarId.Bottom));
+            Assert.AreEqual(12, ActionBarLoadout.SlotCount(ActionBarId.Bottom));
             Assert.AreEqual(12, ActionBarLoadout.SlotCount(ActionBarId.Right));
-            Assert.AreEqual(23, ActionBarLoadout.TotalSlotCount);
+            Assert.AreEqual(24, ActionBarLoadout.TotalSlotCount);
             Assert.IsTrue(ActionBarLoadout.IsValid(ActionSlotRef.Right(11)));
-            Assert.IsFalse(ActionBarLoadout.IsValid(ActionSlotRef.Bottom(11)));
+            Assert.IsFalse(ActionBarLoadout.IsValid(ActionSlotRef.Bottom(12)));
             Assert.IsFalse(ActionBarLoadout.IsValid(ActionSlotRef.Right(-1)));
         }
 
@@ -149,7 +149,8 @@ namespace Riftstorm.Tests
             Assert.IsTrue(read.Get(ActionSlotRef.Bottom(2)).IsEmpty);
             Assert.AreEqual(ActionSlotContent.Ability(Fireball), read.Get(ActionSlotRef.Bottom(3)));
             Assert.AreEqual(ActionSlotContent.Ability(Heal), read.Get(ActionSlotRef.Bottom(10)));
-            Assert.IsTrue(read.Get(ActionSlotRef.Right(0)).IsEmpty, "the right bar starts empty; the twelfth entry is dropped");
+            Assert.IsTrue(read.Get(ActionSlotRef.Bottom(11)).IsEmpty, "the old list had eleven slots; the twelfth entry is dropped");
+            Assert.IsTrue(read.Get(ActionSlotRef.Right(0)).IsEmpty, "the right bar starts empty");
         }
 
         [TestCase("")]

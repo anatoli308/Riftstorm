@@ -90,6 +90,7 @@ namespace Riftstorm.Game.Player
         // AddComponent ergaenzt). Wird in OnGUI lazy aufgeloest; Spieler-Nametags
         // haben keine und ueberspringen die Cast-Bar dauerhaft.
         private NpcCastBarView m_CastBarView;
+        private NameTagPvpMarker m_PvpMarker;
 
         private float m_HeadHeight = k_DefaultHeadHeight;
         private NpcController m_Npc;
@@ -137,6 +138,7 @@ namespace Riftstorm.Game.Player
             useGUILayout = false;
             ResolveNameSource();
             ResolveStats();
+            m_PvpMarker = new NameTagPvpMarker(m_Stats);
 
             // Wenn kein expliziter Anker zugewiesen ist, leiten wir die Kopf-H\u00f6he aus den
             // Renderer-Bounds ab. Das funktioniert sowohl f\u00fcr 2D-Sprites (FLARE) als auch
@@ -374,7 +376,7 @@ namespace Riftstorm.Game.Player
             // garantiert NIE auf hover/active/focused/onXxx umschaltet \u2014 weder
             // Farbe, noch Background, noch Scaled-Backgrounds. Das ist die einzige
             // zuverlaessige Methode, IMGUI-State-Switching am Label abzuschalten.
-            m_Style.normal.textColor = m_Color;
+            m_Style.normal.textColor = m_PvpMarker.NameColor(m_Color);
             m_Style.normal.background = null;
 #if UNITY_EDITOR
             // scaledBackgrounds existiert nur im Editor.
@@ -473,6 +475,7 @@ namespace Riftstorm.Game.Player
                 m_Style.normal.textColor = prev;
             }
             GUI.Label(rect, m_CachedName, m_Style);
+            m_PvpMarker.Draw(rect, m_CachedName, m_Style, scale);
 
             // The name sits directly above the head and never moves; the health bar stacks above
             // the name and the cast bar above that, so no bar ever covers the sprite.

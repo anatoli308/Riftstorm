@@ -1,0 +1,12 @@
+{
+    "_comment": "Size of the inventory. Keys starting with '_' are comments. A missing or invalid value keeps the default in code (Riftstorm.Game.Items.InventorySettings) and logs one warning. Capacity of a character = backpack_slots + the bag_slots of every equipped bag (item templates with bag_slots > 0, see _templates_riftstorm.json). The inventory is one slot list: the backpack first, then the slots of each bag in bag-slot order.",
+
+    "_comment_backpack_slots": "Slots every character has without any bag.",
+    "backpack_slots": 20,
+
+    "_comment_bag_slot_count": "Number of bags a character can equip.",
+    "bag_slot_count": 4,
+
+    "_comment_max_bag_size": "Most slots one bag adds; a template with more bag_slots counts as this size. backpack_slots + bag_slot_count x max_bag_size is the length of the replicated slot list.",
+    "max_bag_size": 24
+}

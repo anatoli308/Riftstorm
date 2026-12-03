@@ -3,5 +3,13 @@
   "idlePlateTexture": "interface/generic_highlight_idle",
   "hoverPlateTexture": "interface/generic_highlight_hover",
   "platePaddingX": 10.0,
-  "platePaddingY": 3.0
+  "platePaddingY": 3.0,
+  "pvpSkullTexture": "interface/pvp_skull",
+  "pvpSkullHardcoreTexture": "interface/pvp_skull_hardcore",
+  "pvpSkullSize": 18,
+  "pvpSkullGap": 3,
+  "pvpSkullPulseSeconds": 1.2,
+  "pvpAttackableNameColor": "#FF8A3C",
+  "pvpHardcoreNameColor": "#F03A3A",
+  "pvpHardcoreGlowColor": "#FF2020"
 }

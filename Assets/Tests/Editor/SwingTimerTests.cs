@@ -428,12 +428,14 @@ namespace Riftstorm.Tests
             public int Level => 1;
             public Vector3 Position => Vector3.zero;
             public Vector3 Forward => Vector3.down;
+            private const int PlayerFactionId = 1;
             public bool IsStunned => false;
             public bool IsSilenced => false;
             public bool IsRooted => false;
             public bool IsDead => Health <= 0;
-            public bool IsPlayer => true;
-            public int FactionId { get; set; } = 1;
+            // A unit of another faction is the NPC enemy of these tests; players attack each other only by PvP flag.
+            public bool IsPlayer => FactionId == PlayerFactionId;
+            public int FactionId { get; set; } = PlayerFactionId;
             public AuraManager Auras { get; }
             public CooldownManager Cooldowns { get; } = new();
             public IUnitStats Stats => this;

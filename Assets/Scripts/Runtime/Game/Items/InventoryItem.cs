@@ -22,8 +22,7 @@ namespace Riftstorm.Game.Items
     /// <remarks>
     /// Slot ist leer, wenn <see cref="IsEmpty"/> true ist (TemplateId &lt;= 0
     /// oder Count &lt;= 0). Damit kann der gesamte Inventory-Container als
-    /// Fixed-Size-NetworkList mit 49 Slots laufen (siehe Source
-    /// <c>PlayerDefines::Inventory::NumSlots</c>).
+    /// Fixed-Size-NetworkList laufen (<see cref="PlayerInventory.MaxSlots"/> Eintraege).
     /// </remarks>
     public struct InventoryItem : INetworkSerializable, IEquatable<InventoryItem>
     {

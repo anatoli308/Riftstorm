@@ -79,6 +79,9 @@ namespace Riftstorm.Game.Progression
         /// <summary>Unspent skill points.</summary>
         public int UnspentSkillPoints => m_Progress != null ? m_Progress.SkillPoints : 0;
 
+        /// <summary>Unspent talent points.</summary>
+        public int UnspentTalentPoints => m_Progress != null ? m_Progress.TalentPoints : 0;
+
         /// <summary>Known abilities (spell entry to rank).</summary>
         public IReadOnlyDictionary<int, int> KnownSpells => m_Progress != null ? m_Progress.SpellRanks : s_NoSpells;
 
@@ -164,6 +167,8 @@ namespace Riftstorm.Game.Progression
                 ApplyBaseValues();
             }
             BindAbilityConsumers();
+            // Erst jetzt kennt die Einheit ihre Raenge (Rang-Quelle gebunden).
+            ServerSyncPassives();
         }
 
         /// <inheritdoc/>
@@ -328,6 +333,7 @@ namespace Riftstorm.Game.Progression
             {
                 m_KnownSpells.Add(value);
             }
+            ServerApplyPassive(spellEntry);
             NotifyKnownSpellsChanged();
         }
 

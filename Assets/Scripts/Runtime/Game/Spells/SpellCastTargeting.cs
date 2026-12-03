@@ -25,7 +25,7 @@ namespace Riftstorm.Game.Spells
             {
                 return SpellUtils.IsSelfOnly(spell) || friendlyOnly ? caster : null;
             }
-            if (friendlyOnly && !ReferenceEquals(selected, caster) && caster != null && selected.FactionId != caster.FactionId)
+            if (friendlyOnly && caster != null && !CombatRelations.IsFriendlyTarget(caster, selected))
             {
                 return caster;
             }

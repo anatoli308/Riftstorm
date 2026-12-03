@@ -54,6 +54,7 @@ namespace Riftstorm.Game.Combat
             }
             ServerMarkInCombat();
             attacker.ServerMarkInCombat();
+            ServerNotePvpHarmBy(attacker);
         }
 
         /// <summary>Server-only: beendet den Kampf-Zustand sofort (Tod).</summary>

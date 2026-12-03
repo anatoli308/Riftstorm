@@ -143,7 +143,7 @@ namespace Riftstorm.Game.Loot
     /// <summary>
     /// Decides what a killed NPC drops. Pure: the same source, tables, rules and random numbers
     /// yield the same drops. Order of the rolls: gold, gear, template quality rolls, potion, junk,
-    /// custom loot.
+    /// custom loot, bag.
     /// </summary>
     public static class LootRoller
     {
@@ -170,6 +170,11 @@ namespace Riftstorm.Game.Loot
             RollPotion(source, tables, rules, random, results);
             RollJunk(source, tables, rules, random, results);
             RollCustom(source, tables, random, results);
+            int bag = BagDropRoll.Roll(source.Level, source.Rank, tables.Bags, rules, random);
+            if (bag > 0)
+            {
+                results.Add(LootDrop.OfItem(bag, 1));
+            }
         }
 
         /// <summary>

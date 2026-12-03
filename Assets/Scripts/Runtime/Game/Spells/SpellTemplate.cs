@@ -62,6 +62,12 @@ namespace Riftstorm.Game.Spells
         /// </summary>
         public string ScaleFormula { get; }
 
+        /// <summary>
+        /// Grundwert der Ausloese-Chance in Prozent (<c>effectN_proc_chance</c>); nur fuer
+        /// <see cref="AuraType.Proc"/>-Slots mit <see cref="ProcType.CastSpell"/> von Bedeutung.
+        /// </summary>
+        public int ProcChance { get; }
+
         /// <summary>True, wenn dieser Slot tatsaechlich einen Effekt referenziert.</summary>
         public bool IsActive => Effect != SpellEffect.None;
 
@@ -75,8 +81,10 @@ namespace Riftstorm.Game.Spells
             long data3,
             bool positive,
             int radius,
-            string scaleFormula)
+            string scaleFormula,
+            int procChance = 0)
         {
+            ProcChance = procChance;
             SpellEntry = spellEntry;
             Index = index;
             Effect = effect;
@@ -268,6 +276,20 @@ namespace Riftstorm.Game.Spells
         /// <summary>True wenn <see cref="CanLevelUp"/> nicht-null.</summary>
         [JsonIgnore] public bool IsLevelUpAble => CanLevelUp != 0;
 
+        /// <summary>Hoechster Rang dieses Spells; <c>0</c> = der globale Hoechstrang der Progression.</summary>
+        [JsonProperty("max_rank")] public int MaxRank { get; set; }
+
+        /// <summary>0/1: passive Faehigkeit, siehe <see cref="IsPassive"/>. Riftstorm-Feld; der Export traegt es nicht.</summary>
+        [JsonProperty("passive")] public int PassiveFlag { get; set; }
+
+        /// <summary>
+        /// True fuer eine passive Faehigkeit: sie wird nie gewirkt, ihre Auren liegen dauerhaft auf
+        /// jedem, der sie kennt (<see cref="PassiveAbilities"/>). Gesetzt durch <c>passive: 1</c> oder
+        /// das Attribut <see cref="SpellAttributes.Passive"/>.
+        /// </summary>
+        [JsonIgnore]
+        public bool IsPassive => PassiveFlag != 0 || (Attributes & SpellAttributes.Passive) != 0;
+
         // ---- Stat-Scaling ----------------------------------------------
 
         /// <summary>FLARE-Formel fuer primaeres Stat-Scaling (caster-stat bonus).</summary>
@@ -316,6 +338,33 @@ namespace Riftstorm.Game.Spells
 
         /// <summary>Lazy-Cache fuer <see cref="EffectCount"/> (-1 = noch nicht berechnet).</summary>
         [JsonIgnore] private int m_EffectCountCache = -1;
+
+        /// <summary>Lazy-Cache fuer <see cref="GetProc(int)"/>, Index = Slot - 1.</summary>
+        [JsonIgnore] private SpellProcData[] m_ProcCache;
+
+        /// <summary>
+        /// Proc-Daten des Slots <paramref name="oneBasedIndex"/> (<c>effectN_proc_*</c>); die
+        /// Standardwerte fuer einen Slot ohne solche Felder.
+        /// </summary>
+        public SpellProcData GetProc(int oneBasedIndex)
+        {
+            m_ProcCache ??= SpellProcData.ReadAll(this);
+            int index = oneBasedIndex - 1;
+            return (uint)index < (uint)m_ProcCache.Length ? m_ProcCache[index] : SpellProcData.None;
+        }
+
+        /// <summary>Liest ein nicht gemapptes Int-Feld; <c>false</c>, wenn das Feld fehlt.</summary>
+        internal bool TryReadExtraInt(string key, out int value)
+        {
+            if (m_ExtraData != null && m_ExtraData.TryGetValue(key, out JToken token) && token != null
+                && token.Type != JTokenType.Null)
+            {
+                value = token.Value<int>();
+                return true;
+            }
+            value = 0;
+            return false;
+        }
 
         /// <summary>
         /// Anzahl der Effekt-Slots dieses Spells: der hoechste 1-basierte Index,
@@ -396,17 +445,17 @@ namespace Riftstorm.Game.Spells
                     return new SpellTemplateEffect(
                         Entry, 1, Effect1, Effect1TargetType,
                         Effect1Data1, Effect1Data2, Effect1Data3,
-                        Effect1Positive != 0, Effect1Radius, Effect1ScaleFormula);
+                        Effect1Positive != 0, Effect1Radius, Effect1ScaleFormula, GetProc(1).ChancePercent);
                 case 2:
                     return new SpellTemplateEffect(
                         Entry, 2, Effect2, Effect2TargetType,
                         Effect2Data1, Effect2Data2, Effect2Data3,
-                        Effect2Positive != 0, Effect2Radius, Effect2ScaleFormula);
+                        Effect2Positive != 0, Effect2Radius, Effect2ScaleFormula, GetProc(2).ChancePercent);
                 case 3:
                     return new SpellTemplateEffect(
                         Entry, 3, Effect3, Effect3TargetType,
                         Effect3Data1, Effect3Data2, Effect3Data3,
-                        Effect3Positive != 0, Effect3Radius, Effect3ScaleFormula);
+                        Effect3Positive != 0, Effect3Radius, Effect3ScaleFormula, GetProc(3).ChancePercent);
                 default:
                     return oneBasedIndex >= 4 ? ReadExtraEffect(oneBasedIndex) : default;
             }
@@ -433,7 +482,8 @@ namespace Riftstorm.Game.Spells
                 ReadExtraLong($"effect{index}_data3"),
                 ReadExtraInt($"effect{index}_positive") != 0,
                 ReadExtraInt($"effect{index}_radius"),
-                ReadExtraString($"effect{index}_scale_formula"));
+                ReadExtraString($"effect{index}_scale_formula"),
+                GetProc(index).ChancePercent);
         }
 
         /// <summary>

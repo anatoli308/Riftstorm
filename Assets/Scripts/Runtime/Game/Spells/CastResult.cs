@@ -116,6 +116,8 @@ namespace Riftstorm.Game.Spells
         TargetStateRequired = 83,
         /// <summary>Kein Effekt des Spells ist ausfuehrbar (<see cref="SpellEffectSupport"/>).</summary>
         NotAvailableYet = 84,
+        /// <summary>Der Spell ist eine passive Faehigkeit und wird nie gewirkt (<see cref="PassiveAbilities"/>).</summary>
+        PassiveSpell = 85,
 
         /// <summary>Unerwarteter Fehler.</summary>
         InternalError = 255,
@@ -173,6 +175,7 @@ namespace Riftstorm.Game.Spells
             CastResult.TargetAuraRequired => "Target lacks a required effect.",
             CastResult.TargetStateRequired => "Target is not in the required state.",
             CastResult.NotAvailableYet    => "Not available yet.",
+            CastResult.PassiveSpell       => "That ability is passive.",
             _                             => "Unknown error.",
         };
 

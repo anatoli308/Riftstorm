@@ -363,7 +363,7 @@ namespace Riftstorm.Game.Spells.Projectiles
 
         /// <summary>
         /// Sucht auf der Strecke von <paramref name="from"/> nach <paramref name="pos"/> das erste
-        /// valide Ziel (Faction-gefiltert, lebendig, nicht der Caster) im Treffer-Fussabdruck.
+        /// valide Ziel (ueber <see cref="CombatRelations"/> gefiltert, lebendig, nicht der Caster) im Treffer-Fussabdruck.
         /// Liegt vor ihm bzw. auf der Strecke eine Wand im Weg des Kerns, ist das Projektil
         /// blockiert. Allokationsfrei ueber <see cref="s_SkillshotHitBuffer"/>.
         /// </summary>
@@ -384,7 +384,6 @@ namespace Riftstorm.Game.Spells.Projectiles
                 displacement.magnitude);
             CandidateBufferWarning.ReportIfFull("Skillshot hit test", hits, s_SkillshotHitBuffer.Length);
 
-            int casterFaction = m_Caster?.FactionId ?? -1;
             ICombatUnit best = null;
             float bestDistance = float.MaxValue;
             impactPos = pos;
@@ -403,9 +402,8 @@ namespace Riftstorm.Game.Spells.Projectiles
                 if (candidate.IsDead) { continue; }
                 if (ReferenceEquals(candidate, m_Caster)) { continue; }
 
-                bool sameFaction = candidate.FactionId == casterFaction;
-                if (m_WantHostile && !m_WantFriendly && sameFaction) { continue; }
-                if (m_WantFriendly && !m_WantHostile && !sameFaction) { continue; }
+                if (m_WantHostile && !m_WantFriendly && !CombatRelations.MayHarmByArea(m_Caster, candidate)) { continue; }
+                if (m_WantFriendly && !m_WantHostile && !CombatRelations.MayHelpByArea(m_Caster, candidate)) { continue; }
 
                 bestDistance = sweep.distance;
                 best = candidate;

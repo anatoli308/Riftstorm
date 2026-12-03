@@ -178,6 +178,7 @@ namespace Riftstorm.Game.UI
             {
                 ItemAffixStats.Accumulate(instance, context.FindAffix, (statType, value) => AppendStat(text, statType, value, BonusColor));
             }
+            AppendLine(text, template.IsBag ? BagSlotsLine(template.BagSlots) : null, null);
             AppendRequirements(text, template, context);
             if (template.HasUseEffect)
             {
@@ -195,6 +196,10 @@ namespace Riftstorm.Game.UI
             }
             return text.ToString();
         }
+
+        /// <summary>Size line of a bag or the backpack, e.g. "12 slots".</summary>
+        /// <param name="slots">Inventory slots of the container.</param>
+        public static string BagSlotsLine(int slots) => slots.ToString(CultureInfo.InvariantCulture) + " slots";
 
         private static void AppendRequirements(StringBuilder text, ItemTemplate template, ItemTooltipContext context)
         {

@@ -71,6 +71,7 @@ namespace Riftstorm.Game.UI
         private INameSource m_BoundIdentity;
         private Npc.NpcController m_BoundNpc;
         private readonly UnitLevelLabel m_LevelBinding = new();
+        private Pvp.PvpFrameMarker m_PvpMarker;
 
         private void Awake()
         {
@@ -170,6 +171,7 @@ namespace Riftstorm.Game.UI
             m_NameLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
             UIFonts.Apply(m_NameLabel, UIFonts.Heading);
             m_Frame.Add(m_NameLabel);
+            m_PvpMarker = new Pvp.PvpFrameMarker(m_Frame, m_NameLabel, c.hpBarInset, c.nameTop, rightAligned: true, c);
 
             // HP-Bar (rechtsbuendig, fuellt von rechts).
             VisualElement hpRow = HudStyle.BuildTexturedBar(
@@ -366,6 +368,7 @@ namespace Riftstorm.Game.UI
             m_BoundStats = stats;
             m_BoundStats.HpChanged += OnTargetHpChanged;
             m_BoundStats.ManaChanged += OnTargetManaChanged;
+            m_PvpMarker?.Bind(stats);
 
             if (!sourceObj.TryGetComponent<Npc.NpcController>(out var npc))
             {
@@ -434,6 +437,7 @@ namespace Riftstorm.Game.UI
 
         private void DetachFromTarget()
         {
+            m_PvpMarker?.Unbind();
             m_LevelBinding.Unbind();
             if (m_BoundStats != null)
             {

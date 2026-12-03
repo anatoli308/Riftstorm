@@ -126,6 +126,13 @@ namespace Riftstorm.Game.Items
         [JsonProperty("spell_1")]
         public int Spell1 { get; set; }
 
+        /// <summary>
+        /// Slots, die das Item als angelegte Tasche dem Inventar hinzufuegt; 0 = keine Tasche.
+        /// Riftstorm-Feld (<c>_templates_riftstorm.json</c>), der Export kennt es nicht.
+        /// </summary>
+        [JsonProperty("bag_slots")]
+        public int BagSlots { get; set; }
+
         // ---- Passive Stats (bis zu 4 Paare in der migrierten Datenbasis) ----
 
         /// <summary>Stat-Typ-ID fuer Stat-Slot 1 (siehe <c>UnitDefines::Stat</c>).</summary>
@@ -166,9 +173,13 @@ namespace Riftstorm.Game.Items
         [JsonIgnore]
         public bool HasUseEffect => Spell1 > 0;
 
-        /// <summary>True wenn das Item in einem Equipment-Slot getragen werden kann.</summary>
+        /// <summary>True wenn das Item in einem Equipment-Slot getragen werden kann; Taschen gehoeren nie an den Koerper.</summary>
         [JsonIgnore]
-        public bool IsEquippable => EquipType != EquipType.None;
+        public bool IsEquippable => EquipType != EquipType.None && !IsBag;
+
+        /// <summary>True wenn das Item eine Tasche ist und in einen Taschen-Slot gehoert.</summary>
+        [JsonIgnore]
+        public bool IsBag => BagSlots > 0;
 
         /// <summary>True wenn das Item gestapelt werden kann.</summary>
         [JsonIgnore]

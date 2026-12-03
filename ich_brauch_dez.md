@@ -3,3 +3,8 @@ ok super. kann ich mein HUD verbessern. ich will entsprechend natürlich für di
 
 ____
 
+ok super. was ist denn jetzt mit dem authserver kannst du den entsprechend nutzen für die user um halt die daten sauber zu speichern. so kann ich auch anzeigen wieviele spieler online sind usw. oder kann ich das auch ohne master server ? also jeder soll halt mit account und password einloggen entsprechend dann in die charakter auswahl halt und oder charakter erstellen können für seinen account.auch ich will halt anzeigen wer online ist und wieviele halt. was ist sonst mit sounds? ich hab verschiedene attack sounds aber irgendwie spielen keine ab oder doch also attacks halt melee und ranged oder spell casts oder doch? sonst brauch ich analog zu default cursor und attack cursor ein interact cursor. interact braucht dann auch ein keybind vermutlich da es noch fehlt. prüfe auch ob die übergänge zu anderen maps halt sauber existieren also kann ich von der start map entsprechend rüber laufen zu den andern bzw in die caves und dungeons ? können dann monster / npcs alles entsprechend droppen random oder wie? ich hab so loottables sonst? Ich will auch mit NPCS handeln können wenn ich halt interact mache mit denen z.b. gibt es bereits definitionen von händler npcs in meinen streamingassets daten sonst mach halt den npcs können handeln alle entsprechend.
+
+____
+
+kannst du sonst für die regions in den ich gerade bin eine HUD für minimap machen in welchem ort ich mich derzeit befinde und die coords gerne halt also so wow/d2 style dann

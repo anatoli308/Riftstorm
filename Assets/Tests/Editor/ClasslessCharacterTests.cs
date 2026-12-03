@@ -41,7 +41,7 @@ namespace Riftstorm.Tests
             Assert.That(start.StartingStatPoints, Is.EqualTo(25));
             Assert.That(start.StartingSkillPoints, Is.EqualTo(3));
             Assert.That(start.StartingSpells, Is.Empty);
-            Assert.That(ItemsOf(start), Is.EqualTo(new[] { "16x1", "14x1", "15x1", "13x1", "18x1", "17x1", "19x1", "23x1", "1x5", "7x5" }));
+            Assert.That(ItemsOf(start), Is.EqualTo(new[] { "16x1", "14x1", "15x1", "13x1", "18x1", "17x1", "19x1", "23x1", "1x5", "7x5", "100001x1" }));
         }
 
         [Test]

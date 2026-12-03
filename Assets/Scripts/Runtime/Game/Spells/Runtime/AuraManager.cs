@@ -37,6 +37,7 @@ namespace Riftstorm.Game.Spells
         // In MarkDirty neu gebildet, damit CC-Abfragen und Interrupts nicht alle Auren ablaufen.
         int m_MechanicMask;
         AuraInterruptFlag m_InterruptMask;
+        int m_ProcEventMask;
 
         /// <summary>Setzt den Owner (genau einmal nach Konstruktion).</summary>
         public void SetOwner(ICombatUnit owner) => m_Owner = owner;
@@ -55,6 +56,7 @@ namespace Riftstorm.Game.Spells
         {
             m_MechanicMask = MechanicMasks.OfAuras(m_Auras);
             m_InterruptMask = AuraInterruptRules.CombinedFlags(m_Auras);
+            m_ProcEventMask = ProcEngine.EventMaskOf(m_Auras);
             m_Dirty = true;
             try
             {
@@ -407,41 +409,10 @@ namespace Riftstorm.Game.Spells
         }
 
         /// <summary>
-        /// Loest die <see cref="ProcFlags.HolderWasImmune"/>-Procs aus: wird
-        /// gerufen, nachdem eine Immunitaet (z. B. physische
-        /// <see cref="AuraType.SchoolImmunity"/>) einen Angriff geschluckt hat.
-        /// Jede <see cref="AuraType.Proc"/>-Aura, deren
-        /// <see cref="AuraEffect.MiscValue"/> das HolderWasImmune-Bit traegt,
-        /// verbraucht eine Ladung (<see cref="ProcType.RemoveCharge"/>) und wird
-        /// damit entfernt — exakt die Focused-Evasion-Mechanik "evade next
-        /// physical attack, then drop". Die Ladungszahl ist im Datenstand 1,
-        /// daher entfernt RemoveCharge die gesamte Quell-Aura.
+        /// Vereinigung der <see cref="ProcFlags"/> aller aktiven <see cref="AuraType.Proc"/>-Effekte;
+        /// 0 ohne Proc-Aura. Die <see cref="ProcEngine"/> verwirft damit Ereignisse ohne Empfaenger.
         /// </summary>
-        public void TriggerImmuneProc()
-        {
-            // Erst sammeln, dann entfernen — RemoveAura mutiert m_Auras.
-            List<(int spellEntry, ulong casterGuid)> consumed = null;
-            foreach (Aura a in m_Auras)
-            {
-                foreach (AuraEffect e in a.Effects)
-                {
-                    if (e.AuraType != AuraType.Proc
-                        || (e.MiscValue & (long)ProcFlags.HolderWasImmune) == 0)
-                    {
-                        continue;
-                    }
-                    consumed ??= new List<(int, ulong)>();
-                    consumed.Add((a.SourceSpellEntry, a.CasterGuid));
-                    break;
-                }
-            }
-
-            if (consumed == null) { return; }
-            foreach ((int spellEntry, ulong casterGuid) in consumed)
-            {
-                RemoveAura(spellEntry, casterGuid);
-            }
-        }
+        public int ProcEventMask => m_ProcEventMask;
 
         /// <summary>
         /// True, wenn mindestens eine <see cref="AuraType.MechanicImmunity"/>-Aura
@@ -809,7 +780,16 @@ namespace Riftstorm.Game.Spells
                 : CombatFormulas.ApplyHealingAuraModifiers(value, caster?.Stats, m_Owner.Stats);
             if (amount > 0)
             {
-                m_Owner.Heal(amount, caster);
+                // Ticks zaehlen nicht als "hat geheilt"-Ereignis.
+                ProcEngine.BeginSuppress();
+                try
+                {
+                    m_Owner.Heal(amount, caster);
+                }
+                finally
+                {
+                    ProcEngine.EndSuppress();
+                }
             }
         }
 

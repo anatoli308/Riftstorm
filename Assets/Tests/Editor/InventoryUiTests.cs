@@ -212,7 +212,8 @@ namespace Riftstorm.Tests.Editor
         [TestCase(2, 49, false)]
         public void IsValidMove_NeedsTwoDifferentSlotsInsideTheInventory(int from, int to, bool valid)
         {
-            Assert.AreEqual(valid, InventoryStacking.IsValidMove(from, to, PlayerInventory.Capacity));
+            const int slotCount = 49;
+            Assert.AreEqual(valid, InventoryStacking.IsValidMove(from, to, slotCount));
         }
 
         [TestCase(EquipSlot.Chest, EquipType.Chest, true)]

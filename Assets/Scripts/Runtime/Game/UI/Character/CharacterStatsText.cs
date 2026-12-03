@@ -9,7 +9,8 @@ namespace Riftstorm.Game.UI.Character
 {
     /// <summary>
     /// Text of the stats column of the character window: the vitals above the attribute rows and
-    /// the blocks Offense, Defense, Resources and Utility below them. Names and display rules come
+    /// the blocks Offense, Defense, Resources and Utility below them, one stat per line with
+    /// <see cref="StatLineColumns.Separator"/> between name and value. Names and display rules come
     /// from <see cref="StatCatalog"/>; chances and damage come from the functions the server rolls with.
     /// </summary>
     internal static class CharacterStatsText
@@ -25,11 +26,11 @@ namespace Riftstorm.Game.UI.Character
         public static string BuildVitals(UnitStats stats, StringBuilder sb)
         {
             sb.Clear();
-            sb.Append(StatCatalog.Name((int)StatId.Health)).Append(' ')
+            sb.Append(StatCatalog.Name((int)StatId.Health)).Append(StatLineColumns.Separator)
                 .Append(stats.CurrentHp).Append(" / ").Append(stats.MaxHp);
             if (stats.HasMana)
             {
-                sb.Append('\n').Append(StatCatalog.Name((int)StatId.Mana)).Append(' ')
+                sb.Append('\n').Append(StatCatalog.Name((int)StatId.Mana)).Append(StatLineColumns.Separator)
                     .Append(stats.CurrentMana).Append(" / ").Append(stats.MaxMana);
             }
             return sb.ToString();
@@ -84,7 +85,7 @@ namespace Riftstorm.Game.UI.Character
         private static void AppendDefense(StringBuilder sb, UnitStats stats)
         {
             AppendHeader(sb, StatGroup.Defense);
-            sb.Append(StatCatalog.Name((int)StatId.ArmorValue)).Append(' ');
+            sb.Append(StatCatalog.Name((int)StatId.ArmorValue)).Append(StatLineColumns.Separator);
             CharacterStatRow.AppendModified(sb, stats, StatId.ArmorValue);
             sb.Append('\n');
             AppendPercentLine(sb, StatCatalog.Name((int)StatId.DodgeRating), CombatFormulas.GetDodgeChance(stats));
@@ -115,7 +116,7 @@ namespace Riftstorm.Game.UI.Character
                 {
                     continue;
                 }
-                sb.Append(info.Name).Append(' ');
+                sb.Append(info.Name).Append(StatLineColumns.Separator);
                 CharacterStatRow.AppendModified(sb, stats, info.Id, info.IsPercent ? PercentUnit : null);
                 sb.Append('\n');
             }
@@ -125,7 +126,7 @@ namespace Riftstorm.Game.UI.Character
         private static void AppendMeleeDamage(StringBuilder sb, UnitStats stats, WeaponDefinition weapon)
         {
             int damage = (weapon != null ? stats.BaseWeaponDamage : 0) + stats.WeaponDamage + PowerRules.PhysicalDamageBonus(stats);
-            sb.Append("Damage ").Append(damage);
+            sb.Append("Damage").Append(StatLineColumns.Separator).Append(damage);
             AppendAttackInterval(sb, stats.MeleeAttackIntervalMs);
         }
 
@@ -134,11 +135,11 @@ namespace Riftstorm.Game.UI.Character
         {
             if (ranged == null)
             {
-                sb.Append("Ranged -\n");
+                sb.Append("Ranged").Append(StatLineColumns.Separator).Append("-\n");
                 return;
             }
             int damage = stats.BaseRangedWeaponDamage + stats.RangedWeaponDamage + PowerRules.RangedDamageBonus(stats);
-            sb.Append("Ranged ").Append(damage);
+            sb.Append("Ranged").Append(StatLineColumns.Separator).Append(damage);
             AppendAttackInterval(sb, stats.RangedAttackIntervalMs);
         }
 
@@ -149,12 +150,12 @@ namespace Riftstorm.Game.UI.Character
 
         private static void AppendResist(StringBuilder sb, UnitStats stats, StatId stat, SpellSchool school)
         {
-            sb.Append(StatCatalog.Name((int)stat)).Append(' ').Append(SpellSchools.ResistOf(stats, school)).Append('\n');
+            sb.Append(StatCatalog.Name((int)stat)).Append(StatLineColumns.Separator).Append(SpellSchools.ResistOf(stats, school)).Append('\n');
         }
 
         private static void AppendPercentLine(StringBuilder sb, string name, int percent)
         {
-            sb.Append(name).Append(' ').Append(percent).Append(PercentUnit).Append('\n');
+            sb.Append(name).Append(StatLineColumns.Separator).Append(percent).Append(PercentUnit).Append('\n');
         }
 
         /// <summary>Line for an aura modifier; nothing while it is 0.</summary>
@@ -164,7 +165,7 @@ namespace Riftstorm.Game.UI.Character
             {
                 return;
             }
-            sb.Append(name).Append(' ');
+            sb.Append(name).Append(StatLineColumns.Separator);
             if (percent > 0)
             {
                 sb.Append('+');

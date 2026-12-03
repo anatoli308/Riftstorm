@@ -40,7 +40,7 @@ namespace Riftstorm.Game.UI.Console.Commands
 
             int used = 0;
             StringBuilder sb = new();
-            sb.Append("Inventory (").Append(PlayerInventory.Capacity).Append(" slots):");
+            sb.Append("Inventory (").Append(inv.Count).Append(" slots):");
 
             for (int i = 0; i < inv.Count; i++)
             {
@@ -68,7 +68,7 @@ namespace Riftstorm.Game.UI.Console.Commands
             }
             else
             {
-                sb.Append("\n  ").Append(used).Append('/').Append(PlayerInventory.Capacity).Append(" slots used.");
+                sb.Append("\n  ").Append(used).Append('/').Append(inv.Count).Append(" slots used.");
             }
             ConsoleLog.Add(sb.ToString(), ConsoleChannel.System);
         }

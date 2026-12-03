@@ -15,7 +15,7 @@
   "_comment_spells": "Abilities known at rank 1 from the start, in addition to always_known_spells of rules.json.",
   "starting_spells": [],
 
-  "_comment_items": "Handed out in this order: an equippable item is equipped when its slot is still free, everything else goes into the inventory.",
+  "_comment_items": "Handed out in this order: an equippable item is equipped when its slot is still free, a bag goes into the next free bag slot, everything else goes into the inventory.",
   "starting_items": [
     {"item": 16, "count": 1, "_name": "Shirt"},
     {"item": 14, "count": 1, "_name": "Pants"},
@@ -26,6 +26,7 @@
     {"item": 19, "count": 1, "_name": "Shortbow"},
     {"item": 23, "count": 1, "_name": "Staff"},
     {"item": 1, "count": 5, "_name": "Minor Life Potion"},
-    {"item": 7, "count": 5, "_name": "Minor Mana Potion"}
+    {"item": 7, "count": 5, "_name": "Minor Mana Potion"},
+    {"item": 100001, "count": 1, "_name": "Worn Pouch (6 slot bag)"}
   ]
 }

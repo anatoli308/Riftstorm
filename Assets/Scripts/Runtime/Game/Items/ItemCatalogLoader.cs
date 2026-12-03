@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using Newtonsoft.Json;
 using Riftstorm.Core.Content;
+using Riftstorm.Gameplay.Combat.Spells;
 using UnityEngine;
 
 namespace Riftstorm.Game.Items
@@ -10,6 +11,8 @@ namespace Riftstorm.Game.Items
     /// Synchroner Lade-Utility fuer Item-Templates aus
     /// <c>StreamingAssets/items/_templates.json</c>. Cached prozessweit
     /// (Lazy-Static-Cache), damit Inventory/Vendor/Loot ohne IO arbeiten.
+    /// Die Riftstorm-Ergaenzung <c>_templates_riftstorm.json</c> wird darueber gelegt
+    /// (<see cref="SpellDataOverlay"/>): ihre Eintraege kommen hinzu oder ersetzen den Export.
     /// </summary>
     /// <remarks>
     /// Pattern identisch zu <see cref="Spells.SpellCatalogLoader"/>
@@ -24,6 +27,15 @@ namespace Riftstorm.Game.Items
 
         /// <summary>Dateiname der Template-Tabelle.</summary>
         public const string TemplatesFileName = "_templates.json";
+
+        /// <summary>Dateiname der Riftstorm-Ergaenzung; der Export bleibt neu erzeugbar.</summary>
+        public const string OverlayFileName = "_templates_riftstorm.json";
+
+        /// <summary>Erster fuer Riftstorm-eigene Items reservierter Entry.</summary>
+        public const int FirstRiftstormEntry = 100000;
+
+        /// <summary>Letzter fuer Riftstorm-eigene Items reservierter Entry.</summary>
+        public const int LastRiftstormEntry = 199999;
 
         private static Dictionary<int, ItemTemplate> s_Templates;
         private static Dictionary<string, List<int>> s_ByModel;
@@ -124,6 +136,11 @@ namespace Riftstorm.Game.Items
 
             string folder = Path.Combine(Application.streamingAssetsPath, SubFolder);
             s_Templates = LoadDictionary(Path.Combine(folder, TemplatesFileName));
+            string overlayPath = Path.Combine(folder, OverlayFileName);
+            if (RuntimeContent.FileExists(overlayPath))
+            {
+                SpellDataOverlay.Merge(s_Templates, LoadDictionary(overlayPath));
+            }
             s_ByModel = BuildModelIndex(s_Templates);
         }
 

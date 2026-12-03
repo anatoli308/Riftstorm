@@ -37,7 +37,10 @@ namespace Riftstorm.Game.Input
         /// <summary>Slot der unteren Bar rechts neben der Zahlenreihe; seine Default-Belegung ist die rechte Maustaste.</summary>
         public const int MouseSlotIndex = PlayerInputController.SpellSlotCount;
 
-        /// <summary>Anzahl der Slots der unteren Bar: Zahlenreihe plus Maus-Slot.</summary>
+        /// <summary>Slot der unteren Bar am linken Ende; seine Default-Belegung ist die mittlere Maustaste.</summary>
+        public const int LeftSlotIndex = GameActions.ActionBarLeftSlotIndex;
+
+        /// <summary>Anzahl der Slots der unteren Bar: Zahlenreihe, Maus-Slot und der Slot am linken Ende.</summary>
         public const int SlotCount = GameActions.ActionBarSlotCount;
 
         [Tooltip("PlayerInputController, dessen SpellSlotPressed-Event abonniert wird. " +
@@ -53,7 +56,7 @@ namespace Riftstorm.Game.Input
         [SerializeField] private GroundTargetPicker m_GroundPicker;
 
         [Tooltip("Start-Belegung der unteren Bar: Slot-Index → Spell-Entry aus spells/_templates.json. " +
-                 "Slot 0 ist der erste Slot der Zahlenreihe, Slot 10 der Maus-Slot. Eintrag <= 0 = leerer Slot.")]
+                 "Slot 0 ist der erste Slot der Zahlenreihe, Slot 10 der Maus-Slot, Slot 11 der Slot am linken Ende. Eintrag <= 0 = leerer Slot.")]
         [SerializeField] private int[] m_SlotSpellEntries = new int[SlotCount];
 
         private readonly ActionBarLoadout m_Loadout = new();
@@ -337,7 +340,7 @@ namespace Riftstorm.Game.Input
             NotifyAllSlots();
         }
 
-        /// <summary>Katalog-Eintrag vorhanden; Faehigkeit gelernt bzw. Item mit Benutzen-Effekt.</summary>
+        /// <summary>Katalog-Eintrag vorhanden; Faehigkeit gelernt und wirkbar (nicht passiv) bzw. Item mit Benutzen-Effekt.</summary>
         private bool IsContentUsable(ActionSlotContent content)
         {
             if (content.IsItem)
@@ -345,7 +348,8 @@ namespace Riftstorm.Game.Input
                 ItemTemplate item = ItemCatalogLoader.GetTemplateOrNull(content.Id);
                 return item != null && item.HasUseEffect;
             }
-            return SpellCatalogLoader.TryGetTemplate(content.Id, out _)
+            return SpellCatalogLoader.TryGetTemplate(content.Id, out SpellTemplate spell)
+                && PassiveAbilities.CanBeCast(spell)
                 && (m_KnownSpellFilter == null || m_KnownSpellFilter(content.Id));
         }
 

@@ -135,7 +135,7 @@ namespace Riftstorm.Game.UI
         public float actionBarBottomSlotGap = 7f;
         /// <summary>Horizontaler Feinjustage-Offset der gesamten Slot-Reihe (positiv → nach rechts). Wird zur zentrierten Position addiert, um leichte Asymmetrien in der eingebrannten Action-Bar-Basis-Textur auszugleichen.</summary>
         public float actionBarBottomSlotsRowOffsetX = 0f;
-        /// <summary>Pro-Slot-Korrektur in Pixeln (X), wird zur berechneten Position des jeweiligen Slots addiert. Index 0 = erster Slot. Werte sind <b>kumulativ wirksam</b>, weil jeder Slot seine eigene Korrektur erhaelt: setzt man z.B. <c>[0, 0, 2, 4, 6, ...]</c>, schiebt jeder Folge-Slot um weitere 2px nach rechts. Nuetzlich wenn die eingebrannten Wells der Basis-Textur nicht exakt aequidistant sind. Array darf kuerzer als 12 sein; fehlende Eintraege = 0.</summary>
+        /// <summary>Pro-Slot-Korrektur in Pixeln (X), wird zur berechneten Position des jeweiligen Slots addiert. Index 0 = erster Slot. Werte sind <b>kumulativ wirksam</b>, weil jeder Slot seine eigene Korrektur erhaelt: setzt man z.B. <c>[0, 0, 2, 4, 6, ...]</c>, schiebt jeder Folge-Slot um weitere 2px nach rechts. Nuetzlich wenn die eingebrannten Wells der Basis-Textur nicht exakt aequidistant sind. Index 11 gehoert dem Slot am linken Ende (eine Slot-Breite vor Slot 0). Array darf kuerzer als 12 sein; fehlende Eintraege = 0.</summary>
         public float[] actionBarBottomSlotOffsetsX = System.Array.Empty<float>();
         /// <summary>Vertikaler Offset der Slot-Reihe zum oberen Rand der Action-Bar-Basis.</summary>
         public float actionBarBottomSlotInsetY = 12f;
@@ -181,7 +181,7 @@ namespace Riftstorm.Game.UI
         public float actionBarLockButtonWidth = 18f;
         /// <summary>Hoehe des Sperr-Buttons der Action-Bars.</summary>
         public float actionBarLockButtonHeight = 18f;
-        /// <summary>Abstand des Sperr-Buttons rechts neben dem letzten Slot der unteren Bar; der Default zentriert ihn in der freien zwoelften Well.</summary>
+        /// <summary>Abstand des Sperr-Buttons rechts neben dem Maus-Slot der unteren Bar.</summary>
         public float actionBarLockButtonGap = 18f;
         /// <summary>Schriftgroesse des Sperr-Buttons.</summary>
         public float actionBarLockButtonFontSize = 11f;
@@ -220,5 +220,32 @@ namespace Riftstorm.Game.UI
         public float levelUpBannerVisibleSeconds = 3f;
         /// <summary>Sekunden, ueber die der Level-Up-Banner ausblendet.</summary>
         public float levelUpBannerFadeSeconds = 1f;
+
+        // ---- PvP (Panel, Portrait-Menue, Totenkopf an den Unit-Frames) -----------
+
+        /// <summary>Abstand des PvP-Panels vom linken Bildschirmrand.</summary>
+        public float pvpPanelLeft = 420f;
+        /// <summary>Abstand des PvP-Panels vom oberen Bildschirmrand.</summary>
+        public float pvpPanelTop = 130f;
+        /// <summary>Breite des PvP-Panels.</summary>
+        public float pvpPanelWidth = 400f;
+        /// <summary>Innenabstand des PvP-Panels.</summary>
+        public float pvpPanelPadding = 14f;
+        /// <summary>Schriftgroesse des Panel-Titels.</summary>
+        public float pvpPanelTitleFontSize = 20f;
+        /// <summary>Schriftgroesse der Zeilen des PvP-Panels und des Portrait-Menues.</summary>
+        public float pvpPanelFontSize = 13f;
+        /// <summary>Breite der Schalter-Buttons des PvP-Panels.</summary>
+        public float pvpSwitchWidth = 64f;
+        /// <summary>Hoehe einer Schalter-Zeile des PvP-Panels und einer Zeile des Portrait-Menues.</summary>
+        public float pvpRowHeight = 26f;
+        /// <summary>Hoehe der Liste "Players nearby".</summary>
+        public float pvpNearbyListHeight = 140f;
+        /// <summary>Breite des Portrait-Menues am Spieler-Frame.</summary>
+        public float pvpMenuWidth = 210f;
+        /// <summary>Kantenlaenge des Totenkopfs neben dem Namen im Spieler- und Ziel-Frame.</summary>
+        public float pvpFrameSkullSize = 18f;
+        /// <summary>Abstand zwischen Totenkopf und Namen im Spieler- und Ziel-Frame.</summary>
+        public float pvpFrameSkullGap = 4f;
     }
 }

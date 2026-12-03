@@ -17,6 +17,7 @@ namespace Riftstorm.Game.UI
         private const int OnePiece = 1;
 
         private PlayerInventory m_Inventory;
+        private PlayerBags m_Bags;
         private PlayerEquipment m_Equipment;
         private PlayerItemActions m_Actions;
 
@@ -25,15 +26,23 @@ namespace Riftstorm.Game.UI
         public void Bind(NetworkObject player)
         {
             m_Inventory = player != null ? player.GetComponent<PlayerInventory>() : null;
+            m_Bags = player != null ? player.GetComponent<PlayerBags>() : null;
             m_Equipment = player != null ? player.GetComponent<PlayerEquipment>() : null;
             m_Actions = player != null ? player.GetComponent<PlayerItemActions>() : null;
         }
 
-        /// <summary>Left click on an inventory slot: equips an equippable item.</summary>
+        /// <summary>Left click on an inventory slot: equips an equippable item; a bag goes into the first free bag slot.</summary>
         /// <param name="slot">Inventory slot.</param>
         public void QuickEquip(int slot)
         {
             ItemTemplate template = TemplateOf(slot);
+            if (template != null && template.IsBag && m_Bags != null && m_Actions != null)
+            {
+                int bagSlot = m_Bags.FirstFreeBagSlot();
+                if (bagSlot >= 0) { m_Actions.RequestEquipBag(slot, bagSlot); }
+                else { m_Actions.ShowOwnerMessage(PlayerBags.NoFreeBagSlotMessage); }
+                return;
+            }
             if (template != null && template.IsEquippable && m_Equipment != null)
             {
                 m_Equipment.RequestEquipFromInventoryServerRpc(slot);
@@ -79,6 +88,12 @@ namespace Riftstorm.Game.UI
             if (TryFindInventorySlot(panelPosition, out int toSlot))
             {
                 m_Actions.RequestMoveSlot(fromSlot, toSlot);
+                return;
+            }
+            if (TryFindBagSlot(panelPosition, out int bagSlot))
+            {
+                if (template.IsBag) { m_Actions.RequestEquipBag(fromSlot, bagSlot); }
+                else { m_Actions.ShowOwnerMessage(BagRules.NotABagMessage); }
                 return;
             }
             if (TryFindEquipSlot(panelPosition, out EquipSlot equipSlot))
@@ -135,6 +150,17 @@ namespace Riftstorm.Game.UI
             }
         }
 
+        /// <summary>End of a drag that started on a bag slot: an inventory slot takes the bag off into that slot.</summary>
+        /// <param name="bagSlot">Bag slot the drag started on.</param>
+        /// <param name="panelPosition">Panel position of the release.</param>
+        public void DropFromBagSlot(int bagSlot, Vector2 panelPosition)
+        {
+            if (m_Actions != null && TryFindInventorySlot(panelPosition, out int toSlot))
+            {
+                m_Actions.RequestUnequipBag(bagSlot, toSlot);
+            }
+        }
+
         private ItemTemplate TemplateOf(int inventorySlot)
         {
             if (m_Inventory == null)
@@ -150,6 +176,13 @@ namespace Riftstorm.Game.UI
             InventoryHUD hud = Object.FindFirstObjectByType<InventoryHUD>();
             slot = -1;
             return hud != null && hud.TryGetSlotAt(panelPosition, out slot);
+        }
+
+        private static bool TryFindBagSlot(Vector2 panelPosition, out int bagSlot)
+        {
+            InventoryHUD hud = Object.FindFirstObjectByType<InventoryHUD>();
+            bagSlot = -1;
+            return hud != null && hud.TryGetBagSlotAt(panelPosition, out bagSlot);
         }
 
         private static bool TryFindActionSlot(Vector2 panelPosition, out ActionBarHUD hud, out ActionSlotRef slot)

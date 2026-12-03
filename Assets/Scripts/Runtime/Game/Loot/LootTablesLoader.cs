@@ -44,6 +44,7 @@ namespace Riftstorm.Game.Loot
             foreach (KeyValuePair<int, ItemTemplate> pair in templates)
             {
                 tables.AddGear(pair.Value);
+                tables.AddBag(pair.Key, pair.Value.RequiredLevel, InventorySettings.Current.BagSize(pair.Value));
             }
             foreach (JObject row in ReadRows(ItemCatalogLoader.SubFolder, ArmorChanceFile))
             {

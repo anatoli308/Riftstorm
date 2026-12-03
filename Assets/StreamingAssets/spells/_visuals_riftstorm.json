@@ -151,5 +151,9 @@
     "casting_kit": 1032,
     "aura_kit_ontop": 1033,
     "unit_go_animation": 6
+  },
+  "1107": {
+    "entry": 1107,
+    "aura_kit_ontop": 1028
   }
 }

@@ -57,6 +57,15 @@ namespace Riftstorm.Game.Spells
 
         /// <summary>Verbleibender Vorrat eines Absorb-Schilds (<see cref="AuraAbsorbPool"/>); bei anderen Typen 0.</summary>
         public long AbsorbRemaining;
+
+        /// <summary>Reaktion eines <see cref="Spells.AuraType.Proc"/>-Effekts; sonst <see cref="ProcType.None"/>.</summary>
+        public ProcType ProcType;
+
+        /// <summary>Spell, Abklingzeit und Ziel eines <see cref="ProcType.CastSpell"/>-Effekts; die Chance steht in <see cref="BaseValue"/>.</summary>
+        public SpellProcData Proc;
+
+        /// <summary>Zeitpunkt (<see cref="ProcEngine.TimeSource"/>), ab dem der Proc wieder ausloesen darf.</summary>
+        public double ProcReadyAt;
     }
 
     /// <summary>

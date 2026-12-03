@@ -4,16 +4,21 @@ using Riftstorm.Game.Combat;
 using Riftstorm.Game.Progression;
 using Riftstorm.Gameplay.Combat;
 using Riftstorm.Gameplay.Progression;
+using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace Riftstorm.Game.UI.Character
 {
     /// <summary>
-    /// One attribute line of the character window: name and effective value, and for a
-    /// spendable primary stat a "+" button that is only visible while a stat point can be spent on it.
+    /// One attribute line of the character window: the name on the left, the effective value
+    /// right-aligned in the value column and, for a spendable primary stat, a "+" button behind
+    /// it that is only visible while a stat point can be spent on it.
     /// </summary>
     internal sealed class CharacterStatRow
     {
+        /// <summary>Gap between the value column and the "+" button column.</summary>
+        public const float ButtonGap = 6f;
+
         private const string DebuffColor = "#FF5050";
         private const string BuffColor = "#50FF50";
         private const float ButtonFontSize = 12f;
@@ -36,10 +41,27 @@ namespace Riftstorm.Game.UI.Character
             m_SpendStat = spendStat;
 
             VisualElement row = new() { name = "character-stat-row" };
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.alignItems = Align.Center;
             parent.Add(row);
 
-            m_Value = CharacterStatsColumn.BuildTextLabel("character-stat-value", config);
+            Label name = HudWindowFrame.BuildText(StatCatalog.Name((int)stat), config.statsFontSize, config.window.Text);
+            name.name = "character-stat-name";
+            name.style.flexGrow = 1f;
+            row.Add(name);
+
+            m_Value = HudWindowFrame.BuildText(string.Empty, config.statsFontSize, config.window.Text);
+            m_Value.name = "character-stat-value";
+            m_Value.style.width = config.statsValueWidth;
+            m_Value.style.unityTextAlign = TextAnchor.MiddleRight;
             row.Add(m_Value);
+
+            VisualElement buttonCell = new() { name = "character-stat-button-cell" };
+            buttonCell.style.width = config.statButtonSize;
+            buttonCell.style.height = config.statButtonSize;
+            buttonCell.style.marginLeft = ButtonGap;
+            buttonCell.style.flexShrink = 0f;
+            row.Add(buttonCell);
 
             if (!spendStat.HasValue)
             {
@@ -48,14 +70,9 @@ namespace Riftstorm.Game.UI.Character
             PrimaryStat spend = spendStat.Value;
             m_SpendButton = HudStyle.BuildSmallButton("+", config.statButtonSize, config.statButtonSize, ButtonFontSize);
             m_SpendButton.name = "character-stat-spend";
-            // Absolute, so the button does not change the line height of the text.
-            m_SpendButton.style.position = Position.Absolute;
-            m_SpendButton.style.left = config.statButtonLeft;
-            m_SpendButton.style.top = new StyleLength(new Length(50f, LengthUnit.Percent));
-            m_SpendButton.style.translate = new StyleTranslate(new Translate(0f, new Length(-50f, LengthUnit.Percent), 0f));
             m_SpendButton.style.display = DisplayStyle.None;
             m_SpendButton.RegisterCallback<ClickEvent>(_ => onSpend(spend));
-            row.Add(m_SpendButton);
+            buttonCell.Add(m_SpendButton);
         }
 
         /// <summary>Shows the current value and whether a stat point can be spent on the stat.</summary>
@@ -65,7 +82,6 @@ namespace Riftstorm.Game.UI.Character
         public void Refresh(UnitStats stats, PlayerProgression progression, StringBuilder scratch)
         {
             scratch.Clear();
-            scratch.Append(StatCatalog.Name((int)m_Stat)).Append(' ');
             AppendModified(scratch, stats, m_Stat);
             m_Value.text = scratch.ToString();
 

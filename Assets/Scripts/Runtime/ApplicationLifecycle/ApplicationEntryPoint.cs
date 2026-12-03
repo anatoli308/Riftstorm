@@ -6,6 +6,7 @@ using Riftstorm.Gameplay.Combat;
 using Riftstorm.Gameplay.Combat.Spells.Visuals;
 using Riftstorm.Gameplay.Combat.Spells.Visuals.Runtime;
 using Riftstorm.Gameplay.Progression;
+using Riftstorm.Gameplay.Pvp;
 using Riftstorm.Management.SoundManagement;
 using Riftstorm.Management.TextureManagement;
 using Tolik.Riftstorm.Runtime.ConnectionManagement;
@@ -124,7 +125,7 @@ namespace Tolik.Riftstorm.Runtime.ApplicationLifecycle
 
         /// <summary>
         /// Files that synchronous loaders read: the catalog tables (<c>_*.json</c>), the
-        /// UI configs, the combat tuning, the progression data, the map list with the parallax
+        /// UI configs, the combat tuning, the PvP settings, the progression data, the map list with the parallax
         /// layers, MUGEN stat sidecars, the particle atlas and the UI/icon textures.
         /// </summary>
         static bool IsBootContent(string relativePath)
@@ -134,6 +135,7 @@ namespace Tolik.Riftstorm.Runtime.ApplicationLifecycle
                 || relativePath.Equals("maps/maps.json", StringComparison.OrdinalIgnoreCase)
                 || relativePath.Equals("maps/parallax.json", StringComparison.OrdinalIgnoreCase)
                 || relativePath.Equals(CombatTuningLoader.RelativePath, StringComparison.OrdinalIgnoreCase)
+                || relativePath.Equals(PvpSettingsLoader.RelativePath, StringComparison.OrdinalIgnoreCase)
                 || relativePath.Equals(ArmorModelCatalog.RelativePath, StringComparison.OrdinalIgnoreCase)
                 || relativePath.StartsWith(ProgressionLoader.SubFolder + "/", StringComparison.OrdinalIgnoreCase)
                 || relativePath.StartsWith("Art/interface/", StringComparison.OrdinalIgnoreCase)

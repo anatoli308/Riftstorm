@@ -148,6 +148,19 @@ namespace Riftstorm.Game.Loot
             return Math.Max(0, currentCount + 1 - rules.MaxItems);
         }
 
+        /// <summary>
+        /// <see cref="EntriesToEvict(int, DropRules)"/> for a drop that belongs to a group: the newest
+        /// <paramref name="protectedNewest"/> entries are its own group and are never evicted, even if
+        /// the group alone exceeds the cap.
+        /// </summary>
+        /// <param name="currentCount">Entries on the ground.</param>
+        /// <param name="protectedNewest">Entries of the same group already on the ground.</param>
+        /// <param name="rules">Drop rules.</param>
+        public static int EntriesToEvict(int currentCount, int protectedNewest, DropRules rules)
+        {
+            return Math.Min(EntriesToEvict(currentCount, rules), Math.Max(0, currentCount - protectedNewest));
+        }
+
         /// <summary>Entry for a new drop with its reservation and lifetime stamped from the rules.</summary>
         /// <param name="id">Id of the entry.</param>
         /// <param name="position">World position.</param>
@@ -160,6 +173,23 @@ namespace Riftstorm.Game.Loot
         public static GroundLootEntry CreateEntry(uint id, Vector2 position, ItemInstance item, int count, int gold,
             ulong reservedFor, double serverTime, DropRules rules)
         {
+            return CreateEntry(id, position, item, count, gold, reservedFor, serverTime, rules.LifetimeSeconds,
+                rules.OwnerReservedSeconds);
+        }
+
+        /// <summary>Entry for a new drop with its own lifetime and reservation time instead of the rules' values.</summary>
+        /// <param name="id">Id of the entry.</param>
+        /// <param name="position">World position.</param>
+        /// <param name="item">Item, or empty for gold.</param>
+        /// <param name="count">Number of items.</param>
+        /// <param name="gold">Amount of gold.</param>
+        /// <param name="reservedFor">Owning client id or <see cref="GroundLootEntry.NoOwner"/>.</param>
+        /// <param name="serverTime">Current server time in seconds.</param>
+        /// <param name="lifetimeSeconds">Seconds until the drop disappears.</param>
+        /// <param name="reservedSeconds">Seconds only <paramref name="reservedFor"/> may pick the drop up.</param>
+        public static GroundLootEntry CreateEntry(uint id, Vector2 position, ItemInstance item, int count, int gold,
+            ulong reservedFor, double serverTime, double lifetimeSeconds, double reservedSeconds)
+        {
             return new GroundLootEntry
             {
                 Id = id,
@@ -168,8 +198,8 @@ namespace Riftstorm.Game.Loot
                 Count = count,
                 Gold = gold,
                 ReservedFor = reservedFor,
-                ReservedUntil = reservedFor == GroundLootEntry.NoOwner ? serverTime : serverTime + rules.OwnerReservedSeconds,
-                ExpiresAt = serverTime + rules.LifetimeSeconds,
+                ReservedUntil = reservedFor == GroundLootEntry.NoOwner ? serverTime : serverTime + reservedSeconds,
+                ExpiresAt = serverTime + lifetimeSeconds,
             };
         }
 

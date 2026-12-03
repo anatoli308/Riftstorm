@@ -55,7 +55,7 @@ namespace Riftstorm.Game.Spells
             {
                 flags |= AuraFlags.Positive;
             }
-            if ((spell.Attributes & SpellAttributes.Passive) != 0)
+            if (spell.IsPassive)
             {
                 flags |= AuraFlags.Passive;
             }
@@ -74,16 +74,20 @@ namespace Riftstorm.Game.Spells
             {
                 baseValue += SpellEffectValueRules.PeriodicPowerBonus(spell, eff, caster);
             }
+            AuraType auraType = (AuraType)eff.Data1;
+            bool isProc = auraType == AuraType.Proc;
             return new AuraEffect
             {
                 Slot = eff.Index,
                 Effect = eff.Effect,
-                AuraType = (AuraType)eff.Data1,
+                AuraType = auraType,
                 BaseValue = baseValue,
                 MiscValue = SpellUtils.GetAuraMiscValue(eff),
                 // Jeder Stack addiert den vollen Wert: BaseValue + PerStackValue * (Stacks - 1).
                 PerStackValue = baseValue,
                 PeriodicIntervalMs = spell.Interval,
+                ProcType = isProc ? (ProcType)eff.Data3 : ProcType.None,
+                Proc = isProc ? spell.GetProc(eff.Index) : SpellProcData.None,
             };
         }
     }

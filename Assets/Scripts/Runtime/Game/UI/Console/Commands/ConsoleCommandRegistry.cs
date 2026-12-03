@@ -213,6 +213,7 @@ namespace Riftstorm.Game.UI.Console.Commands
             registry.Register(new ExperienceCommand());
             registry.Register(new LearnCommand());
             registry.Register(new PointsCommand());
+            registry.Register(new PvpCommand());
         }
     }
 }

@@ -23,6 +23,8 @@ namespace Riftstorm.Game.Input
         private const char AbilityCode = 'a';
         private const char ItemCode = 'i';
         private const int FieldCount = 4;
+        // Format 1 kannte nur die Zahlenreihe und den Maus-Slot.
+        private const int SpellListSlotCount = 11;
 
         /// <summary>Writes <paramref name="loadout"/> in the current format.</summary>
         public static string Write(ActionBarLoadout loadout)
@@ -89,8 +91,7 @@ namespace Riftstorm.Game.Input
         private static void ReadSpellList(string text, ActionBarLoadout loadout)
         {
             string[] parts = text.Split(EntrySeparator);
-            int count = ActionBarLoadout.SlotCount(ActionBarId.Bottom);
-            for (int index = 0; index < parts.Length && index < count; index++)
+            for (int index = 0; index < parts.Length && index < SpellListSlotCount; index++)
             {
                 if (int.TryParse(parts[index], NumberStyles.Integer, CultureInfo.InvariantCulture, out int entry))
                 {

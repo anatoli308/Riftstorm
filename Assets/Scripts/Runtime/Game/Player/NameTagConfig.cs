@@ -70,5 +70,31 @@ namespace Riftstorm.Game.Player
 
         /// <summary>Vertikaler Abstand (GUI-Pixel) zwischen Nametag-Unterkante und HP-Bar.</summary>
         public float healthBarOffsetY = 2f;
+
+        // ---- PvP-Marker (Totenkopf neben dem Namen, Namensfarbe) -----------------
+
+        /// <summary>Totenkopf eines geflaggten Spielers. Key relativ zu <c>Art</c> ohne Extension.</summary>
+        public string pvpSkullTexture = "interface/pvp_skull";
+
+        /// <summary>Totenkopf eines Spielers im Hardcore-PvP.</summary>
+        public string pvpSkullHardcoreTexture = "interface/pvp_skull_hardcore";
+
+        /// <summary>Kantenlaenge des Totenkopfs am Nametag in GUI-Pixeln.</summary>
+        public float pvpSkullSize = 18f;
+
+        /// <summary>Abstand zwischen Totenkopf und Namenstext in GUI-Pixeln.</summary>
+        public float pvpSkullGap = 3f;
+
+        /// <summary>Dauer eines Pulses des Hardcore-Totenkopfs in Sekunden.</summary>
+        public float pvpSkullPulseSeconds = 1.2f;
+
+        /// <summary>Namensfarbe eines Spielers, den der lokale Spieler angreifen darf (HTML-Farbe).</summary>
+        public string pvpAttackableNameColor = "#FF8A3C";
+
+        /// <summary>Namensfarbe eines Spielers im Hardcore-PvP (HTML-Farbe).</summary>
+        public string pvpHardcoreNameColor = "#F03A3A";
+
+        /// <summary>Farbe von Schein und Puls des Hardcore-Totenkopfs (HTML-Farbe).</summary>
+        public string pvpHardcoreGlowColor = "#FF2020";
     }
 }

@@ -30,12 +30,19 @@ namespace Riftstorm.Tests
         private Dictionary<string, SpellVisualKitDefinition> m_RiftstormKits;
         private HashSet<string> m_SoundFiles;
 
-        /// <summary>Entries of the spell overlay file, the cases of the per-spell tests.</summary>
+        /// <summary>
+        /// Entries of the active abilities in the spell overlay file, the cases of the per-spell tests.
+        /// Talents and their triggered spells (1100 and above) have their own tests.
+        /// </summary>
         private static IEnumerable<int> RiftstormSpellEntries()
         {
             foreach (string key in ReadOverlay<object>("_templates.json").Keys)
             {
-                yield return int.Parse(key);
+                int entry = int.Parse(key);
+                if (entry <= LastSpellEntry)
+                {
+                    yield return entry;
+                }
             }
         }
 

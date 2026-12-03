@@ -153,6 +153,23 @@ namespace Riftstorm.Game.Spells
         }
 
         /// <summary>
+        /// Fuehrt einen von einem Proc gewirkten Spell sofort aus: ohne Kosten, Cooldown, GCD, Cast-Zeit,
+        /// Reichweite und Flugzeit, aber mit gueltigem Ziel (<see cref="ProcEngine.ValidateTriggeredSpell"/>).
+        /// Die <see cref="ProcEngine"/> unterdrueckt waehrenddessen weitere Proc-Ereignisse.
+        /// </summary>
+        /// <returns><c>true</c>, wenn die Effekte angewandt wurden.</returns>
+        public static bool ExecuteTriggeredByProc(ICombatUnit caster, SpellTemplate spell, ICombatUnit target)
+        {
+            if (ProcEngine.ValidateTriggeredSpell(caster, spell, target) != CastResult.Success)
+            {
+                return false;
+            }
+            SpellEffectTotals totals = default;
+            ApplyAllEffects(caster, spell, target ?? caster, CastDestination.None, ref totals);
+            return true;
+        }
+
+        /// <summary>
         /// Wendet jeden ausfuehrbaren Slot auf seine Ziele an. Die Ziel-Liste gehoert dieser
         /// Verschachtelungstiefe (<see cref="SpellTargetBuffers"/>), damit ein Slot, der sofort einen
         /// weiteren Spell ausfuehrt, sie nicht veraendert.
@@ -181,7 +198,7 @@ namespace Riftstorm.Game.Spells
                     for (int i = 0; i < targets.Count; i++)
                     {
                         ICombatUnit resolved = targets[i];
-                        if (resolved == null) { continue; }
+                        if (resolved == null || !CombatRelations.ServerAdmitEffect(caster, resolved, eff)) { continue; }
                         handler(new SpellEffectContext(caster, spell, resolved, eff, destination), ref totals);
                     }
                 }

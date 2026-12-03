@@ -47,7 +47,7 @@ namespace Riftstorm.Gameplay.Progression
             startingItems: new StartingItem[]
             {
                 new(16, 1), new(14, 1), new(15, 1), new(13, 1), new(18, 1),
-                new(17, 1), new(19, 1), new(23, 1), new(1, 5), new(7, 5),
+                new(17, 1), new(19, 1), new(23, 1), new(1, 5), new(7, 5), new(100001, 1),
             });
 
         /// <summary>

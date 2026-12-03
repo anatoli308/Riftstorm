@@ -41,7 +41,7 @@ namespace Riftstorm.Game.Loot
 
     /// <summary>
     /// Lookup tables of the drop rules: generated gear by level, quality and material, the material
-    /// weights per level, world potions by level, junk by NPC model and the custom loot rows.
+    /// weights per level, world potions by level, bags, junk by NPC model and the custom loot rows.
     /// Pure data; <see cref="LootTablesLoader"/> fills it from the shipped files.
     /// </summary>
     public sealed class LootTables
@@ -54,6 +54,7 @@ namespace Riftstorm.Game.Loot
         private readonly Dictionary<int, List<KeyValuePair<int, float>>> m_ArmorWeights = new();
         private readonly Dictionary<int, List<KeyValuePair<int, float>>> m_WeaponWeights = new();
         private readonly List<KeyValuePair<int, int>> m_Potions = new();
+        private readonly List<BagDrop> m_Bags = new();
         private readonly Dictionary<int, List<int>> m_Junk = new();
         private readonly Dictionary<int, List<CustomLootRow>> m_Custom = new();
 
@@ -62,6 +63,21 @@ namespace Riftstorm.Game.Loot
 
         /// <summary>Number of custom loot rows skipped because they carry a condition (quest drops).</summary>
         public int SkippedConditionalRows { get; private set; }
+
+        /// <summary>Bags NPCs can drop, in the order they were registered.</summary>
+        public IReadOnlyList<BagDrop> Bags => m_Bags;
+
+        /// <summary>Registers a bag that NPCs of at least <paramref name="requiredLevel"/> can drop.</summary>
+        /// <param name="itemEntry">Entry of the bag template.</param>
+        /// <param name="requiredLevel">Required level of the bag.</param>
+        /// <param name="slots">Slots the bag adds; 0 or less is ignored.</param>
+        public void AddBag(int itemEntry, int requiredLevel, int slots)
+        {
+            if (slots > 0)
+            {
+                m_Bags.Add(new BagDrop(itemEntry, requiredLevel, slots));
+            }
+        }
 
         /// <summary>
         /// Registers a generated gear template. Templates that are not generated, not equippable or

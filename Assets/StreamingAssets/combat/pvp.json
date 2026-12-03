@@ -1,0 +1,28 @@
+{
+  "_comment": "Open-world PvP. Times are seconds, distances map cells. The defaults in code (PvpSettings) are identical to this file.",
+
+  "_flag_seconds_after_action": "How long a temporary PvP flag lasts after the last PvP action, and how long PvP / hardcore stay active after they were switched off.",
+  "flag_seconds_after_action": 300,
+
+  "_help_flags_helper": "true: a beneficial spell on another player who is flagged and in combat is a PvP action and flags the helper.",
+  "help_flags_helper": true,
+
+  "hardcore": {
+    "_comment": "Hardcore mode: the player is always attackable and loses what he carries when he dies.",
+    "drop_inventory": true,
+    "drop_equipment": true,
+    "drop_gold": true,
+    "_drop_on_any_death": "true: every death drops everything. false: only a death caused by another player.",
+    "drop_on_any_death": true,
+    "_loot_lifetime_seconds": "Lifetime of the dropped belongings on the ground (instead of ground.lifetime_seconds of items/_drop_rules.json).",
+    "loot_lifetime_seconds": 600,
+    "_loot_reserved_seconds": "Seconds the drop is reserved for the killing player; 0 = anybody may take it at once.",
+    "loot_reserved_seconds": 0,
+    "_scatter_cells": "Radius around the corpse in which the belongings land.",
+    "scatter_cells": 2.5,
+    "_can_disable_in_combat": "false: hardcore cannot be switched off while in combat.",
+    "can_disable_in_combat": false,
+    "_end_on_death": "true: a death that drops the belongings switches hardcore off at once; the player can switch it on again.",
+    "end_on_death": true
+  }
+}

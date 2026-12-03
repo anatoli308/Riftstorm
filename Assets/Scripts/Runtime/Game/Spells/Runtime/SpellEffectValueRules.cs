@@ -90,8 +90,19 @@ namespace Riftstorm.Game.Spells
             };
         }
 
-        /// <summary>Grundwert des Effekts.</summary>
-        public static int BaseValue(SpellTemplateEffect effect) => (int)Read(effect, BaseField(effect));
+        /// <summary>Grundwert des Effekts; bei einem Proc, der einen Spell wirkt, die Chance in Prozent (<see cref="SpellProcData"/>).</summary>
+        public static int BaseValue(SpellTemplateEffect effect)
+        {
+            return IsSpellProc(effect) ? effect.ProcChance : (int)Read(effect, BaseField(effect));
+        }
+
+        /// <summary>True fuer einen <see cref="AuraType.Proc"/>-Slot mit <see cref="ProcType.CastSpell"/>.</summary>
+        public static bool IsSpellProc(SpellTemplateEffect effect)
+        {
+            return AuraFactory.IsApplyAuraEffect(effect.Effect)
+                && (AuraType)effect.Data1 == AuraType.Proc
+                && effect.Data3 == (long)ProcType.CastSpell;
+        }
 
         /// <summary>Streuung in Prozent um den Wert (0 = keine).</summary>
         public static int VariancePercent(SpellTemplateEffect effect)

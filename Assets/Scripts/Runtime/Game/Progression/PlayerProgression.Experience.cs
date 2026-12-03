@@ -43,6 +43,7 @@ namespace Riftstorm.Game.Progression
 
         private void ServerAnnounceLevelUp()
         {
+            ServerSyncPassives();
             ServerRestoreVitals();
             LevelUpClientRpc((byte)m_Progress.Level);
         }

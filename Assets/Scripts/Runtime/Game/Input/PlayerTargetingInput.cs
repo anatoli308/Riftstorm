@@ -258,7 +258,7 @@ namespace Riftstorm.Game.Input
             m_CycleBuffer.Clear();
             Vector3 origin = m_OwnerNetworkObject.transform.position;
             Camera view = Camera.main;
-
+            m_OwnerNetworkObject.TryGetComponent(out UnitStats self);
             UnitStats[] all = Object.FindObjectsByType<UnitStats>(FindObjectsSortMode.None);
             for (int i = 0; i < all.Length; i++)
             {
@@ -267,8 +267,8 @@ namespace Riftstorm.Game.Input
                 {
                     continue;
                 }
-                // Tab is for picking a fight: friendly NPCs and other players are chosen by clicking.
-                if (((ICombatUnit)candidate).FactionId != (int)UnitFaction.Hostile)
+                // Tab is for picking a fight: friendly NPCs and players nobody may attack are chosen by clicking.
+                if (!CombatRelations.IsTabTarget(self, candidate))
                 {
                     continue;
                 }

@@ -14,7 +14,7 @@ using UnityEngine.UIElements;
 namespace Riftstorm.Game.UI
 {
     /// <summary>
-    /// Action-Bar-HUD des lokalen Spielers: die untere Bar (Zahlenreihe plus Maus-Slot, darin die
+    /// Action-Bar-HUD des lokalen Spielers: die untere Bar (Zahlenreihe, Maus-Slot und Slot am linken Ende, darin die
     /// XP-Bar) und die vertikale Bar am rechten Bildrand. Diese Klasse setzt nur zusammen: die Bars
     /// baut <see cref="ActionBarView"/>, einen Slot zeigt <see cref="ActionSlotView"/>, Cooldowns
     /// und Slot-Zustaende haelt <see cref="ActionBarSlotUpdater"/> aktuell, die Belegung gehoert
@@ -174,10 +174,10 @@ namespace Riftstorm.Game.UI
             view.Root.RegisterCallback<MouseLeaveEvent>(_ => m_Tooltip?.Hide());
         }
 
-        /// <summary>Kleiner Umschalter rechts neben dem letzten Slot der unteren Bar.</summary>
+        /// <summary>Kleiner Umschalter rechts neben dem Maus-Slot der unteren Bar.</summary>
         private void BuildLockButton(HudConfig config)
         {
-            ActionSlotView lastSlot = m_BottomBar.Slots[m_BottomBar.Slots.Length - 1];
+            ActionSlotView lastSlot = m_BottomBar.Slots[PlayerSpellInput.MouseSlotIndex];
             m_LockButton = HudStyle.BuildSmallButton(string.Empty, config.actionBarLockButtonWidth,
                 config.actionBarLockButtonHeight, config.actionBarLockButtonFontSize);
             m_LockButton.name = "action-bar-lock";

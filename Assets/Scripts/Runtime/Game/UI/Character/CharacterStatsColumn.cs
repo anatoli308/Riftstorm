@@ -10,16 +10,14 @@ using UnityEngine.UIElements;
 namespace Riftstorm.Game.UI.Character
 {
     /// <summary>
-    /// Text side of the character window: the progression block (level, title, experience,
-    /// unspent stat points) and the stats column, a scroll view made of a head text (health, mana),
-    /// the attribute rows with their "+" buttons and a tail text (the stat blocks of
-    /// <see cref="CharacterStatsText"/>). The window composes head and tail; this class owns the
-    /// elements, follows the local player's <see cref="PlayerProgression"/> and sends the spend requests.
+    /// Right column of the character window: a scroll view made of the vitals (health, mana), the
+    /// attribute rows with their "+" buttons and the stat blocks of <see cref="CharacterStatsText"/>.
+    /// Names stand left, values right-aligned in one value column. The window composes the texts;
+    /// this class owns the elements, follows the local player's <see cref="PlayerProgression"/>
+    /// and sends the spend requests.
     /// </summary>
     internal sealed class CharacterStatsColumn
     {
-        private const string UnspentPointsColor = "#C7A633";
-
         // Order of the original stat enum (STR, AGI, INT, WIL), then the Riftstorm additions.
         private static readonly (StatId Stat, PrimaryStat SpendStat)[] s_Rows =
         {
@@ -31,60 +29,57 @@ namespace Riftstorm.Game.UI.Character
             (StatId.Courage, PrimaryStat.Courage),
         };
 
-        private readonly Label m_Progress;
-        private readonly Label m_Head;
+        private const string AttributesCaption = "Attributes";
+
+        private readonly TextBlock m_Head;
         private readonly VisualElement m_RowContainer;
         private readonly CharacterStatRow[] m_Rows = new CharacterStatRow[s_Rows.Length];
-        private readonly Label m_Tail;
+        private readonly TextBlock m_Tail;
         private readonly Action m_OnProgressChanged;
-        private readonly StringBuilder m_Scratch = new(96);
+        private readonly StringBuilder m_Scratch = new(512);
+        private readonly StringBuilder m_ValueScratch = new(256);
 
         private PlayerProgression m_Progression;
 
-        /// <summary>Builds progression block and stats column as children of <paramref name="panel"/>.</summary>
-        /// <param name="panel">Panel of the character window.</param>
+        /// <summary>Builds the column; it fills the height of <paramref name="parent"/> next to the paper doll.</summary>
+        /// <param name="parent">Content row of the character window.</param>
         /// <param name="config">Layout of the character window.</param>
         /// <param name="onProgressChanged">Called when level, experience or points of the bound player changed.</param>
-        public CharacterStatsColumn(VisualElement panel, CharacterConfig config, Action onProgressChanged)
+        public CharacterStatsColumn(VisualElement parent, CharacterConfig config, Action onProgressChanged)
         {
             m_OnProgressChanged = onProgressChanged;
 
-            m_Progress = BuildTextLabel("character-progression", config);
-            m_Progress.style.position = Position.Absolute;
-            m_Progress.style.left = config.progressionLeft;
-            m_Progress.style.top = config.progressionTop;
-            m_Progress.style.width = config.progressionWidth;
-            m_Progress.style.fontSize = config.progressionFontSize;
-            m_Progress.style.unityTextAlign = TextAnchor.UpperCenter;
-            m_Progress.pickingMode = PickingMode.Ignore;
-            panel.Add(m_Progress);
-
-            // Die Spalte ist hoeher als das Fenster: sie scrollt innerhalb der festen Hoehe.
-            ScrollView column = new(ScrollViewMode.Vertical) { name = "character-stats" };
-            column.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            // Absolut, damit die Hoehe der Zeile allein von der Paper-Doll kommt und der Rest scrollt.
+            ScrollView column = HudWindowFrame.BuildScrollView("character-stats", config.window);
             column.style.position = Position.Absolute;
-            column.style.left = config.statsLeft;
-            column.style.top = config.statsTop;
+            column.style.right = 0f;
+            column.style.top = 0f;
+            column.style.bottom = 0f;
             column.style.width = config.statsWidth;
-            column.style.height = config.statsHeight;
-            panel.Add(column);
+            parent.Add(column);
 
-            m_Head = BuildTextLabel("character-stats-head", config);
-            column.Add(m_Head);
+            VisualElement content = new() { name = "character-stats-content" };
+            content.style.width = config.statsWidth - HudWindowFrame.ScrollerReserve;
+            column.Add(content);
+
+            m_Head = new TextBlock(content, "character-stats-head", config);
 
             m_RowContainer = new VisualElement { name = "character-stat-rows" };
             m_RowContainer.style.marginTop = config.statsBlockSpacing;
             m_RowContainer.style.marginBottom = config.statsBlockSpacing;
-            column.Add(m_RowContainer);
+            content.Add(m_RowContainer);
+            m_RowContainer.Add(HudWindowFrame.BuildCaption(AttributesCaption, config.window));
             for (int index = 0; index < s_Rows.Length; index++)
             {
                 (StatId stat, PrimaryStat spendStat) = s_Rows[index];
                 m_Rows[index] = new CharacterStatRow(m_RowContainer, stat, spendStat, config, OnSpendClicked);
             }
 
-            m_Tail = BuildTextLabel("character-stats-tail", config);
-            column.Add(m_Tail);
+            m_Tail = new TextBlock(content, "character-stats-tail", config);
         }
+
+        /// <summary>The progression the column follows; <c>null</c> while unbound.</summary>
+        public PlayerProgression Progression => m_Progression;
 
         /// <summary>Follows <paramref name="progression"/> from now on.</summary>
         /// <param name="progression">Progression of the local player; may be <c>null</c>.</param>
@@ -114,10 +109,9 @@ namespace Riftstorm.Game.UI.Character
         /// <param name="text">Placeholder text.</param>
         public void ShowPlaceholder(string text)
         {
-            m_Progress.text = string.Empty;
-            m_Head.text = text;
+            m_Head.Set(text, m_Scratch, m_ValueScratch);
             m_RowContainer.style.display = DisplayStyle.None;
-            m_Tail.text = string.Empty;
+            m_Tail.Set(string.Empty, m_Scratch, m_ValueScratch);
         }
 
         /// <summary>Shows the stats of the local player.</summary>
@@ -126,33 +120,13 @@ namespace Riftstorm.Game.UI.Character
         /// <param name="tail">Lines below the attribute rows.</param>
         public void Show(UnitStats stats, string head, string tail)
         {
-            m_Progress.text = BuildProgressText(stats.Level);
-            m_Head.text = head;
+            m_Head.Set(head, m_Scratch, m_ValueScratch);
             m_RowContainer.style.display = DisplayStyle.Flex;
             for (int index = 0; index < m_Rows.Length; index++)
             {
                 m_Rows[index].Refresh(stats, m_Progression, m_Scratch);
             }
-            m_Tail.text = tail;
-        }
-
-        /// <summary>Label in the text style of the stats column, without margins so stacked labels read as one text.</summary>
-        internal static Label BuildTextLabel(string name, CharacterConfig config)
-        {
-            Label label = new() { name = name, enableRichText = true };
-            label.style.marginLeft = 0f;
-            label.style.marginRight = 0f;
-            label.style.marginTop = 0f;
-            label.style.marginBottom = 0f;
-            label.style.paddingLeft = 0f;
-            label.style.paddingRight = 0f;
-            label.style.paddingTop = 0f;
-            label.style.paddingBottom = 0f;
-            label.style.fontSize = config.statsFontSize;
-            label.style.color = Color.white;
-            label.style.whiteSpace = WhiteSpace.Normal;
-            label.style.unityTextAlign = TextAnchor.UpperLeft;
-            return label;
+            m_Tail.Set(tail, m_Scratch, m_ValueScratch);
         }
 
         private void OnProgressChanged() => m_OnProgressChanged();
@@ -168,33 +142,41 @@ namespace Riftstorm.Game.UI.Character
             }
         }
 
-        /// <summary>Title and level, experience and unspent stat points; only the level without a progression.</summary>
-        private string BuildProgressText(int statsLevel)
+        /// <summary>Stat lines as two labels: names left, values right-aligned in the value column of the rows.</summary>
+        private sealed class TextBlock
         {
-            if (m_Progression == null)
+            private readonly Label m_Names;
+            private readonly Label m_Values;
+
+            public TextBlock(VisualElement parent, string name, CharacterConfig config)
             {
-                return ProgressionHudText.TitleAndLevel(string.Empty, statsLevel);
+                VisualElement row = new() { name = name };
+                row.style.flexDirection = FlexDirection.Row;
+                parent.Add(row);
+
+                m_Names = HudWindowFrame.BuildText(string.Empty, config.statsFontSize, config.window.Text);
+                m_Names.name = name + "-names";
+                m_Names.style.flexGrow = 1f;
+                m_Names.style.whiteSpace = WhiteSpace.NoWrap;
+                m_Names.style.unityTextAlign = TextAnchor.UpperLeft;
+                row.Add(m_Names);
+
+                m_Values = HudWindowFrame.BuildText(string.Empty, config.statsFontSize, config.window.Text);
+                m_Values.name = name + "-values";
+                m_Values.style.width = config.statsValueWidth;
+                m_Values.style.marginRight = config.statButtonSize + CharacterStatRow.ButtonGap;
+                m_Values.style.flexShrink = 0f;
+                m_Values.style.whiteSpace = WhiteSpace.NoWrap;
+                m_Values.style.unityTextAlign = TextAnchor.UpperRight;
+                row.Add(m_Values);
             }
-            m_Scratch.Clear();
-            m_Scratch.Append(ProgressionHudText.TitleAndLevel(m_Progression.Title, m_Progression.Level));
-            if (!m_Progression.HasOwnerData)
+
+            public void Set(string text, StringBuilder names, StringBuilder values)
             {
-                return m_Scratch.ToString();
+                StatLineColumns.Split(text, names, values);
+                m_Names.text = names.ToString();
+                m_Values.text = values.ToString();
             }
-            m_Scratch.Append('\n').Append(
-                ProgressionHudText.Experience(m_Progression.Experience, m_Progression.ExperienceToNextLevel));
-            int statPoints = m_Progression.UnspentStatPoints;
-            m_Scratch.Append('\n');
-            if (statPoints > 0)
-            {
-                m_Scratch.Append("<color=").Append(UnspentPointsColor).Append('>')
-                    .Append(ProgressionHudText.StatPoints(statPoints)).Append("</color>");
-            }
-            else
-            {
-                m_Scratch.Append(ProgressionHudText.StatPoints(statPoints));
-            }
-            return m_Scratch.ToString();
         }
     }
 }

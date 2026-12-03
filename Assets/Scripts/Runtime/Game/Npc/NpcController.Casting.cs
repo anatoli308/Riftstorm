@@ -297,6 +297,20 @@ namespace Riftstorm.Game.Npc
         }
 
         /// <summary>
+        /// Server: zeigt allen Peers das Visual eines Spells, den ein Proc dieses NPCs gewirkt hat
+        /// (<see cref="ProcEngine"/>), auf demselben Weg wie die Visuals seiner Casts.
+        /// </summary>
+        /// <param name="spell">Der gewirkte Spell.</param>
+        /// <param name="target">Ziel des Spells; <c>null</c> = der NPC selbst.</param>
+        public void ServerShowTriggeredSpell(SpellTemplate spell, UnitStats target)
+        {
+            if (spell != null)
+            {
+                ServerFanSpellVisual(spell.Entry, spell, target != null ? target : m_Stats);
+            }
+        }
+
+        /// <summary>
         /// Server-seitiger Fan-Out des Spell-Visuals nach erfolgreichem
         /// <see cref="SpellExecutor.Execute(ICombatUnit,SpellTemplate,ICombatUnit,CastDestination)"/>.
         /// Berechnet Source-/Target-<c>NetworkObjectId</c> und &#8212; fuer

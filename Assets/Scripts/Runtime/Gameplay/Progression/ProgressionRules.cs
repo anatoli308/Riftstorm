@@ -41,6 +41,12 @@ namespace Riftstorm.Gameplay.Progression
         /// <summary>Skill points granted for every level gained.</summary>
         public int SkillPointsPerLevel { get; }
 
+        /// <summary>Talent points granted for every level gained.</summary>
+        public int TalentPointsPerLevel { get; }
+
+        /// <summary>Talent points of a new character.</summary>
+        public int StartingTalentPoints { get; }
+
         /// <summary>Highest rank an ability can be raised to.</summary>
         public int MaxSpellRank { get; }
 
@@ -126,6 +132,8 @@ namespace Riftstorm.Gameplay.Progression
             const string root = TuningJson.RootGroup;
             StatPointsPerLevel = source.Int(root, "stat_points_per_level", 5, 0);
             SkillPointsPerLevel = source.Int(root, "skill_points_per_level", 1, 0);
+            TalentPointsPerLevel = source.Int(root, "talent_points_per_level", 1, 0);
+            StartingTalentPoints = source.Int(root, "starting_talent_points", 0, 0);
             MaxSpellRank = source.Int(root, "max_spell_rank", 10, 1, HighestSupportedSpellRank);
             ReadSpendableStats(source);
             m_AlwaysKnownSpells = source.IntList(root, "always_known_spells", s_DefaultAlwaysKnownSpells, 1);

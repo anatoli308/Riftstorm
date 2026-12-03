@@ -13,6 +13,10 @@ namespace Riftstorm.Game.Combat
     {
         private AuraSnapshot[] m_ClientAuras = Array.Empty<AuraSnapshot>();
 
+        // Bits des Zustands-Bytes einer Aura im Snapshot.
+        private const byte k_AuraStatePositive = 1 << 0;
+        private const byte k_AuraStateHiddenInBar = 1 << 1;
+
         /// <summary>
         /// Aktuelle Aura-Snapshots wie sie der Server zuletzt gebroadcastet hat.
         /// Auf dem Server identisch mit dem Server-State. Niemals <c>null</c>.
@@ -29,9 +33,9 @@ namespace Riftstorm.Game.Combat
         /// <summary>
         /// Server-Hook auf <see cref="AuraManager.OnChanged"/>. Baut einen
         /// kompakten Snapshot der aktuellen Aura-Liste und sendet ihn an alle
-        /// Clients (Observer). Filtert <see cref="AuraFlags.Hidden"/> und
-        /// <see cref="AuraFlags.Passive"/> heraus &#8212; passive Auren haben per
-        /// Konvention kein UI-Icon.
+        /// Clients (Observer). <see cref="AuraFlags.Hidden"/>-Auren fehlen darin; passive Auren
+        /// (<see cref="AuraFlags.Passive"/>) sind enthalten, weil Clients ihre Werte aus dem Snapshot
+        /// berechnen, tragen aber <see cref="AuraSnapshot.IsHiddenInBar"/> und damit kein UI-Icon.
         /// </summary>
         private void ServerOnAurasChanged()
         {
@@ -60,14 +64,14 @@ namespace Riftstorm.Game.Combat
             ServerOnStatsChanged();
         }
 
-        /// <summary>Server: Anzahl der Auren, die Clients sehen (ohne Hidden/Passive).</summary>
+        /// <summary>Server: Anzahl der Auren, die Clients erhalten (ohne Hidden).</summary>
         private int ServerCountVisibleAuras()
         {
             IReadOnlyList<Aura> all = m_Auras.All;
             int count = 0;
             for (int i = 0; i < all.Count; i++)
             {
-                if ((all[i].Flags & (AuraFlags.Hidden | AuraFlags.Passive)) == 0) { count++; }
+                if ((all[i].Flags & AuraFlags.Hidden) == 0) { count++; }
             }
             return count;
         }
@@ -96,10 +100,11 @@ namespace Riftstorm.Game.Combat
             for (int i = 0; i < all.Count; i++)
             {
                 Aura a = all[i];
-                if ((a.Flags & (AuraFlags.Hidden | AuraFlags.Passive)) != 0) { continue; }
+                if ((a.Flags & AuraFlags.Hidden) != 0) { continue; }
                 entries[w] = a.SourceSpellEntry;
                 stacks[w] = (byte)Mathf.Clamp(a.Stacks, 0, 255);
-                positive[w] = (byte)(a.IsPositive ? 1 : 0);
+                positive[w] = (byte)((a.IsPositive ? k_AuraStatePositive : 0)
+                    | ((a.Flags & AuraFlags.Passive) != 0 ? k_AuraStateHiddenInBar : 0));
                 remainingMs[w] = a.RemainingMs;
                 maxDurationMs[w] = a.MaxDurationMs;
                 casterIds[w] = a.CasterGuid;
@@ -119,7 +124,7 @@ namespace Riftstorm.Game.Combat
                 entries, stacks, positive, remainingMs, maxDurationMs, casterIds, effectSlotMasks, effectValues, target);
         }
 
-        /// <summary>Server: Anzahl der Effekt-Slots (1..<see cref="Aura.MaxMaskedSlot"/>) aller Auren, die Clients sehen.</summary>
+        /// <summary>Server: Anzahl der Effekt-Slots (1..<see cref="Aura.MaxMaskedSlot"/>) aller Auren, die Clients erhalten.</summary>
         private int ServerCountVisibleAuraEffects()
         {
             IReadOnlyList<Aura> all = m_Auras.All;
@@ -127,7 +132,7 @@ namespace Riftstorm.Game.Combat
             for (int i = 0; i < all.Count; i++)
             {
                 Aura a = all[i];
-                if ((a.Flags & (AuraFlags.Hidden | AuraFlags.Passive)) != 0) { continue; }
+                if ((a.Flags & AuraFlags.Hidden) != 0) { continue; }
                 for (int e = 0; e < a.Effects.Count; e++)
                 {
                     if (Aura.SlotBit(a.Effects[e].Slot) != 0) { count++; }
@@ -202,14 +207,15 @@ namespace Riftstorm.Game.Combat
                 next[i] = new AuraSnapshot(
                     spellEntry: entries[i],
                     stacks: stacks[i],
-                    isPositive: positive[i] != 0,
+                    isPositive: (positive[i] & k_AuraStatePositive) != 0,
                     remainingMs: remainingMs[i],
                     maxDurationMs: maxDurationMs[i],
                     receivedAt: now,
                     casterGuid: casterIds != null && i < casterIds.Length ? casterIds[i] : 0UL,
                     effectSlotMask: effectSlotMasks != null && i < effectSlotMasks.Length ? effectSlotMasks[i] : 0,
                     effectValues: effectValues,
-                    effectValueStart: valueStart);
+                    effectValueStart: valueStart,
+                    isHiddenInBar: (positive[i] & k_AuraStateHiddenInBar) != 0);
                 valueStart += next[i].EffectCount;
             }
             m_ClientAuras = next;

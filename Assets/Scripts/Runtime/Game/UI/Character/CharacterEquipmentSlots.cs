@@ -21,47 +21,46 @@ namespace Riftstorm.Game.UI.Character
         private PlayerEquipment m_Equipment;
         private EquipSlot m_HoveredSlot = EquipSlot.None;
 
-        /// <summary>Builds one slot per layout entry of <paramref name="config"/> inside <paramref name="panel"/>.</summary>
-        /// <param name="panel">Panel of the character window.</param>
+        /// <summary>Builds one slot per equipment slot of <see cref="PaperDollLayout"/> inside <paramref name="dollArea"/>.</summary>
+        /// <param name="dollArea">Paper-doll area of the character window; slot positions are relative to it.</param>
         /// <param name="overlayRoot">Full-screen root of the document; carries the drag ghost.</param>
-        /// <param name="config">Layout and textures.</param>
+        /// <param name="config">Slot sizes and icon prefix.</param>
         /// <param name="tooltip">Tooltip overlay of the window.</param>
-        public CharacterEquipmentSlots(VisualElement panel, VisualElement overlayRoot, CharacterConfig config, TooltipPanel tooltip)
+        public CharacterEquipmentSlots(VisualElement dollArea, VisualElement overlayRoot, CharacterConfig config, TooltipPanel tooltip)
         {
             m_Tooltip = tooltip;
-            if (config.slots == null)
-            {
-                return;
-            }
-            Texture2D idleFrame = CharacterConfigLoader.LoadTextureOrNull(config.slotIdleTexture);
-            Texture2D hoverFrame = CharacterConfigLoader.LoadTextureOrNull(config.slotHoverTexture);
-            Texture2D pressFrame = CharacterConfigLoader.LoadTextureOrNull(config.slotPressTexture);
             ItemIconDrag drag = new(overlayRoot, config.slotSize);
+            AddSlots(PaperDollLayout.LeftColumn, dollArea, config, drag);
+            AddSlots(PaperDollLayout.RightColumn, dollArea, config, drag);
+            AddSlots(PaperDollLayout.BottomRow, dollArea, config, drag);
+        }
 
-            foreach (CharacterSlotLayout layout in config.slots)
+        private void AddSlots(System.ReadOnlySpan<EquipSlot> slots, VisualElement dollArea, CharacterConfig config, ItemIconDrag drag)
+        {
+            for (int index = 0; index < slots.Length; index++)
             {
-                if (layout == null || m_Views.ContainsKey(layout.slot))
+                EquipSlot slot = slots[index];
+                if (!PaperDollLayout.TryGetSlotPosition(slot, config.slotSize, config.slotSpacing, config.slotColumnGap,
+                        config.previewWidth, out Vector2 position))
                 {
                     continue;
                 }
-                EquipSlot slot = layout.slot;
-                VisualElement element = HudStyle.BuildTexturedActionSlot(
-                    config.slotSize, keyBind: null, idleFrame, hoverFrame, pressFrame);
-                element.name = $"character-slot-{slot}";
+                VisualElement element = ItemSlotFrame.Build($"character-slot-{slot}", config.slotSize, config.window);
                 element.AddToClassList(k_SlotClass);
                 element.style.position = Position.Absolute;
-                element.style.left = layout.x;
-                element.style.top = layout.y;
+                element.style.left = position.x;
+                element.style.top = position.y;
 
-                ItemSlotView view = new(element, config.itemIconKeyPrefix, config.qualityBorderWidth, countFontSize: 0f);
+                ItemSlotView view = new(element, config.itemIconKeyPrefix, config.qualityBorderWidth, countFontSize: 0f,
+                    PaperDollLayout.SlotLabel(slot), config.window.MutedText);
                 drag.Register(element, () => view.HasItem, () => view.Icon,
                     () => m_Router.Unequip(slot),
                     onRightClicked: null,
-                    (position, _) => m_Router.DropFromEquipment(slot, position));
+                    (dropPosition, _) => m_Router.DropFromEquipment(slot, dropPosition));
                 element.RegisterCallback<PointerEnterEvent>(_ => ShowTooltip(slot));
                 element.RegisterCallback<PointerLeaveEvent>(_ => HideTooltip(slot));
 
-                panel.Add(element);
+                dollArea.Add(element);
                 m_Views[slot] = view;
             }
         }

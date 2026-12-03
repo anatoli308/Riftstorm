@@ -1,7 +1,7 @@
-using System;
-using Riftstorm.Game.Items;
-using Riftstorm.Game.UI;
+using System.Collections.Generic;
+using System.Globalization;
 using Riftstorm.Game.Input;
+using Riftstorm.Game.Items;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -9,67 +9,57 @@ using UnityEngine.UIElements;
 namespace Riftstorm.Game.UI.Inventory
 {
     /// <summary>
-    /// UIToolkit-HUD fuer das Spieler-Inventar (49 Slots im 7x7-Grid).
-    /// Visualisiert den replizierten <see cref="PlayerInventory"/>-State des
-    /// lokalen Spielers, erlaubt Quick-Equip via Klick und Toggle via I-Taste.
+    /// UIToolkit-HUD fuer das Spieler-Inventar: Fensterrahmen (<see cref="HudWindowFrame"/>),
+    /// Taschenleiste (<see cref="InventoryBagBar"/>), Slot-Grid in Abschnitten
+    /// (<see cref="InventoryGridView"/>) und Fusszeile mit Gold und Slot-Zaehler.
+    /// Zeigt den replizierten <see cref="PlayerInventory"/>-State des lokalen Spielers; Toggle via I-Taste.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// Lifecycle / Bindings spiegeln <see cref="ActionBarHUD"/>: das HUD lebt
-    /// auf einem MonoBehaviour mit <c>UIDocument</c>; der lokale Spieler wird
-    /// in <see cref="Update"/> nach-gebunden, sobald NGO ein <c>PlayerObject</c>
-    /// geliefert hat.
-    /// </para>
-    /// <para>
-    /// Maus: Linksklick ruestet aus, Rechtsklick benutzt, Ziehen verschiebt, ruestet aus oder
-    /// laesst fallen. Slot-Inhalt zeichnet <see cref="ItemSlotView"/>, Zeigerlogik liegt in
-    /// <see cref="ItemIconDrag"/>, die Anfragen sendet <see cref="ItemDropRouter"/>.
-    /// </para>
+    /// Der lokale Spieler wird in <see cref="Update"/> nach-gebunden, sobald NGO ein
+    /// <c>PlayerObject</c> geliefert hat. Maus: Linksklick ruestet aus, Rechtsklick benutzt, Ziehen
+    /// verschiebt, ruestet aus oder laesst fallen (<see cref="ItemIconDrag"/>, <see cref="ItemDropRouter"/>).
     /// </remarks>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(UIDocument))]
     public sealed class InventoryHUD : MonoBehaviour
     {
-        // ---------------------------------------------------------------------
-        // Konstanten / USS-Klassen
-        // ---------------------------------------------------------------------
-
         private const string k_RootName = "inventory-hud-root";
         private const string k_PanelName = "inventory-panel";
-        private const string k_GridName = "inventory-grid";
-        private const string k_SlotClass = "inventory-slot";
-        private const string k_GoldName = "inventory-gold";
-
-        // ---------------------------------------------------------------------
-        // Felder
-        // ---------------------------------------------------------------------
+        private const string k_Title = "Inventory";
+        private const string k_BackpackName = "Backpack";
+        private const string k_UnknownBagName = "Bag";
+        private const int k_NoSlot = -1;
 
         private UIDocument m_Document;
         private InventoryConfig m_Config;
 
         private VisualElement m_Root;
-        private VisualElement m_Panel;
-        private ItemSlotView[] m_Slots;
+        private HudWindowFrame m_Frame;
+        private InventoryBagBar m_BagBar;
+        private InventoryGridView m_Grid;
         private Label m_GoldLabel;
-
-        private bool m_Visible;
+        private Label m_SlotsLabel;
 
         private PlayerInventory m_BoundInventory;
+        private PlayerBags m_BoundBags;
         private PlayerWallet m_BoundWallet;
 
-        /// <summary>Geteiltes Tooltip-Overlay; eine Instanz fuer alle 49 Slots.</summary>
+        /// <summary>Geteiltes Tooltip-Overlay; eine Instanz fuer alle Slots.</summary>
         private TooltipPanel m_Tooltip;
 
         private readonly ItemTooltipSource m_TooltipSource = new();
         private readonly ItemDropRouter m_Router = new();
+        private readonly List<InventorySection> m_Sections = new();
+        private int[] m_BagSizes = System.Array.Empty<int>();
         private ItemIconDrag m_Drag;
 
         /// <summary>Index des aktuell gehoverten Slots oder -1.</summary>
-        private int m_HoveredSlot = -1;
+        private int m_HoveredSlot = k_NoSlot;
 
-        // ---------------------------------------------------------------------
-        // Unity-Lifecycle
-        // ---------------------------------------------------------------------
+        /// <summary>Taschen oder Kapazitaet haben sich geaendert; das Grid wird im naechsten Update einmal neu gelegt.</summary>
+        private bool m_LayoutDirty;
+
+        private bool Visible => m_Frame != null && m_Frame.Visible;
 
         private void Awake()
         {
@@ -81,51 +71,53 @@ namespace Riftstorm.Game.UI.Inventory
         {
             BuildVisualTree();
             ApplyVisibility(false); // Inventar startet versteckt.
-            EscapeChain.Register(this, EscapeStep.CloseWindows, () => m_Visible, () => ApplyVisibility(false));
+            EscapeChain.Register(this, EscapeStep.CloseWindows, () => Visible, () => ApplyVisibility(false));
         }
 
         private void OnDisable()
         {
             EscapeChain.Unregister(this);
-
             UnbindLocalPlayer();
 
+            m_Root?.RemoveFromHierarchy();
             m_Root = null;
-            m_Panel = null;
-            m_Slots = null;
+            m_Frame = null;
+            m_BagBar = null;
+            m_Grid = null;
             m_GoldLabel = null;
+            m_SlotsLabel = null;
             m_Tooltip = null;
             m_Drag = null;
-            m_HoveredSlot = -1;
+            m_HoveredSlot = k_NoSlot;
         }
 
         /// <summary>Liefert den Slot unter einer Panel-Position, z. B. dem Ende einer Zieh-Geste; nur bei offenem Fenster.</summary>
         public bool TryGetSlotAt(Vector2 panelPosition, out int slotIndex)
         {
-            if (m_Visible && m_Slots != null)
-            {
-                for (int i = 0; i < m_Slots.Length; i++)
-                {
-                    if (m_Slots[i].Root.worldBound.Contains(panelPosition))
-                    {
-                        slotIndex = i;
-                        return true;
-                    }
-                }
-            }
-            slotIndex = -1;
-            return false;
+            slotIndex = k_NoSlot;
+            return Visible && m_BoundInventory != null && m_Grid != null && m_Grid.TryGetSlotAt(panelPosition, out slotIndex);
+        }
+
+        /// <summary>Liefert den Taschenplatz unter einer Panel-Position, z. B. dem Ende einer Zieh-Geste; nur bei offenem Fenster.</summary>
+        public bool TryGetBagSlotAt(Vector2 panelPosition, out int bagSlot)
+        {
+            bagSlot = k_NoSlot;
+            return Visible && m_BagBar != null && m_BagBar.TryGetBagSlotAt(panelPosition, out bagSlot);
         }
 
         private void Update()
         {
             if (GameInput.WasPressed(GameActions.ToggleInventory))
             {
-                ApplyVisibility(!m_Visible);
+                ApplyVisibility(!Visible);
             }
             if (m_BoundInventory == null)
             {
                 TryBindLocalPlayer();
+            }
+            else if (m_LayoutDirty)
+            {
+                RebuildLayout();
             }
         }
 
@@ -142,8 +134,7 @@ namespace Riftstorm.Game.UI.Inventory
                 return;
             }
 
-            // Fullscreen-Root als Anker (pickingMode = Ignore, damit darunterliegende
-            // HUDs/Worldspace-Clicks nicht geblockt werden).
+            // Fullscreen-Root als Anker (Ignore, damit HUDs/Welt daneben klickbar bleiben).
             m_Root = new() { name = k_RootName };
             m_Root.style.position = Position.Absolute;
             m_Root.style.left = 0;
@@ -153,122 +144,52 @@ namespace Riftstorm.Game.UI.Inventory
             m_Root.pickingMode = PickingMode.Ignore;
             docRoot.Add(m_Root);
 
-            // Panel
-            m_Panel = new() { name = k_PanelName };
-            m_Panel.style.position = Position.Absolute;
-            m_Panel.style.right = m_Config.anchorRight;
-            m_Panel.style.bottom = m_Config.anchorBottom;
-            m_Panel.style.width = m_Config.panelWidth;
-            m_Panel.style.height = m_Config.panelHeight;
+            m_Frame = new(m_Root, k_PanelName, k_Title, m_Config.window, () => ApplyVisibility(false));
+            m_Frame.Root.style.right = m_Config.anchorRight;
+            m_Frame.Root.style.top = m_Config.anchorTop;
 
-            Texture2D bg = InventoryConfigLoader.LoadTextureOrNull(m_Config.backgroundTexture);
-            if (bg != null)
-            {
-                m_Panel.style.backgroundImage = new StyleBackground(bg);
-            }
-            m_Root.Add(m_Panel);
-
-            // Ziehen braucht das bildschirmfuellende Root fuer das Geister-Icon.
+            // Geister-Icon und Tooltip nach dem Fenster, damit sie darueber liegen.
             m_Drag = new(m_Root, m_Config.slotSize);
-            BuildGrid();
-            BuildGoldLabel();
-
-            // Tooltip-Overlay als letztes Kind, damit es per Z-Order ueber dem
-            // Inventar-Panel liegt (gleiche Konvention wie ActionBarHUD).
             m_Tooltip = new(m_Root);
+
+            m_BagBar = new(m_Frame.Content, m_Config, m_Drag, m_Router, m_Tooltip, m_TooltipSource);
+            m_Grid = new(m_Frame.Content, m_Config, m_Drag, m_Router, ShowSlotTooltip, HideSlotTooltip);
+            BuildFooter();
         }
 
-        private void BuildGrid()
+        private void BuildFooter()
         {
-            VisualElement grid = new() { name = k_GridName };
-            grid.style.position = Position.Absolute;
-            grid.style.left = m_Config.gridLeft;
-            grid.style.top = m_Config.gridTop;
-            grid.style.flexDirection = FlexDirection.Row;
-            grid.style.flexWrap = Wrap.Wrap;
-            float totalWidth = (m_Config.slotSize * m_Config.columns) + (m_Config.slotSpacing * (m_Config.columns - 1));
-            grid.style.width = totalWidth;
-            m_Panel.Add(grid);
+            HudWindowStyle style = m_Config.window;
+            VisualElement footer = new() { name = "inventory-footer" };
+            footer.style.flexDirection = FlexDirection.Row;
+            footer.style.alignItems = Align.Center;
+            footer.style.flexShrink = 0f;
+            footer.style.marginTop = m_Config.footerSpacing;
+            footer.style.height = Mathf.Max(m_Config.goldIconSize, m_Config.goldFontSize);
+            m_Frame.Content.Add(footer);
 
-            int total = m_Config.columns * m_Config.rows;
-            if (total > PlayerInventory.Capacity)
-            {
-                total = PlayerInventory.Capacity;
-            }
-
-            m_Slots = new ItemSlotView[total];
-
-            Texture2D idleFrame = InventoryConfigLoader.LoadTextureOrNull(m_Config.slotIdleTexture);
-            Texture2D hoverFrame = InventoryConfigLoader.LoadTextureOrNull(m_Config.slotHoverTexture);
-            Texture2D pressFrame = InventoryConfigLoader.LoadTextureOrNull(m_Config.slotPressTexture);
-
-            for (int i = 0; i < total; i++)
-            {
-                int slotIndex = i; // Local-Capture fuer die Callbacks.
-
-                // Gleiche Optik + Hover/Press-Logik wie ActionBars und Charakter-Fenster.
-                VisualElement slot = HudStyle.BuildTexturedActionSlot(
-                    m_Config.slotSize, keyBind: null, idleFrame, hoverFrame, pressFrame);
-                slot.name = $"inventory-slot-{i}";
-                slot.AddToClassList(k_SlotClass);
-
-                // Spacing: rechts/unten, ausser letzte Spalte/Reihe.
-                int col = i % m_Config.columns;
-                int row = i / m_Config.columns;
-                slot.style.marginRight = col == m_Config.columns - 1 ? 0 : m_Config.slotSpacing;
-                slot.style.marginBottom = row == m_Config.rows - 1 ? 0 : m_Config.slotSpacing;
-
-                // Per-Spalte/Zeile Pixel-Offsets via translate — beeinflusst nur
-                // die visuelle Position, nicht den Layout-Flow von flex-wrap.
-                float ox = (m_Config.slotOffsetsX != null && col < m_Config.slotOffsetsX.Length)
-                    ? m_Config.slotOffsetsX[col] : 0f;
-                float oy = (m_Config.slotOffsetsY != null && row < m_Config.slotOffsetsY.Length)
-                    ? m_Config.slotOffsetsY[row] : 0f;
-                if (ox != 0f || oy != 0f)
-                {
-                    slot.style.translate = new StyleTranslate(new Translate(ox, oy));
-                }
-
-                ItemSlotView view = new(slot, m_Config.itemIconKeyPrefix, m_Config.qualityBorderWidth, m_Config.countFontSize);
-                m_Drag.Register(slot, () => view.HasItem, () => view.Icon,
-                    () => m_Router.QuickEquip(slotIndex),
-                    () => m_Router.Use(slotIndex),
-                    (position, shift) => m_Router.DropFromInventory(slotIndex, position, shift));
-
-                slot.RegisterCallback<PointerEnterEvent>(_ => ShowSlotTooltip(slotIndex));
-                slot.RegisterCallback<PointerLeaveEvent>(_ => HideSlotTooltip(slotIndex));
-
-                grid.Add(slot);
-                m_Slots[i] = view;
-            }
-        }
-
-        private void BuildGoldLabel()
-        {
             Texture2D coin = InventoryConfigLoader.LoadTextureOrNull(m_Config.goldIconTexture);
-            float textLeft = m_Config.goldLeft;
             if (coin != null)
             {
                 VisualElement icon = new() { name = "inventory-gold-icon" };
-                icon.style.position = Position.Absolute;
-                icon.style.left = m_Config.goldLeft;
-                icon.style.bottom = m_Config.goldBottom;
                 icon.style.width = m_Config.goldIconSize;
                 icon.style.height = m_Config.goldIconSize;
+                icon.style.marginRight = m_Config.goldIconSpacing;
                 icon.style.backgroundImage = new StyleBackground(coin);
                 icon.pickingMode = PickingMode.Ignore;
-                m_Panel.Add(icon);
-                textLeft += m_Config.goldIconSize + m_Config.goldIconSpacing;
+                footer.Add(icon);
             }
 
-            m_GoldLabel = new() { name = k_GoldName };
-            m_GoldLabel.style.position = Position.Absolute;
-            m_GoldLabel.style.left = textLeft;
-            m_GoldLabel.style.bottom = m_Config.goldBottom;
-            m_GoldLabel.style.fontSize = m_Config.goldFontSize;
-            m_GoldLabel.style.color = new StyleColor(new Color(1f, 0.84f, 0f, 1f)); // Gold
-            m_GoldLabel.text = "0";
-            m_Panel.Add(m_GoldLabel);
+            m_GoldLabel = HudWindowFrame.BuildText("0", m_Config.goldFontSize, style.Accent);
+            m_GoldLabel.name = "inventory-gold";
+            m_GoldLabel.style.flexGrow = 1f;
+            m_GoldLabel.style.unityTextAlign = TextAnchor.MiddleLeft;
+            footer.Add(m_GoldLabel);
+
+            m_SlotsLabel = HudWindowFrame.BuildText(string.Empty, m_Config.goldFontSize, style.Text);
+            m_SlotsLabel.name = "inventory-slots-used";
+            m_SlotsLabel.style.unityTextAlign = TextAnchor.MiddleRight;
+            footer.Add(m_SlotsLabel);
         }
 
         // ---------------------------------------------------------------------
@@ -278,7 +199,7 @@ namespace Riftstorm.Game.UI.Inventory
         private void TryBindLocalPlayer()
         {
             NetworkManager nm = NetworkManager.Singleton;
-            if (nm == null || !nm.IsClient)
+            if (nm == null || !nm.IsClient || m_Grid == null)
             {
                 return;
             }
@@ -287,7 +208,6 @@ namespace Riftstorm.Game.UI.Inventory
             {
                 return;
             }
-
             PlayerInventory inventory = playerObj.GetComponent<PlayerInventory>()
                 ?? playerObj.GetComponentInChildren<PlayerInventory>();
             if (inventory == null)
@@ -299,19 +219,20 @@ namespace Riftstorm.Game.UI.Inventory
             m_TooltipSource.Bind(playerObj);
             m_Router.Bind(playerObj);
             m_BoundInventory.SlotChanged += OnSlotChanged;
+            m_BoundBags = playerObj.GetComponent<PlayerBags>();
+            if (m_BoundBags != null)
+            {
+                m_BoundBags.CapacityChanged += OnBagsOrCapacityChanged;
+                m_BoundBags.BagsChanged += OnBagsOrCapacityChanged;
+            }
+            m_BagBar.Bind(m_BoundBags);
             m_BoundWallet = playerObj.GetComponent<PlayerWallet>();
             if (m_BoundWallet != null)
             {
                 m_BoundWallet.GoldChanged += OnGoldChanged;
                 OnGoldChanged(m_BoundWallet.Gold, 0);
             }
-
-            // Initiale Belegung uebernehmen (replizierter State ist hier bereits da).
-            int snapshot = Mathf.Min(m_Slots?.Length ?? 0, m_BoundInventory.Count);
-            for (int i = 0; i < snapshot; i++)
-            {
-                RenderSlot(i, m_BoundInventory.GetSlot(i));
-            }
+            RebuildLayout();
         }
 
         private void UnbindLocalPlayer()
@@ -321,40 +242,106 @@ namespace Riftstorm.Game.UI.Inventory
                 m_BoundInventory.SlotChanged -= OnSlotChanged;
                 m_BoundInventory = null;
             }
+            if (m_BoundBags != null)
+            {
+                m_BoundBags.CapacityChanged -= OnBagsOrCapacityChanged;
+                m_BoundBags.BagsChanged -= OnBagsOrCapacityChanged;
+                m_BoundBags = null;
+            }
             if (m_BoundWallet != null)
             {
                 m_BoundWallet.GoldChanged -= OnGoldChanged;
                 m_BoundWallet = null;
             }
+            m_BagBar?.Bind(null);
             m_TooltipSource.Bind(null);
             m_Router.Bind(null);
+            m_LayoutDirty = false;
         }
 
         private void OnGoldChanged(int gold, int difference)
         {
             if (m_GoldLabel != null)
             {
-                m_GoldLabel.text = gold.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                m_GoldLabel.text = gold.ToString(CultureInfo.InvariantCulture);
             }
         }
+
+        private void OnBagsOrCapacityChanged(int unused) => m_LayoutDirty = true;
 
         // ---------------------------------------------------------------------
         // Render
         // ---------------------------------------------------------------------
 
-        private void OnSlotChanged(int index, InventoryItem item) => RenderSlot(index, item);
-
-        private void RenderSlot(int index, InventoryItem item)
+        /// <summary>Legt Taschenleiste und Abschnitte aus dem aktuellen Taschenstand neu und zeichnet alle Slots.</summary>
+        private void RebuildLayout()
         {
-            if (m_Slots == null || index < 0 || index >= m_Slots.Length)
+            m_LayoutDirty = false;
+            if (m_Grid == null || m_BoundInventory == null)
             {
                 return;
             }
-            m_Slots[index].Render(item.TemplateId, item.Count);
+            int bagSlots = m_BoundBags != null ? m_BoundBags.BagSlotCount : 0;
+            if (m_BagSizes.Length != bagSlots)
+            {
+                m_BagSizes = new int[bagSlots];
+            }
+            for (int bagSlot = 0; bagSlot < bagSlots; bagSlot++)
+            {
+                m_BagSizes[bagSlot] = m_BoundBags.GetBagSize(bagSlot);
+            }
+            int backpack = m_BoundBags != null ? m_BoundBags.BackpackSlots : m_BoundInventory.Count;
+            InventoryGridLayout.CollectSections(backpack, m_BagSizes, m_Sections);
+
+            m_BagBar.Refresh();
+            m_Grid.Rebuild(m_Sections, ContainerName);
+            for (int slot = 0; slot < m_Grid.Capacity; slot++)
+            {
+                m_Grid.Render(slot, m_BoundInventory.GetSlot(slot));
+            }
+            RefreshSlotsLabel();
+        }
+
+        private string ContainerName(int container)
+        {
+            if (container == BagLayout.Backpack || m_BoundBags == null)
+            {
+                return k_BackpackName;
+            }
+            ItemTemplate template = ItemCatalogLoader.GetTemplateOrNull(m_BoundBags.GetBag(container).TemplateId);
+            return template != null && !string.IsNullOrWhiteSpace(template.Name) ? template.Name : k_UnknownBagName;
+        }
+
+        private void OnSlotChanged(int index, InventoryItem item)
+        {
+            if (m_Grid == null)
+            {
+                return;
+            }
+            m_Grid.Render(index, item);
+            RefreshSlotsLabel();
             if (index == m_HoveredSlot)
             {
                 ShowSlotTooltip(index);
             }
+        }
+
+        private void RefreshSlotsLabel()
+        {
+            if (m_SlotsLabel == null || m_BoundInventory == null)
+            {
+                return;
+            }
+            int capacity = m_BoundInventory.Count;
+            int used = 0;
+            for (int slot = 0; slot < capacity; slot++)
+            {
+                if (!m_BoundInventory.GetSlot(slot).IsEmpty)
+                {
+                    used++;
+                }
+            }
+            m_SlotsLabel.text = used.ToString(CultureInfo.InvariantCulture) + " / " + capacity.ToString(CultureInfo.InvariantCulture);
         }
 
         // ---------------------------------------------------------------------
@@ -363,15 +350,11 @@ namespace Riftstorm.Game.UI.Inventory
 
         private void ApplyVisibility(bool visible)
         {
-            m_Visible = visible;
-            if (m_Panel != null)
-            {
-                m_Panel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
-            }
+            m_Frame?.SetVisible(visible);
             if (!visible)
             {
-                m_HoveredSlot = -1;
-                m_Tooltip?.Hide();
+                m_HoveredSlot = k_NoSlot;
+                m_BagBar?.HideTooltip();
                 m_Drag?.Cancel();
             }
         }
@@ -383,7 +366,7 @@ namespace Riftstorm.Game.UI.Inventory
         private void ShowSlotTooltip(int slotIndex)
         {
             m_HoveredSlot = slotIndex;
-            if (m_Tooltip == null || m_BoundInventory == null || slotIndex < 0 || slotIndex >= (m_Slots?.Length ?? 0))
+            if (m_Tooltip == null || m_BoundInventory == null || slotIndex < 0 || slotIndex >= m_Grid.Capacity)
             {
                 return;
             }
@@ -393,14 +376,14 @@ namespace Riftstorm.Game.UI.Inventory
                 m_Tooltip.Hide();
                 return;
             }
-            m_TooltipSource.Show(m_Tooltip, item.Instance, item.Count, m_Slots[slotIndex].Root.worldBound);
+            m_TooltipSource.Show(m_Tooltip, item.Instance, item.Count, m_Grid.BoundsOf(slotIndex));
         }
 
         private void HideSlotTooltip(int slotIndex)
         {
             if (m_HoveredSlot == slotIndex)
             {
-                m_HoveredSlot = -1;
+                m_HoveredSlot = k_NoSlot;
             }
             m_Tooltip?.Hide();
         }

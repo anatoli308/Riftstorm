@@ -27,6 +27,17 @@ namespace Riftstorm.Gameplay.Progression
         RankNeedsLevel = 9,
         /// <summary>The character has no progression data yet.</summary>
         NotReady = 10,
+        /// <summary>No unspent talent point.</summary>
+        NoTalentPoints = 11,
+    }
+
+    /// <summary>Point pool that pays for learning an ability and raising its rank.</summary>
+    public enum SpellPointPool : byte
+    {
+        /// <summary>Skill points: active abilities.</summary>
+        Skill = 0,
+        /// <summary>Talent points: talents (passive abilities).</summary>
+        Talent = 1,
     }
 
     /// <summary>User-facing texts of <see cref="ProgressionResult"/>.</summary>
@@ -46,6 +57,7 @@ namespace Riftstorm.Gameplay.Progression
             ProgressionResult.RankNotRaisable => "That ability has no ranks.",
             ProgressionResult.RankAtMaximum => "That ability is at its highest rank.",
             ProgressionResult.RankNeedsLevel => "Your level is too low for the next rank.",
+            ProgressionResult.NoTalentPoints => "No talent points left.",
             _ => "Not available.",
         };
     }
@@ -56,7 +68,7 @@ namespace Riftstorm.Gameplay.Progression
     /// </summary>
     public sealed class CharacterProgress
     {
-        /// <summary>Cost of learning an ability or raising its rank, in skill points.</summary>
+        /// <summary>Cost of learning an ability or raising its rank, in points of its pool.</summary>
         public const int SkillPointCost = 1;
 
         private readonly ProgressionTables m_Tables;
@@ -85,6 +97,9 @@ namespace Riftstorm.Gameplay.Progression
 
         /// <summary>Unspent skill points.</summary>
         public int SkillPoints { get; private set; }
+
+        /// <summary>Unspent talent points.</summary>
+        public int TalentPoints { get; private set; }
 
         /// <summary>True at the highest level of the table.</summary>
         public bool IsMaxLevel => Level >= m_Tables.MaxLevel;
@@ -118,8 +133,8 @@ namespace Riftstorm.Gameplay.Progression
 
         /// <summary>
         /// Starts a new level 1 character: the starting stat and skill points of
-        /// <paramref name="start"/>, nothing spent, and the always known abilities plus its
-        /// starting abilities at rank 1.
+        /// <paramref name="start"/>, the starting talent points of the rules, nothing spent, and the
+        /// always known abilities plus its starting abilities at rank 1.
         /// </summary>
         /// <param name="start">What a new character starts with.</param>
         public void Reset(CharacterStart start)
@@ -128,6 +143,7 @@ namespace Riftstorm.Gameplay.Progression
             Experience = 0;
             StatPoints = start.StartingStatPoints;
             SkillPoints = start.StartingSkillPoints;
+            TalentPoints = m_Rules.StartingTalentPoints;
             System.Array.Clear(m_SpentPoints, 0, m_SpentPoints.Length);
             m_SpellRanks.Clear();
             AddAtFirstRank(m_Rules.AlwaysKnownSpells);
@@ -181,10 +197,12 @@ namespace Riftstorm.Gameplay.Progression
         /// <summary>Adds unspent points (level-up, development command).</summary>
         /// <param name="statPoints">Stat points to add; negative values are ignored.</param>
         /// <param name="skillPoints">Skill points to add; negative values are ignored.</param>
-        public void GrantPoints(int statPoints, int skillPoints)
+        /// <param name="talentPoints">Talent points to add; negative values are ignored.</param>
+        public void GrantPoints(int statPoints, int skillPoints, int talentPoints = 0)
         {
             StatPoints += System.Math.Max(0, statPoints);
             SkillPoints += System.Math.Max(0, skillPoints);
+            TalentPoints += System.Math.Max(0, talentPoints);
         }
 
         /// <summary>Whether one stat point can be spent on <paramref name="stat"/>.</summary>
@@ -211,10 +229,11 @@ namespace Riftstorm.Gameplay.Progression
             return result;
         }
 
-        /// <summary>Whether the ability can be learned for one skill point.</summary>
+        /// <summary>Whether the ability can be learned for one point of <paramref name="pool"/>.</summary>
         /// <param name="spellEntry">Entry of the spell.</param>
-        /// <param name="isLearnable">Whether the spell is a learnable, usable class ability.</param>
-        public ProgressionResult CheckLearnSpell(int spellEntry, bool isLearnable)
+        /// <param name="isLearnable">Whether the spell is a learnable, usable ability.</param>
+        /// <param name="pool">Pool that pays: skill points for abilities, talent points for talents.</param>
+        public ProgressionResult CheckLearnSpell(int spellEntry, bool isLearnable, SpellPointPool pool = SpellPointPool.Skill)
         {
             if (IsSpellKnown(spellEntry))
             {
@@ -224,30 +243,34 @@ namespace Riftstorm.Gameplay.Progression
             {
                 return ProgressionResult.NotLearnable;
             }
-            return SkillPoints >= SkillPointCost ? ProgressionResult.Ok : ProgressionResult.NoSkillPoints;
+            return CheckPool(pool);
         }
 
-        /// <summary>Learns the ability at rank 1 for one skill point when <see cref="CheckLearnSpell"/> allows it.</summary>
+        /// <summary>Learns the ability at rank 1 for one point of <paramref name="pool"/> when <see cref="CheckLearnSpell"/> allows it.</summary>
         /// <param name="spellEntry">Entry of the spell.</param>
-        /// <param name="isLearnable">Whether the spell is a learnable, usable class ability.</param>
-        public ProgressionResult LearnSpell(int spellEntry, bool isLearnable)
+        /// <param name="isLearnable">Whether the spell is a learnable, usable ability.</param>
+        /// <param name="pool">Pool that pays.</param>
+        public ProgressionResult LearnSpell(int spellEntry, bool isLearnable, SpellPointPool pool = SpellPointPool.Skill)
         {
-            ProgressionResult result = CheckLearnSpell(spellEntry, isLearnable);
+            ProgressionResult result = CheckLearnSpell(spellEntry, isLearnable, pool);
             if (result == ProgressionResult.Ok)
             {
-                SkillPoints -= SkillPointCost;
+                Pay(pool);
                 m_SpellRanks[spellEntry] = 1;
             }
             return result;
         }
 
         /// <summary>
-        /// Whether the rank of a known ability can be raised by 1 for one skill point: the ability
-        /// must have ranks and the new rank must not exceed the highest rank or the character level.
+        /// Whether the rank of a known ability can be raised by 1 for one point of <paramref name="pool"/>:
+        /// the ability must have ranks and the new rank must not exceed its highest rank or the character level.
         /// </summary>
         /// <param name="spellEntry">Entry of the spell.</param>
         /// <param name="hasRanks">Whether the spell can be levelled up.</param>
-        public ProgressionResult CheckRaiseSpellRank(int spellEntry, bool hasRanks)
+        /// <param name="pool">Pool that pays.</param>
+        /// <param name="maxRank">Highest rank of this spell; 0 or above the rules' maximum = the rules' maximum.</param>
+        public ProgressionResult CheckRaiseSpellRank(
+            int spellEntry, bool hasRanks, SpellPointPool pool = SpellPointPool.Skill, int maxRank = 0)
         {
             int rank = GetSpellRank(spellEntry);
             if (rank <= 0)
@@ -258,7 +281,7 @@ namespace Riftstorm.Gameplay.Progression
             {
                 return ProgressionResult.RankNotRaisable;
             }
-            if (rank >= m_Rules.MaxSpellRank)
+            if (rank >= HighestRank(maxRank))
             {
                 return ProgressionResult.RankAtMaximum;
             }
@@ -266,21 +289,52 @@ namespace Riftstorm.Gameplay.Progression
             {
                 return ProgressionResult.RankNeedsLevel;
             }
-            return SkillPoints >= SkillPointCost ? ProgressionResult.Ok : ProgressionResult.NoSkillPoints;
+            return CheckPool(pool);
         }
 
-        /// <summary>Raises the rank by 1 for one skill point when <see cref="CheckRaiseSpellRank"/> allows it.</summary>
+        /// <summary>Raises the rank by 1 for one point of <paramref name="pool"/> when <see cref="CheckRaiseSpellRank"/> allows it.</summary>
         /// <param name="spellEntry">Entry of the spell.</param>
         /// <param name="hasRanks">Whether the spell can be levelled up.</param>
-        public ProgressionResult RaiseSpellRank(int spellEntry, bool hasRanks)
+        /// <param name="pool">Pool that pays.</param>
+        /// <param name="maxRank">Highest rank of this spell; 0 = the rules' maximum.</param>
+        public ProgressionResult RaiseSpellRank(
+            int spellEntry, bool hasRanks, SpellPointPool pool = SpellPointPool.Skill, int maxRank = 0)
         {
-            ProgressionResult result = CheckRaiseSpellRank(spellEntry, hasRanks);
+            ProgressionResult result = CheckRaiseSpellRank(spellEntry, hasRanks, pool, maxRank);
             if (result == ProgressionResult.Ok)
             {
-                SkillPoints -= SkillPointCost;
+                Pay(pool);
                 m_SpellRanks[spellEntry]++;
             }
             return result;
+        }
+
+        /// <summary>Highest rank of a spell with the template value <paramref name="maxRank"/> (0 = no own limit).</summary>
+        /// <param name="maxRank">Value of <c>max_rank</c> of the spell.</param>
+        public int HighestRank(int maxRank)
+        {
+            return maxRank > 0 ? System.Math.Min(maxRank, m_Rules.MaxSpellRank) : m_Rules.MaxSpellRank;
+        }
+
+        private ProgressionResult CheckPool(SpellPointPool pool)
+        {
+            if (pool == SpellPointPool.Talent)
+            {
+                return TalentPoints >= SkillPointCost ? ProgressionResult.Ok : ProgressionResult.NoTalentPoints;
+            }
+            return SkillPoints >= SkillPointCost ? ProgressionResult.Ok : ProgressionResult.NoSkillPoints;
+        }
+
+        private void Pay(SpellPointPool pool)
+        {
+            if (pool == SpellPointPool.Talent)
+            {
+                TalentPoints -= SkillPointCost;
+            }
+            else
+            {
+                SkillPoints -= SkillPointCost;
+            }
         }
 
         /// <summary>Makes the ability known at rank 1 without cost (starting abilities, development command).</summary>
@@ -297,12 +351,13 @@ namespace Riftstorm.Gameplay.Progression
         }
 
         /// <summary>Overwrites level, experience and points with a replicated state (client mirror).</summary>
-        public void RestoreScalars(int level, int experience, int statPoints, int skillPoints)
+        public void RestoreScalars(int level, int experience, int statPoints, int skillPoints, int talentPoints = 0)
         {
             Level = System.Math.Clamp(level, 1, m_Tables.MaxLevel);
             Experience = System.Math.Max(0, experience);
             StatPoints = System.Math.Max(0, statPoints);
             SkillPoints = System.Math.Max(0, skillPoints);
+            TalentPoints = System.Math.Max(0, talentPoints);
         }
 
         /// <summary>Overwrites the points spent on <paramref name="stat"/> with a replicated value (client mirror).</summary>
@@ -326,7 +381,7 @@ namespace Riftstorm.Gameplay.Progression
         private void GainLevel()
         {
             Level++;
-            GrantPoints(m_Rules.StatPointsPerLevel, m_Rules.SkillPointsPerLevel);
+            GrantPoints(m_Rules.StatPointsPerLevel, m_Rules.SkillPointsPerLevel, m_Rules.TalentPointsPerLevel);
         }
 
         private void AddAtFirstRank(IReadOnlyList<int> spells)

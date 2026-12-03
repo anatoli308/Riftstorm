@@ -18,7 +18,7 @@ namespace Riftstorm.Game.Progression
         LearnSpell = 2,
         /// <summary>Learn every learnable ability, without cost.</summary>
         LearnAll = 3,
-        /// <summary>Add the value as stat points and as skill points.</summary>
+        /// <summary>Add the value as stat points, as skill points and as talent points.</summary>
         AddPoints = 4,
     }
 
@@ -51,22 +51,43 @@ namespace Riftstorm.Game.Progression
             return m_Progress != null ? m_Progress.CheckSpendStatPoint(stat) : ProgressionResult.NotReady;
         }
 
-        /// <summary>Whether the ability <paramref name="spellEntry"/> can be learned right now.</summary>
+        /// <summary>
+        /// Whether the ability or talent <paramref name="spellEntry"/> can be learned right now. A talent
+        /// costs a talent point (<see cref="ProgressionResult.NoTalentPoints"/>), an ability a skill point.
+        /// </summary>
         /// <param name="spellEntry">Entry of the spell.</param>
         public ProgressionResult CheckLearnSpell(int spellEntry)
         {
-            return m_Progress != null
-                ? m_Progress.CheckLearnSpell(spellEntry, SpellLearnRules.IsLearnable(SpellCatalogLoader.GetTemplateOrNull(spellEntry)))
-                : ProgressionResult.NotReady;
+            if (m_Progress == null)
+            {
+                return ProgressionResult.NotReady;
+            }
+            SpellTemplate spell = SpellCatalogLoader.GetTemplateOrNull(spellEntry);
+            return m_Progress.CheckLearnSpell(spellEntry, SpellLearnRules.IsLearnable(spell), SpellLearnRules.PoolOf(spell));
         }
 
-        /// <summary>Whether the rank of the ability <paramref name="spellEntry"/> can be raised right now.</summary>
+        /// <summary>
+        /// Whether the rank of <paramref name="spellEntry"/> can be raised right now, paid from the pool
+        /// of the spell and limited by its <c>max_rank</c> and the character level.
+        /// </summary>
         /// <param name="spellEntry">Entry of the spell.</param>
         public ProgressionResult CheckRaiseSpellRank(int spellEntry)
         {
-            return m_Progress != null
-                ? m_Progress.CheckRaiseSpellRank(spellEntry, SpellLearnRules.HasRanks(SpellCatalogLoader.GetTemplateOrNull(spellEntry)))
-                : ProgressionResult.NotReady;
+            if (m_Progress == null)
+            {
+                return ProgressionResult.NotReady;
+            }
+            SpellTemplate spell = SpellCatalogLoader.GetTemplateOrNull(spellEntry);
+            return m_Progress.CheckRaiseSpellRank(
+                spellEntry, SpellLearnRules.HasRanks(spell), SpellLearnRules.PoolOf(spell), SpellLearnRules.MaxRankOf(spell));
+        }
+
+        /// <summary>Highest rank the ability or talent <paramref name="spellEntry"/> can reach.</summary>
+        /// <param name="spellEntry">Entry of the spell.</param>
+        public int GetMaxSpellRank(int spellEntry)
+        {
+            int maxRank = SpellLearnRules.MaxRankOf(SpellCatalogLoader.GetTemplateOrNull(spellEntry));
+            return m_Progress != null ? m_Progress.HighestRank(maxRank) : ProgressionRules.Current.MaxSpellRank;
         }
 
         // ---- Owner requests ----
@@ -81,7 +102,7 @@ namespace Riftstorm.Game.Progression
             }
         }
 
-        /// <summary>Owner: asks the server to learn the ability <paramref name="spellEntry"/> for one skill point.</summary>
+        /// <summary>Owner: asks the server to learn <paramref name="spellEntry"/> for one skill point (ability) or talent point (talent).</summary>
         /// <param name="spellEntry">Entry of the spell.</param>
         public void RequestLearnSpell(int spellEntry)
         {
@@ -91,7 +112,7 @@ namespace Riftstorm.Game.Progression
             }
         }
 
-        /// <summary>Owner: asks the server to raise the rank of the ability <paramref name="spellEntry"/> for one skill point.</summary>
+        /// <summary>Owner: asks the server to raise the rank of <paramref name="spellEntry"/> for one skill point (ability) or talent point (talent).</summary>
         /// <param name="spellEntry">Entry of the spell.</param>
         public void RequestRaiseSpellRank(int spellEntry)
         {
@@ -132,8 +153,10 @@ namespace Riftstorm.Game.Progression
             {
                 return;
             }
-            bool isLearnable = SpellLearnRules.IsLearnable(SpellCatalogLoader.GetTemplateOrNull(spellEntry));
-            ServerFinishRequest(m_Progress.LearnSpell(spellEntry, isLearnable), spellEntry);
+            SpellTemplate spell = SpellCatalogLoader.GetTemplateOrNull(spellEntry);
+            ProgressionResult result = m_Progress.LearnSpell(
+                spellEntry, SpellLearnRules.IsLearnable(spell), SpellLearnRules.PoolOf(spell));
+            ServerFinishRequest(result, spellEntry);
         }
 
         [ServerRpc]
@@ -143,8 +166,10 @@ namespace Riftstorm.Game.Progression
             {
                 return;
             }
-            bool hasRanks = SpellLearnRules.HasRanks(SpellCatalogLoader.GetTemplateOrNull(spellEntry));
-            ServerFinishRequest(m_Progress.RaiseSpellRank(spellEntry, hasRanks), spellEntry);
+            SpellTemplate spell = SpellCatalogLoader.GetTemplateOrNull(spellEntry);
+            ProgressionResult result = m_Progress.RaiseSpellRank(
+                spellEntry, SpellLearnRules.HasRanks(spell), SpellLearnRules.PoolOf(spell), SpellLearnRules.MaxRankOf(spell));
+            ServerFinishRequest(result, spellEntry);
         }
 
         private void ServerFinishRequest(ProgressionResult result, int changedSpell)
@@ -222,9 +247,9 @@ namespace Riftstorm.Game.Progression
                 case ProgressionGmCommand.LearnAll:
                     return $"Learned {ServerLearnAllAbilities()} abilities.";
                 case ProgressionGmCommand.AddPoints:
-                    m_Progress.GrantPoints(value, value);
+                    m_Progress.GrantPoints(value, value, value);
                     ServerPublish();
-                    return $"Added {value} stat and {value} skill points.";
+                    return $"Added {value} stat, skill and talent points.";
                 default:
                     return "Unknown command.";
             }

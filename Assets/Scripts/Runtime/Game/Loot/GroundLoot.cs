@@ -102,6 +102,34 @@ namespace Riftstorm.Game.Loot
         }
 
         /// <summary>
+        /// Server: puts an item of <paramref name="batch"/> on the ground, scattered around its origin
+        /// with the batch's lifetime and reservation. Returns the entry id, 0 on refusal.
+        /// </summary>
+        /// <param name="batch">Group of drops the item belongs to.</param>
+        /// <param name="item">Item instance.</param>
+        /// <param name="count">Number of pieces.</param>
+        public uint ServerDropItem(ref LootBatch batch, ItemInstance item, int count)
+        {
+            if (!IsServer || item.IsEmpty || count <= 0)
+            {
+                return 0;
+            }
+            return ServerAddBatchEntry(ref batch, item, count, 0);
+        }
+
+        /// <summary>Server: puts gold of <paramref name="batch"/> on the ground. Returns the entry id, 0 on refusal.</summary>
+        /// <param name="batch">Group of drops the gold belongs to.</param>
+        /// <param name="amount">Amount of gold.</param>
+        public uint ServerDropGold(ref LootBatch batch, int amount)
+        {
+            if (!IsServer || amount <= 0)
+            {
+                return 0;
+            }
+            return ServerAddBatchEntry(ref batch, ItemInstance.Empty, 0, amount);
+        }
+
+        /// <summary>
         /// Server: validates and executes a pickup of <paramref name="lootId"/> by <paramref name="player"/>.
         /// Items go into the inventory as far as they fit (the rest stays on the ground), gold into
         /// the wallet.
@@ -308,15 +336,28 @@ namespace Riftstorm.Game.Loot
             return null;
         }
 
-        private uint ServerAddEntry(Vector2 position, ItemInstance item, int count, int gold, ulong reservedFor)
+        private uint ServerAddBatchEntry(ref LootBatch batch, ItemInstance item, int count, int gold)
+        {
+            Vector2 position = GroundLootRules.PickPosition(batch.Origin, batch.ScatterCells, m_Random, m_IsFree, PlacementAttempts);
+            uint id = ServerAddEntry(position, item, count, gold, batch.ReservedFor, batch.Placed,
+                batch.LifetimeSeconds, batch.ReservedSeconds);
+            batch.Placed++;
+            return id;
+        }
+
+        private uint ServerAddEntry(Vector2 position, ItemInstance item, int count, int gold, ulong reservedFor,
+            int protectedNewest = 0, double lifetimeSeconds = -1.0, double reservedSeconds = -1.0)
         {
             DropRules rules = DropRules.Current;
-            for (int evict = GroundLootRules.EntriesToEvict(m_Entries.Count, rules); evict > 0; evict--)
+            for (int evict = GroundLootRules.EntriesToEvict(m_Entries.Count, protectedNewest, rules); evict > 0; evict--)
             {
                 m_Entries.RemoveAt(0);
             }
             m_LastId = m_LastId == uint.MaxValue ? 1u : m_LastId + 1u;
-            m_Entries.Add(GroundLootRules.CreateEntry(m_LastId, position, item, count, gold, reservedFor, ServerTime, rules));
+            // Negative Zeiten = die Werte der Drop-Regeln.
+            m_Entries.Add(GroundLootRules.CreateEntry(m_LastId, position, item, count, gold, reservedFor, ServerTime,
+                lifetimeSeconds < 0.0 ? rules.LifetimeSeconds : lifetimeSeconds,
+                reservedSeconds < 0.0 ? rules.OwnerReservedSeconds : reservedSeconds));
             return m_LastId;
         }
 

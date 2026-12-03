@@ -28,7 +28,7 @@ namespace Riftstorm.Game.Spells
                 attacker, victim, value, SpellSchools.IsMagical(school), SpellSchools.ResistOf(victim, school),
                 damageSchoolIndex: (int)school, flags: ToAttackFlags(context.Spell.Attributes),
                 variance: SpellEffectValueRules.VariancePercent(context.Effect) / PercentScale);
-            Land(context, ref info, school, ref totals);
+            Land(context, ref info, school, ref totals, DamageKind.Spell);
         }
 
         /// <summary>
@@ -50,7 +50,7 @@ namespace Riftstorm.Game.Spells
                 attacker, victim, percent, SpellSchools.IsMagical(school), SpellSchools.ResistOf(victim, school),
                 weaponPercent: true, useRangedWeapon: ranged,
                 damageSchoolIndex: (int)school, flags: ToAttackFlags(context.Spell.Attributes));
-            Land(context, ref info, school, ref totals, meleeWeaponHit: !ranged);
+            Land(context, ref info, school, ref totals, ranged ? DamageKind.Ranged : DamageKind.Melee);
         }
 
         /// <summary>
@@ -66,7 +66,7 @@ namespace Riftstorm.Game.Spells
             // Focused Evasion: die physische Immunitaet schluckt den Angriff und verbraucht ihre Ladung.
             if (target.Auras != null && target.Auras.HasSchoolImmunity(SpellSchool.Physical))
             {
-                target.Auras.TriggerImmuneProc();
+                ProcEvents.AttackAbsorbedByImmunity(target, context.Caster);
                 target.ApplyDamageInfo(new DamageInfo { HitResult = HitResult.Immune }, context.Caster);
                 return;
             }
@@ -80,7 +80,7 @@ namespace Riftstorm.Game.Spells
                 : CombatFormulas.CalculateSpellDamage(
                     attacker, victim, FullWeaponDamagePercent, isMagical: false, resistValue: 0,
                     weaponPercent: true, useRangedWeapon: ranged, flags: flags);
-            Land(context, ref info, SpellSchool.Physical, ref totals, meleeWeaponHit: !ranged);
+            Land(context, ref info, SpellSchool.Physical, ref totals, ranged ? DamageKind.Ranged : DamageKind.Melee);
         }
 
         /// <summary>
@@ -138,15 +138,17 @@ namespace Riftstorm.Game.Spells
         /// Danach folgen Life/Mana Steal des Angreifers und Thorns des Opfers (<see cref="SpellOnHitEffects"/>).
         /// </summary>
         private static void Land(in SpellEffectContext context, ref DamageInfo info, SpellSchool school,
-            ref SpellEffectTotals totals, bool meleeWeaponHit = false)
+            ref SpellEffectTotals totals, DamageKind kind)
         {
             info.School = (int)school;
+            info.Kind = kind;
             int healthBefore = context.Target.Health;
             context.Target.ApplyDamageInfo(in info, context.Caster);
             if (info.FinalDamage > 0)
             {
                 totals.Damage += info.FinalDamage;
-                SpellOnHitEffects.AfterDirectHit(context, school, healthBefore - context.Target.Health, meleeWeaponHit);
+                SpellOnHitEffects.AfterDirectHit(
+                    context, school, healthBefore - context.Target.Health, meleeWeaponHit: kind == DamageKind.Melee);
             }
         }
     }

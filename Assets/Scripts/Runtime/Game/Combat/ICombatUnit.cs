@@ -95,6 +95,26 @@ namespace Riftstorm.Game.Combat
         /// <summary>Faction-Id für friendly/hostile-Auflösung.</summary>
         int FactionId { get; }
 
+        /// <summary>
+        /// True, wenn die Unit ein Spieler ist, den andere Spieler angreifen duerfen (PvP-Flag,
+        /// auf jedem Peer lesbar). Default <c>false</c>; die Regel steht in <see cref="CombatRelations"/>.
+        /// </summary>
+        bool IsPvpFlagged => false;
+
+        /// <summary>
+        /// Server-only: die Unit hat eine PvP-Handlung ausgefuehrt und wird dafuer selbst
+        /// angreifbar. Default: nichts (NPCs).
+        /// </summary>
+        void ServerNotePvpAction() { }
+
+        /// <summary>
+        /// Server-only: zeigt allen Peers das Visual eines Spells, den ein Proc dieser Unit gewirkt hat
+        /// (<see cref="ProcEngine"/>). Default: nichts (Einheiten ohne Netzwerk-Darstellung).
+        /// </summary>
+        /// <param name="spell">Der gewirkte Spell.</param>
+        /// <param name="target">Sein Ziel; die Unit selbst bei einem Spell auf sich.</param>
+        void ServerShowTriggeredSpell(SpellTemplate spell, ICombatUnit target) { }
+
         /// <summary>Aura-Container der Unit (jede Unit besitzt genau einen).</summary>
         AuraManager Auras { get; }
         /// <summary>Cooldown-Container der Unit (Players haben Inhalte, Mobs typischerweise leer).</summary>

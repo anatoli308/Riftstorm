@@ -9,8 +9,11 @@ namespace Riftstorm.Game.Input
     /// </summary>
     public static class GameActions
     {
-        /// <summary>Number of slots of the bottom action bar.</summary>
-        public const int ActionBarSlotCount = 11;
+        /// <summary>Number of slots of the bottom action bar: number row, right mouse slot, left end slot.</summary>
+        public const int ActionBarSlotCount = 12;
+
+        /// <summary>Index of the bottom bar slot drawn at the left end; it is the last index so stored loadouts keep their positions.</summary>
+        public const int ActionBarLeftSlotIndex = ActionBarSlotCount - 1;
 
         /// <summary>Number of slots of the right action bar.</summary>
         public const int ActionBarRightSlotCount = 12;
@@ -50,6 +53,8 @@ namespace Riftstorm.Game.Input
         public static readonly GameAction ToggleInventory = Add(new("ui.toggleInventory", "Inventory", InputCategory.Interface, new InputChord(Key.I)));
         /// <summary>Open or close the spellbook.</summary>
         public static readonly GameAction ToggleSpellbook = Add(new("ui.toggleSpellbook", "Spellbook", InputCategory.Interface, new InputChord(Key.P)));
+        /// <summary>Open or close the PvP panel.</summary>
+        public static readonly GameAction TogglePvp = Add(new("ui.togglePvp", "PvP", InputCategory.Interface, new InputChord(Key.H)));
         /// <summary>Cancel what is open or selected, else open the game menu (<see cref="EscapeChain"/>).</summary>
         public static readonly GameAction Menu = Add(new("ui.menu", "Cancel / Game Menu", InputCategory.Interface, new InputChord(Key.Escape),
             rebind: RebindRule.PrimaryFixed, worksWhileTyping: true, worksInMenu: true));
@@ -85,7 +90,7 @@ namespace Riftstorm.Game.Input
             return id != null && s_ById.TryGetValue(id, out action);
         }
 
-        /// <summary>Slots 1 to 10 on the number row, slot 11 on the right mouse button.</summary>
+        /// <summary>Slots 1 to 10 on the number row, slot 11 on the right mouse button, the left end slot on the middle one.</summary>
         private static GameAction[] AddActionBarSlots()
         {
             Key[] numberRow =
@@ -96,8 +101,12 @@ namespace Riftstorm.Game.Input
             GameAction[] slots = new GameAction[ActionBarSlotCount];
             for (int index = 0; index < slots.Length; index++)
             {
-                InputChord chord = index < numberRow.Length ? new InputChord(numberRow[index]) : new InputChord(MouseInput.Right);
-                slots[index] = Add(new($"actionbar.slot{index + 1}", $"Action Bar Slot {index + 1}", InputCategory.ActionBar, chord));
+                bool leftEnd = index == ActionBarLeftSlotIndex;
+                InputChord chord = index < numberRow.Length
+                    ? new InputChord(numberRow[index])
+                    : new InputChord(leftEnd ? MouseInput.Middle : MouseInput.Right);
+                string name = leftEnd ? $"Action Bar Slot {index + 1} (Left End)" : $"Action Bar Slot {index + 1}";
+                slots[index] = Add(new($"actionbar.slot{index + 1}", name, InputCategory.ActionBar, chord));
             }
             return slots;
         }

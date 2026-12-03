@@ -38,9 +38,9 @@ namespace Riftstorm.Game.UI.Console.Commands
                 return;
             }
 
-            if (!int.TryParse(args[0], out int slotIndex) || slotIndex < 0 || slotIndex >= PlayerInventory.Capacity)
+            if (!int.TryParse(args[0], out int slotIndex) || slotIndex < 0 || slotIndex >= PlayerInventory.MaxSlots)
             {
-                ConsoleLog.Add($"/equip: slot must be an integer in [0,{PlayerInventory.Capacity - 1}].", ConsoleChannel.Error);
+                ConsoleLog.Add($"/equip: slot must be an integer in [0,{PlayerInventory.MaxSlots - 1}].", ConsoleChannel.Error);
                 return;
             }
 

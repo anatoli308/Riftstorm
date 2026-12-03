@@ -105,6 +105,7 @@ namespace Riftstorm.Game.Combat
             // Vorzeichens unterscheiden, falls wir das Event sp\u00e4ter doch
             // splitten).
             BroadcastHealClientRpc(effectiveHeal);
+            ProcEvents.UnitHealed(source, this);
         }
 
         /// <inheritdoc/>
@@ -282,6 +283,8 @@ namespace Riftstorm.Game.Combat
             /// Modifikatoren bei.
             /// </summary>
             public readonly int EffectSlotMask;
+            /// <summary>True fuer eine passive Aura: sie zaehlt fuer die Werte der Einheit, hat aber kein Icon in einer Buff-Leiste.</summary>
+            public readonly bool IsHiddenInBar;
 
             // Betraege aller Auren des Snapshots; die dieser Aura beginnen bei m_EffectValueStart.
             private readonly int[] m_EffectValues;
@@ -298,8 +301,10 @@ namespace Riftstorm.Game.Combat
                 ulong casterGuid,
                 int effectSlotMask,
                 int[] effectValues = null,
-                int effectValueStart = 0)
+                int effectValueStart = 0,
+                bool isHiddenInBar = false)
             {
+                IsHiddenInBar = isHiddenInBar;
                 SpellEntry = spellEntry;
                 Stacks = stacks;
                 IsPositive = isPositive;

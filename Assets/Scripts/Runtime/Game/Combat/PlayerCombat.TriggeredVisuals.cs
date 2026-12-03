@@ -43,6 +43,23 @@ namespace Riftstorm.Game.Combat
             }
         }
 
+        /// <summary>
+        /// Server: laesst alle Peers einmal das Visual eines Spells zeigen, den ein Proc dieses Spielers
+        /// gewirkt hat (<see cref="ProcEngine"/>), auf demselben Weg wie die Visuals ausgeloester Spells.
+        /// </summary>
+        /// <param name="spellEntry">Entry des gewirkten Spells.</param>
+        /// <param name="target">Ziel des Spells; <c>null</c> oder der Spieler selbst = am Spieler.</param>
+        public void ServerShowTriggeredSpell(int spellEntry, UnitStats target)
+        {
+            if (!IsServer || !IsSpawned)
+            {
+                return;
+            }
+            bool onCaster = target == null || ReferenceEquals(target, m_Stats);
+            PlayTriggeredSpellVisualsClientRpc(
+                spellEntry, NetworkObjectId, onCaster ? 0UL : target.NetworkObjectId, 1, 0);
+        }
+
         /// <summary>Server an alle Peers: zeigt <paramref name="count"/>-mal das Visual eines ausgeloesten Spells.</summary>
         [ClientRpc]
         private void PlayTriggeredSpellVisualsClientRpc(

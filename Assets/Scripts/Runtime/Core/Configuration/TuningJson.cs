@@ -104,6 +104,25 @@ namespace Riftstorm.Core.Configuration
             return ReadFloat(group, key, fallback, 0f, max, minExclusive: true);
         }
 
+        /// <summary>Switch <c>group.key</c>: <c>true</c> or <c>false</c>.</summary>
+        /// <param name="group">Name of the group object.</param>
+        /// <param name="key">Name of the value inside the group.</param>
+        /// <param name="fallback">Default that stays when the value is missing or rejected.</param>
+        public bool Bool(string group, string key, bool fallback)
+        {
+            JToken token = Find(group, key);
+            if (token == null)
+            {
+                return fallback;
+            }
+            if (token.Type != JTokenType.Boolean)
+            {
+                Reject(group, key, token, "true or false is expected", fallback);
+                return fallback;
+            }
+            return (bool)token;
+        }
+
         /// <summary>List of whole numbers <c>group.key</c>, each at least <paramref name="min"/>.</summary>
         /// <param name="group">Name of the group object.</param>
         /// <param name="key">Name of the list inside the group.</param>

@@ -24,7 +24,7 @@ namespace Riftstorm.Game.Spells
         ///   <item><description>UnitAreaDst*: dasselbe um den Boden-Zielpunkt, sonst um das Primaerziel, sonst um den Caster.</description></item>
         /// </list>
         /// Tote Einheiten fallen heraus; nur ein <see cref="SpellEffect.Resurrect"/>-Slot erhaelt
-        /// sein totes Primaerziel. Flaechen filtern nach Fraktion und beachten
+        /// sein totes Primaerziel. Flaechen filtern ueber <see cref="CombatRelations"/> und beachten
         /// <see cref="SpellTemplate.MaxTargets"/> (0 = unbegrenzt, sonst die naechsten am Zentrum).
         /// </summary>
         public static void Resolve(
@@ -62,7 +62,9 @@ namespace Riftstorm.Game.Spells
                 centerPos = center.Position;
             }
 
-            CollectArea(eff, caster, centerPos, outBuffer);
+            // Ein ausdruecklich gewaehltes Ziel ist kein Versehen: fuer es gilt die Regel des gezielten Angriffs.
+            ICombatUnit chosen = spell != null && !spell.IsSkillshot && SpellUtils.RequiresTarget(spell) ? primary : null;
+            CollectArea(eff, caster, chosen, centerPos, outBuffer);
 
             int cap = spell?.MaxTargets ?? 0;
             if (cap > 0 && outBuffer.Count > cap)
@@ -74,11 +76,12 @@ namespace Riftstorm.Game.Spells
         }
 
         /// <summary>
-        /// Sammelt die lebenden Einheiten der passenden Fraktion, deren Position hoechstens
+        /// Sammelt die lebenden Einheiten, die der Caster laut <see cref="CombatRelations"/> mit einer
+        /// Flaeche treffen darf und deren Position hoechstens
         /// <see cref="SpellTemplateEffect.Radius"/> Kartenzellen von <paramref name="centerPos"/> entfernt ist.
         /// </summary>
         private static void CollectArea(
-            SpellTemplateEffect eff, ICombatUnit caster, Vector3 centerPos, List<ICombatUnit> outBuffer)
+            SpellTemplateEffect eff, ICombatUnit caster, ICombatUnit chosen, Vector3 centerPos, List<ICombatUnit> outBuffer)
         {
             // Der Radius steht in Kartenzellen, nicht in Pixeln wie spell.Range.
             float radiusCells = eff.Radius;
@@ -91,7 +94,6 @@ namespace Riftstorm.Game.Spells
             CandidateBufferWarning.ReportIfFull("Spell area targets", hits, s_OverlapBuffer.Length);
             bool wantFriendly = IsFriendlyAreaTargetType(eff.TargetType);
             bool wantHostile = IsHostileAreaTargetType(eff.TargetType);
-            int casterFaction = caster?.FactionId ?? -1;
 
             for (int i = 0; i < hits; i++)
             {
@@ -104,9 +106,9 @@ namespace Riftstorm.Game.Spells
                 ICombatUnit candidate = stats;
                 if (candidate.IsDead) { continue; }
 
-                bool sameFaction = candidate.FactionId == casterFaction;
-                if (wantFriendly && !sameFaction) { continue; }
-                if (wantHostile && sameFaction) { continue; }
+                bool isChosen = ReferenceEquals(candidate, chosen);
+                if (wantFriendly && !CombatRelations.MayHelpByArea(caster, candidate)) { continue; }
+                if (wantHostile && !(isChosen ? CombatRelations.MayHarm(caster, candidate) : CombatRelations.MayHarmByArea(caster, candidate))) { continue; }
                 if (CellMapSpace.CellDistance(candidate.Position - centerPos) > radiusCells) { continue; }
 
                 if (!outBuffer.Contains(candidate)) { outBuffer.Add(candidate); }
@@ -131,6 +133,14 @@ namespace Riftstorm.Game.Spells
             || t == SpellTargetType.UnitAreaDstHostile
             || t == SpellTargetType.UnitAreaDstFriendlyFromDst
             || t == SpellTargetType.UnitAreaDstHostileFromDst;
+
+        /// <summary>True fuer Ziel-Typen, die nur Gegner treffen (Einzelziel oder Flaeche).</summary>
+        public static bool IsHostileTargetType(SpellTargetType t)
+            => t == SpellTargetType.UnitHostile || IsHostileAreaTargetType(t);
+
+        /// <summary>True fuer Ziel-Typen, die nur den Caster oder Verbuendete treffen (Einzelziel oder Flaeche).</summary>
+        public static bool IsFriendlyTargetType(SpellTargetType t)
+            => t == SpellTargetType.UnitFriendly || t == SpellTargetType.UnitCaster || IsFriendlyAreaTargetType(t);
 
         private static bool IsFriendlyAreaTargetType(SpellTargetType t)
             => t == SpellTargetType.UnitAreaSrcFriendly

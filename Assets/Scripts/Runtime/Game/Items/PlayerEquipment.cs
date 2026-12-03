@@ -422,6 +422,25 @@ namespace Riftstorm.Game.Items
             return true;
         }
 
+        /// <summary>Server: leert einen Equip-Slot, ohne das Item ins Inventar zu legen (Verlust beim Hardcore-Tod).</summary>
+        /// <param name="slot">Equip-Slot.</param>
+        /// <param name="instance">Das entfernte Item.</param>
+        public bool TryTakeServer(EquipSlot slot, out ItemInstance instance)
+        {
+            int template = IsServer ? GetEquipped(slot) : 0;
+            instance = template > 0 ? GetEquippedInstance(slot) : ItemInstance.Empty;
+            if (template <= 0)
+            {
+                return false;
+            }
+            if (instance.IsEmpty)
+            {
+                instance = ItemInstance.FromTemplate(template);
+            }
+            ClearSlotServer((int)slot);
+            return true;
+        }
+
         // -------------------------------------------------------------------------
         // Internals
         // -------------------------------------------------------------------------

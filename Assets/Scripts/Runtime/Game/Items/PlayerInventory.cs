@@ -7,9 +7,10 @@ using UnityEngine;
 namespace Riftstorm.Game.Items
 {
     /// <summary>
-    /// Server-autoritatives Spieler-Inventar. 49 Slots, fix indexiert, leere
-    /// Slots werden mit <see cref="InventoryItem.Empty"/> markiert — analog zu
-    /// <c>PlayerDefines::Inventory::NumSlots</c> aus der Source.
+    /// Server-autoritatives Spieler-Inventar. Eine durchgehende Slot-Liste, fix indexiert: der
+    /// Rucksack, danach die Slots jeder angelegten Tasche (<see cref="PlayerBags"/>,
+    /// <see cref="BagLayout"/>). Leere Slots werden mit <see cref="InventoryItem.Empty"/> markiert.
+    /// Die replizierte Liste ist fuer das Maximum bemessen; Slots ab <see cref="Count"/> bleiben leer.
     ///
     /// <para>
     /// Aenderungen passieren ausschliesslich server-seitig: Owner-Clients rufen
@@ -28,15 +29,16 @@ namespace Riftstorm.Game.Items
     [DisallowMultipleComponent]
     public sealed class PlayerInventory : NetworkBehaviour
     {
-        /// <summary>Slot-Anzahl (Source-Parity: <c>PlayerDefines::Inventory::NumSlots = 49</c>).</summary>
-        public const int Capacity = 49;
+        /// <summary>Laenge der replizierten Slot-Liste: Rucksack plus die groesste Tasche in jedem Taschen-Slot.</summary>
+        public static int MaxSlots => InventorySettings.Current.MaxSlots;
 
         // Nur Server und Owner lesen das Inventar; Ausruestung bleibt fuer die Visuals oeffentlich.
         private readonly NetworkList<InventoryItem> m_Slots = new(
             readPerm: NetworkVariableReadPermission.Owner,
             writePerm: NetworkVariableWritePermission.Server);
 
-        private readonly InventoryItem[] m_Scratch = new InventoryItem[Capacity];
+        private InventoryItem[] m_Scratch;
+        private PlayerBags m_Bags;
 
         /// <summary>
         /// Feuert auf Server und Owner, sobald sich ein Slot aendert. Payload:
@@ -45,8 +47,11 @@ namespace Riftstorm.Game.Items
         /// </summary>
         public event Action<int, InventoryItem> SlotChanged;
 
-        /// <summary>Gesamtanzahl der Slots (<see cref="Capacity"/> auf Server und Owner, 0 auf fremden Clients).</summary>
-        public int Count => m_Slots.Count;
+        /// <summary>
+        /// Nutzbare Slots: Rucksack plus angelegte Taschen (0 auf fremden Clients). Jede Anfrage und
+        /// jede Suche gilt nur fuer Indizes darunter.
+        /// </summary>
+        public int Count => Math.Min(m_Slots.Count, m_Bags != null ? m_Bags.Capacity : InventorySettings.Current.BackpackSlots);
 
         /// <summary>Lesezugriff auf einen Slot. Out-of-range gibt <see cref="InventoryItem.Empty"/> zurueck.</summary>
         public InventoryItem GetSlot(int index)
@@ -65,6 +70,7 @@ namespace Riftstorm.Game.Items
         public override void OnNetworkSpawn()
         {
             base.OnNetworkSpawn();
+            TryGetComponent(out m_Bags);
 
             if (IsServer)
             {
@@ -72,7 +78,8 @@ namespace Riftstorm.Game.Items
                 // damit Client-Diffs immer feste Indizes referenzieren koennen.
                 if (m_Slots.Count == 0)
                 {
-                    for (int i = 0; i < Capacity; i++)
+                    int maxSlots = MaxSlots;
+                    for (int i = 0; i < maxSlots; i++)
                     {
                         m_Slots.Add(InventoryItem.Empty);
                     }
@@ -91,7 +98,7 @@ namespace Riftstorm.Game.Items
         private void HandleListChanged(NetworkListEvent<InventoryItem> evt)
         {
             // Wir interessieren uns nur fuer Slot-Mutationen — Add/Remove gibt es
-            // im Steady-State nicht (Liste ist fix auf 49 Eintraege).
+            // im Steady-State nicht (Liste hat fest MaxSlots Eintraege).
             if (evt.Type == NetworkListEvent<InventoryItem>.EventType.Value && SlotChanged != null)
             {
                 SlotChanged(evt.Index, evt.Value);
@@ -171,7 +178,11 @@ namespace Riftstorm.Game.Items
                 Debug.LogWarning($"[PlayerInventory] AddServer: unbekanntes Template {instance.TemplateId}");
                 return 0;
             }
-            int slotCount = m_Slots.Count;
+            int slotCount = Count;
+            if (m_Scratch == null || m_Scratch.Length < slotCount)
+            {
+                m_Scratch = new InventoryItem[m_Slots.Count];
+            }
             for (int i = 0; i < slotCount; i++)
             {
                 m_Scratch[i] = m_Slots[i];
@@ -191,7 +202,8 @@ namespace Riftstorm.Game.Items
         public int CountEmptySlots()
         {
             int empty = 0;
-            for (int i = 0; i < m_Slots.Count; i++)
+            int slotCount = Count;
+            for (int i = 0; i < slotCount; i++)
             {
                 if (m_Slots[i].IsEmpty)
                 {
@@ -241,7 +253,8 @@ namespace Riftstorm.Game.Items
         /// </summary>
         public int FindFirstEmptySlot()
         {
-            for (int i = 0; i < m_Slots.Count; i++)
+            int slotCount = Count;
+            for (int i = 0; i < slotCount; i++)
             {
                 if (m_Slots[i].IsEmpty)
                 {
@@ -278,9 +291,10 @@ namespace Riftstorm.Game.Items
         }
 
         /// <summary>
-        /// Server-API: schreibt direkt in einen Slot (kein Stack-Merge, kein
-        /// Capacity-Check). Wird vom Equipment-Pfad fuer den 1:1-Swap genutzt
-        /// (Equip aus Slot N → vorher ausgeruestetes Item zurueck in Slot N).
+        /// Server-API: schreibt direkt in einen Slot der replizierten Liste (kein Stack-Merge, keine
+        /// Pruefung gegen <see cref="Count"/>: der Aufrufer validiert den Index). Wird vom
+        /// Equipment-Pfad fuer den 1:1-Swap genutzt (Equip aus Slot N → vorher ausgeruestetes Item
+        /// zurueck in Slot N) und von <see cref="PlayerBags"/> beim Umlegen der Taschen-Abschnitte.
         /// Akzeptiert <see cref="InventoryItem.Empty"/> zum Loeschen.
         /// </summary>
         public bool TrySetSlotServer(int slotIndex, InventoryItem item)
