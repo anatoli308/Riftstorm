@@ -31,8 +31,6 @@ namespace Riftstorm.Game.UI.Spellbook
     [RequireComponent(typeof(UIDocument))]
     public sealed class SpellbookHUD : MonoBehaviour
     {
-        private const int GeneralTab = 0;
-
         [Tooltip("Action-Bar, auf deren Slots Spells gezogen werden.")]
         [SerializeField] private ActionBarHUD m_ActionBar;
 
@@ -130,7 +128,8 @@ namespace Riftstorm.Game.UI.Spellbook
             if (m_SkillPointsLabel != null)
             {
                 m_SkillPointsLabel.text = hasData
-                    ? ProgressionHudText.SkillPoints(m_BoundProgression.UnspentSkillPoints)
+                    ? ProgressionHudText.SpellPoints(
+                        m_BoundProgression.UnspentSkillPoints, m_BoundProgression.UnspentTalentPoints)
                     : string.Empty;
             }
             for (int i = 0; i < m_Entries.Count; i++)
@@ -212,7 +211,7 @@ namespace Riftstorm.Game.UI.Spellbook
 
             foreach (KeyValuePair<int, List<SpellTemplate>> section in CollectPlayerSpells())
             {
-                Label header = new(section.Key == GeneralTab ? "General" : "Abilities");
+                Label header = new(SpellbookSections.Title(section.Key));
                 header.style.fontSize = m_Config.sectionFontSize;
                 header.style.color = Color.white;
                 header.style.marginTop = m_Config.slotSpacing;
@@ -235,11 +234,11 @@ namespace Riftstorm.Game.UI.Spellbook
             RefreshEntries();
         }
 
-        /// <summary>Spieler-Spells je Tab, Faehigkeiten vor Allgemein, innerhalb eines Tabs nach Name.</summary>
+        /// <summary>Spieler-Spells je Tab in der Reihenfolge von <see cref="SpellbookSections.Order"/>, innerhalb eines Tabs nach Name.</summary>
         private static SortedDictionary<int, List<SpellTemplate>> CollectPlayerSpells()
         {
             SortedDictionary<int, List<SpellTemplate>> byTab =
-                new(Comparer<int>.Create((a, b) => b.CompareTo(a)));
+                new(Comparer<int>.Create((a, b) => SpellbookSections.Order(a).CompareTo(SpellbookSections.Order(b))));
             foreach (SpellTemplate spell in SpellCatalogLoader.AllTemplates.Values)
             {
                 if (spell == null || !spell.IsPlayerAbility || !SpellEffectSupport.HasSupportedEffect(spell))

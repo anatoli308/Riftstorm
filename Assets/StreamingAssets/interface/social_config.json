@@ -1,0 +1,39 @@
+{
+  "anchorLeft": 840,
+  "anchorTop": 130,
+
+  "window": {
+    "padding": 14,
+    "titleBarHeight": 34,
+    "titleFontSize": 18,
+    "closeButtonSize": 20,
+    "borderWidth": 1,
+    "captionFontSize": 13,
+    "panelColor": "#0A0A0FF2",
+    "titleBarColor": "#17141CFF",
+    "accentColor": "#C7A633",
+    "textColor": "#E6E0CC",
+    "mutedTextColor": "#8A8A90",
+    "slotColor": "#101016FF",
+    "slotBorderColor": "#3B3626",
+    "slotHoverColor": "#2C2512FF"
+  },
+
+  "listWidth": 430,
+  "listHeight": 360,
+  "rowHeight": 24,
+  "rowFontSize": 14,
+  "markerSize": 16,
+  "columnSpacing": 8,
+  "levelWidth": 70,
+  "mapWidth": 140,
+
+  "countFontSize": 15,
+  "countSpacing": 8,
+
+  "refreshSeconds": 5,
+  "globalRefreshSeconds": 30,
+
+  "selectedRowColor": "#5C4714F2",
+  "gmNameColor": "#66CCFF"
+}

@@ -5,9 +5,10 @@ namespace Riftstorm.Game.Spells
     /// keine Allokationen. Unbekannte Bezeichner im Ausdruck werten zu <c>0</c>.
     /// </summary>
     /// <remarks>
-    /// Vokabular aus <c>Assets/StreamingAssets/spells/_templates.json</c>
-    /// inventarisiert: <c>clvl, splvl, value, STR, INT, WIL, CUR</c>. Source-Referenz:
-    /// <c>source_server/Server/src/Combat/SpellUtils.cpp:19</c>.
+    /// Vokabular: <c>clvl, splvl, value</c>, die Attribute <c>STR, AGI, INT, WIL, CUR, FRT</c> und die
+    /// Power-Werte <c>AP, RP, SP, HEALP</c>. Die Daten in
+    /// <c>Assets/StreamingAssets/spells/_templates.json</c> nutzen <c>clvl, splvl, value, STR, INT,
+    /// WIL, CUR</c>. Source-Referenz: <c>source_server/Server/src/Combat/SpellUtils.cpp:19</c>.
     /// </remarks>
     public readonly struct SpellFormulaContext
     {
@@ -23,12 +24,25 @@ namespace Riftstorm.Game.Spells
         public readonly int Int;
         /// <summary>Willenskraft (<c>WIL</c>).</summary>
         public readonly int Wil;
-        /// <summary>Ausdauer / Konstitution (<c>CUR</c>).</summary>
+        /// <summary>Courage (<c>CUR</c>).</summary>
         public readonly int Cur;
+        /// <summary>Beweglichkeit (<c>AGI</c>).</summary>
+        public readonly int Agi;
+        /// <summary>Fortitude (<c>FRT</c>).</summary>
+        public readonly int Frt;
+        /// <summary>Angriffskraft (<c>AP</c>).</summary>
+        public readonly int Ap;
+        /// <summary>Fernkampfkraft (<c>RP</c>).</summary>
+        public readonly int Rp;
+        /// <summary>Zauberkraft (<c>SP</c>).</summary>
+        public readonly int Sp;
+        /// <summary>Heilkraft (<c>HEALP</c>).</summary>
+        public readonly int HealP;
 
         /// <summary>Konstruktor.</summary>
         public SpellFormulaContext(int clvl, int splvl = 0, int value = 0,
-            int str = 0, int intStat = 0, int wil = 0, int cur = 0)
+            int str = 0, int intStat = 0, int wil = 0, int cur = 0,
+            int agi = 0, int frt = 0, int ap = 0, int rp = 0, int sp = 0, int healP = 0)
         {
             Clvl = clvl;
             Splvl = splvl;
@@ -37,16 +51,28 @@ namespace Riftstorm.Game.Spells
             Int = intStat;
             Wil = wil;
             Cur = cur;
+            Agi = agi;
+            Frt = frt;
+            Ap = ap;
+            Rp = rp;
+            Sp = sp;
+            HealP = healP;
         }
 
         /// <summary>Derselbe Kontext mit <paramref name="value"/> als <c>value</c>.</summary>
-        public SpellFormulaContext WithValue(int value) => new(Clvl, Splvl, value, Str, Int, Wil, Cur);
+        public SpellFormulaContext WithValue(int value)
+            => new(Clvl, Splvl, value, Str, Int, Wil, Cur, Agi, Frt, Ap, Rp, Sp, HealP);
+
+        /// <summary>Derselbe Kontext mit <paramref name="splvl"/> als Rang (<c>splvl</c>).</summary>
+        public SpellFormulaContext WithRank(int splvl)
+            => new(Clvl, splvl, Value, Str, Int, Wil, Cur, Agi, Frt, Ap, Rp, Sp, HealP);
     }
 
     /// <summary>
     /// Stateless Integer-Ausdrucks-Evaluator fuer Spell-Formeln aus den
     /// JSON-Templates. Unterstuetzt <c>+ - * /</c>, Klammern, unaeres Minus,
-    /// Integer-Literale und Variablen (<c>clvl, splvl, value, STR, INT, WIL, CUR</c>).
+    /// Integer-Literale und Variablen (<c>clvl, splvl, value, STR, AGI, INT, WIL, CUR, FRT,
+    /// AP, RP, SP, HEALP</c>). Bezeichner werden exakt und case-sensitiv verglichen.
     /// Allokationsfrei (recursive descent ueber String-Index).
     /// </summary>
     /// <remarks>
@@ -198,7 +224,13 @@ namespace Riftstorm.Game.Spells
             if (Match(s, start, len, "INT")) { return ctx.Int; }
             if (Match(s, start, len, "WIL")) { return ctx.Wil; }
             if (Match(s, start, len, "CUR")) { return ctx.Cur; }
-            // Legacy-Alias: das alte SpellUtils-Doc nannte 'sp' — wir leiten auf Splvl um.
+            if (Match(s, start, len, "AGI")) { return ctx.Agi; }
+            if (Match(s, start, len, "FRT")) { return ctx.Frt; }
+            if (Match(s, start, len, "AP")) { return ctx.Ap; }
+            if (Match(s, start, len, "RP")) { return ctx.Rp; }
+            if (Match(s, start, len, "SP")) { return ctx.Sp; }
+            if (Match(s, start, len, "HEALP")) { return ctx.HealP; }
+            // Legacy-Alias: das alte SpellUtils-Doc nannte 'sp' (klein) — wir leiten auf Splvl um; 'SP' ist die Zauberkraft.
             if (Match(s, start, len, "sp")) { return ctx.Splvl; }
             return 0;
         }

@@ -137,6 +137,20 @@ namespace Riftstorm.Game.Pvp
             }
         }
 
+        /// <summary>
+        /// Server: sets the switches of a saved character. Timers are not saved: no temporary flag
+        /// runs, and hardcore that was being switched off is simply on.
+        /// </summary>
+        /// <param name="pvpEnabled">Saved PvP switch.</param>
+        /// <param name="hardcoreEnabled">Saved hardcore switch.</param>
+        public void ServerRestoreSwitches(bool pvpEnabled, bool hardcoreEnabled)
+        {
+            if (IsServer && IsSpawned)
+            {
+                ServerSetState(new PvpState(pvpEnabled, hardcoreEnabled, 0.0, 0.0, double.NegativeInfinity));
+            }
+        }
+
         private void Awake()
         {
             m_Stats = GetComponent<UnitStats>();

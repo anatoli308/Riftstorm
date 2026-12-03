@@ -18,6 +18,8 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
         VersionMismatch,
         /// <summary>The server refused the character (invalid choice or name in use); the detail is the message.</summary>
         CharacterRejected,
+        /// <summary>The server refused the account login, or it requires an account and got a guest; the detail is the message.</summary>
+        AccountRejected,
     }
 
     /// <summary>
@@ -28,7 +30,7 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
     {
         public ConnectStatus status;
 
-        /// <summary>Extra information for the status: the server version on a version mismatch, the message for a refused character.</summary>
+        /// <summary>Extra information for the status: the server version on a version mismatch, the message for a refused character or account login.</summary>
         public string detail;
 
         public ConnectionEvent(ConnectStatus status, string detail = null)

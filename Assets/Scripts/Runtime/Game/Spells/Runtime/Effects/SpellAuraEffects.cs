@@ -63,9 +63,15 @@ namespace Riftstorm.Game.Spells
         // Eigene Methode, damit nur der Charge-Fall ein Closure-Objekt anlegt.
         private static void ApplyWhenChargeLands(ICombatUnit caster, ICombatUnit target, SpellTemplate spell, int effectIndex)
         {
+            // Die Aura entsteht nach dieser Ausfuehrung: ihr Rang (auch der eines Procs) wird jetzt festgehalten.
+            int rank = SpellRankRules.RankOf(caster, spell.Entry);
             caster.RegisterImpulseCompletion(() =>
             {
-                if (target.Auras != null)
+                if (target.Auras == null)
+                {
+                    return;
+                }
+                using (SpellRankRules.OverrideRank(caster, spell.Entry, rank))
                 {
                     target.Auras.ApplyAuraFromSpell(caster, spell, effectIndex);
                 }

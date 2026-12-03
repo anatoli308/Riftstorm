@@ -81,6 +81,13 @@ namespace Riftstorm.Game.UI
             Root.Add(Content);
         }
 
+        /// <summary>Replaces the text of the title bar.</summary>
+        /// <param name="title">New title.</param>
+        public void SetTitle(string title)
+        {
+            m_Title.text = title;
+        }
+
         /// <summary>Shows or hides the window.</summary>
         /// <param name="visible">True to show it.</param>
         public void SetVisible(bool visible)

@@ -41,6 +41,7 @@
 
   "defaultCursorTexture": "interface/cursor",
   "attackCursorTexture": "interface/cursor_attack",
+  "interactCursorTexture": "interface/cursor_interact",
   "cursorHotspotX": 0,
   "cursorHotspotY": 0,
   "cursorScale": 1.0,

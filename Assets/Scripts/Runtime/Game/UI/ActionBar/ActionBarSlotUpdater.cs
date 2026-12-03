@@ -123,7 +123,8 @@ namespace Riftstorm.Game.UI.ActionBar
                 {
                     continue;
                 }
-                int ownTotal = SpeedRules.CooldownMs(Mathf.Max(0, spell.Cooldown), cooldownReduction);
+                int ownTotal = SpeedRules.CooldownMs(
+                    SpellTimings.RankedCooldownMs(spell, SpellRankRules.RankOf(m_Stats, spell.Entry)), cooldownReduction);
                 // Auto-attacks wait for the swing timer, not for the global cooldown.
                 int remaining = ActionSlotStateRules.ShownCooldown(
                     cooldowns.GetRemainingCooldown(spell.Entry), ownTotal,

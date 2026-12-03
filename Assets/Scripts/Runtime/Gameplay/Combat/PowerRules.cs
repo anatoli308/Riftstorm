@@ -2,6 +2,17 @@ using UnityEngine;
 
 namespace Riftstorm.Gameplay.Combat
 {
+    /// <summary>How much of a power stat an effect gets on top of its own value.</summary>
+    public enum PowerShare
+    {
+        /// <summary>The whole power stat: the effect value contains no stat of the caster.</summary>
+        Full = 0,
+        /// <summary>Only the power that does not come from primary stats (equipment, auras, talents): the effect value already contains a primary stat.</summary>
+        BonusOnly = 1,
+        /// <summary>Nothing: the effect value names the power itself, or the spell forbids the bonus.</summary>
+        None = 2,
+    }
+
     /// <summary>
     /// How the power stats turn into damage and healing: attack power on physical hits, ranged power
     /// on hits with the ranged weapon, spell power on magic damage, healing power on heals. Also the
@@ -12,27 +23,45 @@ namespace Riftstorm.Gameplay.Combat
         private const float PercentToFactor = 0.01f;
 
         /// <summary>Damage added to a physical hit: <c>AttackPower / attack_power_per_damage_point</c>.</summary>
-        public static int PhysicalDamageBonus(IUnitStats attacker)
+        public static int PhysicalDamageBonus(IUnitStats attacker, PowerShare share = PowerShare.Full)
         {
-            return Mathf.Max(0, attacker.AttackPower) / CombatTuning.Current.AttackPowerPerDamagePoint;
+            return Shared(attacker.AttackPower, DerivedStatRules.AttackPower(attacker.Strength), share)
+                / CombatTuning.Current.AttackPowerPerDamagePoint;
         }
 
         /// <summary>Damage added to a hit with the ranged weapon: <c>RangedPower / ranged_power_per_damage_point</c>.</summary>
-        public static int RangedDamageBonus(IUnitStats attacker)
+        public static int RangedDamageBonus(IUnitStats attacker, PowerShare share = PowerShare.Full)
         {
-            return Mathf.Max(0, attacker.RangedPower) / CombatTuning.Current.RangedPowerPerDamagePoint;
+            return Shared(attacker.RangedPower, DerivedStatRules.RangedPower(attacker.Agility), share)
+                / CombatTuning.Current.RangedPowerPerDamagePoint;
         }
 
         /// <summary>Damage added to a magic hit: <c>SpellPower / spell_power_per_damage_point</c>.</summary>
-        public static int MagicDamageBonus(IUnitStats attacker)
+        public static int MagicDamageBonus(IUnitStats attacker, PowerShare share = PowerShare.Full)
         {
-            return Mathf.Max(0, attacker.SpellPower) / CombatTuning.Current.SpellPowerPerDamagePoint;
+            return Shared(attacker.SpellPower, DerivedStatRules.SpellPower(attacker.Intelligence), share)
+                / CombatTuning.Current.SpellPowerPerDamagePoint;
         }
 
         /// <summary>Healing added to a heal: <c>HealingPower / healing_power_per_healing_point</c>.</summary>
-        public static int HealingBonus(IUnitStats caster)
+        public static int HealingBonus(IUnitStats caster, PowerShare share = PowerShare.Full)
         {
-            return Mathf.Max(0, caster.HealingPower) / CombatTuning.Current.HealingPowerPerHealingPoint;
+            return Shared(caster.HealingPower, DerivedStatRules.HealingPower(caster.Intelligence, caster.Willpower), share)
+                / CombatTuning.Current.HealingPowerPerHealingPoint;
+        }
+
+        /// <summary>Part of <paramref name="power"/> that counts for <paramref name="share"/>, never negative.</summary>
+        /// <param name="power">Effective power stat.</param>
+        /// <param name="fromPrimaryStats">What the primary stats alone contribute to it.</param>
+        /// <param name="share">Share the effect gets.</param>
+        public static int Shared(int power, int fromPrimaryStats, PowerShare share)
+        {
+            return share switch
+            {
+                PowerShare.None => 0,
+                PowerShare.BonusOnly => Mathf.Max(0, power - fromPrimaryStats),
+                _ => Mathf.Max(0, power),
+            };
         }
 
         /// <summary>

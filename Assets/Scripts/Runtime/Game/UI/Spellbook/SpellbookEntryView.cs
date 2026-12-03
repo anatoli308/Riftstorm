@@ -119,7 +119,7 @@ namespace Riftstorm.Game.UI.Spellbook
             IsKnown = rank > 0;
 
             m_Icon.style.opacity = IsKnown || !hasData ? 1f : HudStyle.DisabledOpacity;
-            m_RankLabel.text = ProgressionHudText.RankLabel(rank);
+            m_RankLabel.text = ProgressionHudText.RankLabel(rank, IsKnown ? progression.GetMaxSpellRank(Spell.Entry) : 0);
 
             bool canLearn = hasData && !IsKnown;
             m_LearnButton.style.display = canLearn ? DisplayStyle.Flex : DisplayStyle.None;

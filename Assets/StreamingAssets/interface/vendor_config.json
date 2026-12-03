@@ -1,0 +1,45 @@
+{
+  "anchorLeft": 60,
+  "anchorTop": 130,
+
+  "window": {
+    "padding": 14,
+    "titleBarHeight": 34,
+    "titleFontSize": 18,
+    "closeButtonSize": 20,
+    "borderWidth": 1,
+    "captionFontSize": 13,
+    "panelColor": "#0A0A0FF2",
+    "titleBarColor": "#17141CFF",
+    "accentColor": "#C7A633",
+    "textColor": "#E6E0CC",
+    "mutedTextColor": "#8A8A90",
+    "slotColor": "#101016FF",
+    "slotBorderColor": "#3B3626",
+    "slotHoverColor": "#2C2512FF"
+  },
+
+  "columns": 8,
+  "slotSize": 44,
+  "slotGap": 16,
+  "priceHeight": 16,
+  "priceFontSize": 12,
+  "rowSpacing": 6,
+  "sectionCaptionHeight": 20,
+  "sectionSpacing": 8,
+  "stockMaxHeight": 420,
+
+  "countFontSize": 13,
+  "qualityBorderWidth": 2,
+  "itemIconKeyPrefix": "item_icons/",
+
+  "headerFontSize": 15,
+  "headerSpacing": 10,
+  "goldIconTexture": "item_icons/icon_item_coin01",
+  "goldIconSize": 22,
+  "goldIconSpacing": 6,
+
+  "hintFontSize": 12,
+  "hintSpacing": 10,
+  "unaffordableColor": "#FF4040"
+}

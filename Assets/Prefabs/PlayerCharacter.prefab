@@ -38,6 +38,7 @@ GameObject:
   - component: {fileID: 2556026917351517007}
   - component: {fileID: 7574879822405360770}
   - component: {fileID: 7041793423761882721}
+  - component: {fileID: 322278505286055187}
   m_Layer: 6
   m_Name: PlayerCharacter
   m_TagString: Untagged
@@ -587,6 +588,19 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a13896057dff1459cad7b300a01bc7, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Riftstorm.Game::Riftstorm.Game.Items.PlayerBags
+  ShowTopMostFoldoutHeaderGroup: 1
+--- !u!114 &322278505286055187
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2550141141547264444}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a1641347dc5a8794a9dcbff258926b3b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Riftstorm.Game::Riftstorm.Game.Vendors.PlayerVendor
   ShowTopMostFoldoutHeaderGroup: 1
 --- !u!1 &2863245749116129191
 GameObject:

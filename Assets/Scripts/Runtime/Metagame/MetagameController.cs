@@ -5,23 +5,26 @@ using Riftstorm.Core.Web;
 using Riftstorm.Gameplay.Progression;
 using Tolik.Riftstorm.Runtime.ApplicationLifecycle;
 using Tolik.Riftstorm.Runtime.ConnectionManagement;
+using Tolik.Riftstorm.Runtime.Metagame.Accounts;
 using UnityEngine;
 
 namespace Tolik.Riftstorm.Runtime.Metagame
 {
     /// <summary>
-    /// Drives the character creation: fills the view from the progression data and the last
+    /// Drives the guest character creation: fills the view from the progression data and the last
     /// choice, keeps the model in step with the form, validates the choice with
     /// <see cref="CharacterChoiceRules"/> when the player presses Play and then starts the client
     /// connect flow on <see cref="ConnectionManager"/>. Also listens to ConnectionEvent so the UI
-    /// can reflect connection results, and writes the Settings panel's choices to
-    /// <see cref="ControlSettings"/>.
+    /// can reflect connection results, writes the Settings panel's choices to
+    /// <see cref="ControlSettings"/> and puts the account screens (<see cref="AccountLoginPresenter"/>)
+    /// in front of the form.
     /// </summary>
     public class MetagameController : Controller<MetagameApplication>
     {
         ConnectionManager m_ConnectionManager;
         ControlSettings m_ControlSettings;
         DisplaySettings m_DisplaySettings;
+        AccountLoginPresenter m_Accounts;
 
         void OnEnable()
         {
@@ -67,6 +70,10 @@ namespace Tolik.Riftstorm.Runtime.Metagame
             {
                 m_ConnectionManager = entry.ConnectionManager;
                 m_ConnectionManager.EventManager.AddListener<ConnectionEvent>(HandleConnectionEvent);
+                if (model != null && view != null)
+                {
+                    m_Accounts = new AccountLoginPresenter(view, model, AccountFlowHost.For(m_ConnectionManager));
+                }
             }
         }
 
@@ -81,6 +88,9 @@ namespace Tolik.Riftstorm.Runtime.Metagame
                 App.View.MovementSchemeSelected -= HandleMovementSchemeSelected;
                 App.View.WeatherEffectsSelected -= HandleWeatherEffectsSelected;
             }
+
+            m_Accounts?.Dispose();
+            m_Accounts = null;
 
             if (m_ConnectionManager != null)
             {
@@ -111,12 +121,7 @@ namespace Tolik.Riftstorm.Runtime.Metagame
             }
             model.Character = character;
 
-            List<string> labels = new(appearance.Genders.Count);
-            for (int index = 0; index < appearance.Genders.Count; index++)
-            {
-                labels.Add(appearance.Genders[index].Name);
-            }
-            view.SetGenders(labels);
+            view.SetGenders(AppearanceLabels.Genders(appearance));
 
             view.SetName(character.Name);
             view.SetNameError(null);
@@ -134,12 +139,7 @@ namespace Tolik.Riftstorm.Runtime.Metagame
             {
                 model.Character.Head = 0;
             }
-            List<string> labels = new(heads.Count);
-            for (int index = 0; index < heads.Count; index++)
-            {
-                labels.Add(heads[index].Name);
-            }
-            view.SetHeads(labels);
+            view.SetHeads(AppearanceLabels.Heads(CharacterAppearance.Current, model.Character.Gender));
             view.SelectHead(model.Character.Head);
         }
 
@@ -257,55 +257,25 @@ namespace Tolik.Riftstorm.Runtime.Metagame
         void HandleConnectionEvent(ConnectionEvent evt)
         {
             MetagameView view = App?.View;
-            if (view == null)
+            if (view == null || !ConnectionNotices.TryFor(evt.status, evt.detail, Application.version, out ConnectionNotice shown))
             {
                 return;
             }
 
-            switch (evt.status)
+            view.SetStatus(shown.Notice.Text, StatusKindOf(shown.Notice.Kind));
+            if (shown.Ended)
             {
-                case ConnectStatus.Success:
-                    view.SetStatus("Connected. Loading game...", MetagameView.StatusKind.Success);
-                    break;
-                case ConnectStatus.StartClientFailed:
-                    view.SetStatus("Could not reach the server. Check address and port.", MetagameView.StatusKind.Error);
-                    view.SetConnectInteractable(true);
-                    break;
-                case ConnectStatus.ServerFull:
-                    view.SetStatus("Server is full.", MetagameView.StatusKind.Error);
-                    view.SetConnectInteractable(true);
-                    break;
-                case ConnectStatus.VersionMismatch:
-                    string serverVersion = string.IsNullOrEmpty(evt.detail) ? "newer" : evt.detail;
-                    view.SetStatus(
-                        $"Version mismatch: client {Application.version}, server {serverVersion}. Reload the page to update.",
-                        MetagameView.StatusKind.Error);
-                    view.SetConnectInteractable(true);
-                    break;
-                case ConnectStatus.CharacterRejected:
-                    string reason = string.IsNullOrEmpty(evt.detail) ? "The server refused this character." : evt.detail;
-                    view.SetStatus(reason, MetagameView.StatusKind.Error);
-                    view.SetConnectInteractable(true);
-                    break;
-                case ConnectStatus.LoggedInAgain:
-                    view.SetStatus("Disconnected: logged in from another client.", MetagameView.StatusKind.Error);
-                    view.SetConnectInteractable(true);
-                    break;
-                case ConnectStatus.ServerEndedSession:
-                    view.SetStatus("Server ended the session.", MetagameView.StatusKind.Error);
-                    view.SetConnectInteractable(true);
-                    break;
-                case ConnectStatus.UserRequestedDisconnect:
-                    view.SetStatus("Disconnected.");
-                    view.SetConnectInteractable(true);
-                    break;
-                case ConnectStatus.GenericDisconnect:
-                    view.SetStatus("Disconnected from server.", MetagameView.StatusKind.Error);
-                    view.SetConnectInteractable(true);
-                    break;
-                case ConnectStatus.Reconnecting:
-                    view.SetStatus("Reconnecting...");
-                    break;
+                view.SetConnectInteractable(true);
+            }
+        }
+
+        static MetagameView.StatusKind StatusKindOf(NoticeKind kind)
+        {
+            switch (kind)
+            {
+                case NoticeKind.Error: return MetagameView.StatusKind.Error;
+                case NoticeKind.Success: return MetagameView.StatusKind.Success;
+                default: return MetagameView.StatusKind.Info;
             }
         }
     }

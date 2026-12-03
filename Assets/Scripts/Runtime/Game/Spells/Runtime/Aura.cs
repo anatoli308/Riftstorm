@@ -61,8 +61,14 @@ namespace Riftstorm.Game.Spells
         /// <summary>Reaktion eines <see cref="Spells.AuraType.Proc"/>-Effekts; sonst <see cref="ProcType.None"/>.</summary>
         public ProcType ProcType;
 
-        /// <summary>Spell, Abklingzeit und Ziel eines <see cref="ProcType.CastSpell"/>-Effekts; die Chance steht in <see cref="BaseValue"/>.</summary>
+        /// <summary>Spell, Abklingzeit und Ziel eines <see cref="ProcType.CastSpell"/>-Effekts; die Chance steht in <see cref="BaseValue"/>, die Abklingzeit gilt auf <see cref="SourceRank"/>.</summary>
         public SpellProcData Proc;
+
+        /// <summary>
+        /// Rang des Quell-Spells, mit dem der Effekt angelegt wurde (bei einem passiven Talent der Rang
+        /// des Traegers im Talent). Ein Proc wirkt seinen Spell auf diesem Rang.
+        /// </summary>
+        public int SourceRank = SpellRankRules.DefaultRank;
 
         /// <summary>Zeitpunkt (<see cref="ProcEngine.TimeSource"/>), ab dem der Proc wieder ausloesen darf.</summary>
         public double ProcReadyAt;

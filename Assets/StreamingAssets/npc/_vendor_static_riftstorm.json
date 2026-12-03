@@ -1,0 +1,600 @@
+{
+  "_comment": [
+    "Riftstorm fixed goods on top of _vendor_static.json (keys 100000 and above; an exported key would replace that row).",
+    "105 Aedis (Innkeeper, next to the start): general goods - small potions, rations and the six bags.",
+    "188 Vivien (Bookbinder; Vendor flag from npc/_templates_riftstorm.json): the 80 ability scrolls and the 25 attribute scrolls.",
+    "337 Jipples (Traveling Merchant, fanadin): the keys 1134 Undercourse Key and 1139 Demiplane Key.",
+    "Optional 'price' = gold for one piece, for items the export gives no sell_price (1139); without it the item's price rule applies."
+  ],
+  "100001": {
+    "entry": 100001,
+    "npc_entry": 105,
+    "item": 1
+  },
+  "100002": {
+    "entry": 100002,
+    "npc_entry": 105,
+    "item": 7
+  },
+  "100003": {
+    "entry": 100003,
+    "npc_entry": 105,
+    "item": 2
+  },
+  "100004": {
+    "entry": 100004,
+    "npc_entry": 105,
+    "item": 8
+  },
+  "100005": {
+    "entry": 100005,
+    "npc_entry": 105,
+    "item": 1110
+  },
+  "100006": {
+    "entry": 100006,
+    "npc_entry": 105,
+    "item": 100001
+  },
+  "100007": {
+    "entry": 100007,
+    "npc_entry": 105,
+    "item": 100002
+  },
+  "100008": {
+    "entry": 100008,
+    "npc_entry": 105,
+    "item": 100003
+  },
+  "100009": {
+    "entry": 100009,
+    "npc_entry": 105,
+    "item": 100004
+  },
+  "100010": {
+    "entry": 100010,
+    "npc_entry": 105,
+    "item": 100005
+  },
+  "100011": {
+    "entry": 100011,
+    "npc_entry": 105,
+    "item": 100006
+  },
+  "100012": {
+    "entry": 100012,
+    "npc_entry": 188,
+    "item": 1085
+  },
+  "100013": {
+    "entry": 100013,
+    "npc_entry": 188,
+    "item": 1086
+  },
+  "100014": {
+    "entry": 100014,
+    "npc_entry": 188,
+    "item": 1087
+  },
+  "100015": {
+    "entry": 100015,
+    "npc_entry": 188,
+    "item": 1088
+  },
+  "100016": {
+    "entry": 100016,
+    "npc_entry": 188,
+    "item": 1089
+  },
+  "100017": {
+    "entry": 100017,
+    "npc_entry": 188,
+    "item": 1090
+  },
+  "100018": {
+    "entry": 100018,
+    "npc_entry": 188,
+    "item": 1091
+  },
+  "100019": {
+    "entry": 100019,
+    "npc_entry": 188,
+    "item": 1092
+  },
+  "100020": {
+    "entry": 100020,
+    "npc_entry": 188,
+    "item": 1093
+  },
+  "100021": {
+    "entry": 100021,
+    "npc_entry": 188,
+    "item": 1094
+  },
+  "100022": {
+    "entry": 100022,
+    "npc_entry": 188,
+    "item": 1095
+  },
+  "100023": {
+    "entry": 100023,
+    "npc_entry": 188,
+    "item": 1096
+  },
+  "100024": {
+    "entry": 100024,
+    "npc_entry": 188,
+    "item": 1097
+  },
+  "100025": {
+    "entry": 100025,
+    "npc_entry": 188,
+    "item": 1098
+  },
+  "100026": {
+    "entry": 100026,
+    "npc_entry": 188,
+    "item": 1099
+  },
+  "100027": {
+    "entry": 100027,
+    "npc_entry": 188,
+    "item": 1100
+  },
+  "100028": {
+    "entry": 100028,
+    "npc_entry": 188,
+    "item": 1101
+  },
+  "100029": {
+    "entry": 100029,
+    "npc_entry": 188,
+    "item": 1102
+  },
+  "100030": {
+    "entry": 100030,
+    "npc_entry": 188,
+    "item": 1103
+  },
+  "100031": {
+    "entry": 100031,
+    "npc_entry": 188,
+    "item": 1104
+  },
+  "100032": {
+    "entry": 100032,
+    "npc_entry": 188,
+    "item": 1105
+  },
+  "100033": {
+    "entry": 100033,
+    "npc_entry": 188,
+    "item": 1106
+  },
+  "100034": {
+    "entry": 100034,
+    "npc_entry": 188,
+    "item": 1107
+  },
+  "100035": {
+    "entry": 100035,
+    "npc_entry": 188,
+    "item": 1108
+  },
+  "100036": {
+    "entry": 100036,
+    "npc_entry": 188,
+    "item": 1109
+  },
+  "100037": {
+    "entry": 100037,
+    "npc_entry": 188,
+    "item": 1157
+  },
+  "100038": {
+    "entry": 100038,
+    "npc_entry": 188,
+    "item": 1158
+  },
+  "100039": {
+    "entry": 100039,
+    "npc_entry": 188,
+    "item": 1159
+  },
+  "100040": {
+    "entry": 100040,
+    "npc_entry": 188,
+    "item": 1160
+  },
+  "100041": {
+    "entry": 100041,
+    "npc_entry": 188,
+    "item": 1161
+  },
+  "100042": {
+    "entry": 100042,
+    "npc_entry": 188,
+    "item": 1162
+  },
+  "100043": {
+    "entry": 100043,
+    "npc_entry": 188,
+    "item": 1163
+  },
+  "100044": {
+    "entry": 100044,
+    "npc_entry": 188,
+    "item": 1164
+  },
+  "100045": {
+    "entry": 100045,
+    "npc_entry": 188,
+    "item": 1165
+  },
+  "100046": {
+    "entry": 100046,
+    "npc_entry": 188,
+    "item": 1166
+  },
+  "100047": {
+    "entry": 100047,
+    "npc_entry": 188,
+    "item": 1167
+  },
+  "100048": {
+    "entry": 100048,
+    "npc_entry": 188,
+    "item": 1168
+  },
+  "100049": {
+    "entry": 100049,
+    "npc_entry": 188,
+    "item": 1169
+  },
+  "100050": {
+    "entry": 100050,
+    "npc_entry": 188,
+    "item": 1170
+  },
+  "100051": {
+    "entry": 100051,
+    "npc_entry": 188,
+    "item": 1171
+  },
+  "100052": {
+    "entry": 100052,
+    "npc_entry": 188,
+    "item": 1172
+  },
+  "100053": {
+    "entry": 100053,
+    "npc_entry": 188,
+    "item": 1173
+  },
+  "100054": {
+    "entry": 100054,
+    "npc_entry": 188,
+    "item": 1174
+  },
+  "100055": {
+    "entry": 100055,
+    "npc_entry": 188,
+    "item": 1175
+  },
+  "100056": {
+    "entry": 100056,
+    "npc_entry": 188,
+    "item": 1176
+  },
+  "100057": {
+    "entry": 100057,
+    "npc_entry": 188,
+    "item": 1177
+  },
+  "100058": {
+    "entry": 100058,
+    "npc_entry": 188,
+    "item": 1178
+  },
+  "100059": {
+    "entry": 100059,
+    "npc_entry": 188,
+    "item": 1179
+  },
+  "100060": {
+    "entry": 100060,
+    "npc_entry": 188,
+    "item": 1180
+  },
+  "100061": {
+    "entry": 100061,
+    "npc_entry": 188,
+    "item": 1181
+  },
+  "100062": {
+    "entry": 100062,
+    "npc_entry": 188,
+    "item": 1182
+  },
+  "100063": {
+    "entry": 100063,
+    "npc_entry": 188,
+    "item": 1183
+  },
+  "100064": {
+    "entry": 100064,
+    "npc_entry": 188,
+    "item": 1184
+  },
+  "100065": {
+    "entry": 100065,
+    "npc_entry": 188,
+    "item": 1185
+  },
+  "100066": {
+    "entry": 100066,
+    "npc_entry": 188,
+    "item": 1186
+  },
+  "100067": {
+    "entry": 100067,
+    "npc_entry": 188,
+    "item": 1187
+  },
+  "100068": {
+    "entry": 100068,
+    "npc_entry": 188,
+    "item": 1188
+  },
+  "100069": {
+    "entry": 100069,
+    "npc_entry": 188,
+    "item": 1189
+  },
+  "100070": {
+    "entry": 100070,
+    "npc_entry": 188,
+    "item": 1190
+  },
+  "100071": {
+    "entry": 100071,
+    "npc_entry": 188,
+    "item": 1191
+  },
+  "100072": {
+    "entry": 100072,
+    "npc_entry": 188,
+    "item": 1192
+  },
+  "100073": {
+    "entry": 100073,
+    "npc_entry": 188,
+    "item": 1193
+  },
+  "100074": {
+    "entry": 100074,
+    "npc_entry": 188,
+    "item": 1194
+  },
+  "100075": {
+    "entry": 100075,
+    "npc_entry": 188,
+    "item": 1195
+  },
+  "100076": {
+    "entry": 100076,
+    "npc_entry": 188,
+    "item": 1196
+  },
+  "100077": {
+    "entry": 100077,
+    "npc_entry": 188,
+    "item": 1197
+  },
+  "100078": {
+    "entry": 100078,
+    "npc_entry": 188,
+    "item": 1198
+  },
+  "100079": {
+    "entry": 100079,
+    "npc_entry": 188,
+    "item": 1199
+  },
+  "100080": {
+    "entry": 100080,
+    "npc_entry": 188,
+    "item": 1200
+  },
+  "100081": {
+    "entry": 100081,
+    "npc_entry": 188,
+    "item": 1201
+  },
+  "100082": {
+    "entry": 100082,
+    "npc_entry": 188,
+    "item": 1202
+  },
+  "100083": {
+    "entry": 100083,
+    "npc_entry": 188,
+    "item": 1203
+  },
+  "100084": {
+    "entry": 100084,
+    "npc_entry": 188,
+    "item": 1204
+  },
+  "100085": {
+    "entry": 100085,
+    "npc_entry": 188,
+    "item": 1205
+  },
+  "100086": {
+    "entry": 100086,
+    "npc_entry": 188,
+    "item": 1206
+  },
+  "100087": {
+    "entry": 100087,
+    "npc_entry": 188,
+    "item": 1207
+  },
+  "100088": {
+    "entry": 100088,
+    "npc_entry": 188,
+    "item": 1208
+  },
+  "100089": {
+    "entry": 100089,
+    "npc_entry": 188,
+    "item": 1209
+  },
+  "100090": {
+    "entry": 100090,
+    "npc_entry": 188,
+    "item": 1210
+  },
+  "100091": {
+    "entry": 100091,
+    "npc_entry": 188,
+    "item": 1211
+  },
+  "100092": {
+    "entry": 100092,
+    "npc_entry": 188,
+    "item": 1212
+  },
+  "100093": {
+    "entry": 100093,
+    "npc_entry": 188,
+    "item": 1213
+  },
+  "100094": {
+    "entry": 100094,
+    "npc_entry": 188,
+    "item": 1214
+  },
+  "100095": {
+    "entry": 100095,
+    "npc_entry": 188,
+    "item": 1215
+  },
+  "100096": {
+    "entry": 100096,
+    "npc_entry": 188,
+    "item": 1216
+  },
+  "100097": {
+    "entry": 100097,
+    "npc_entry": 188,
+    "item": 1217
+  },
+  "100098": {
+    "entry": 100098,
+    "npc_entry": 188,
+    "item": 1218
+  },
+  "100099": {
+    "entry": 100099,
+    "npc_entry": 188,
+    "item": 1219
+  },
+  "100100": {
+    "entry": 100100,
+    "npc_entry": 188,
+    "item": 1220
+  },
+  "100101": {
+    "entry": 100101,
+    "npc_entry": 188,
+    "item": 1221
+  },
+  "100102": {
+    "entry": 100102,
+    "npc_entry": 188,
+    "item": 1222
+  },
+  "100103": {
+    "entry": 100103,
+    "npc_entry": 188,
+    "item": 1223
+  },
+  "100104": {
+    "entry": 100104,
+    "npc_entry": 188,
+    "item": 1224
+  },
+  "100105": {
+    "entry": 100105,
+    "npc_entry": 188,
+    "item": 1225
+  },
+  "100106": {
+    "entry": 100106,
+    "npc_entry": 188,
+    "item": 1226
+  },
+  "100107": {
+    "entry": 100107,
+    "npc_entry": 188,
+    "item": 1227
+  },
+  "100108": {
+    "entry": 100108,
+    "npc_entry": 188,
+    "item": 1228
+  },
+  "100109": {
+    "entry": 100109,
+    "npc_entry": 188,
+    "item": 1229
+  },
+  "100110": {
+    "entry": 100110,
+    "npc_entry": 188,
+    "item": 1230
+  },
+  "100111": {
+    "entry": 100111,
+    "npc_entry": 188,
+    "item": 1231
+  },
+  "100112": {
+    "entry": 100112,
+    "npc_entry": 188,
+    "item": 1232
+  },
+  "100113": {
+    "entry": 100113,
+    "npc_entry": 188,
+    "item": 1233
+  },
+  "100114": {
+    "entry": 100114,
+    "npc_entry": 188,
+    "item": 1234
+  },
+  "100115": {
+    "entry": 100115,
+    "npc_entry": 188,
+    "item": 1235
+  },
+  "100116": {
+    "entry": 100116,
+    "npc_entry": 188,
+    "item": 1236
+  },
+  "100117": {
+    "entry": 100117,
+    "npc_entry": 337,
+    "item": 1134
+  },
+  "100118": {
+    "entry": 100118,
+    "npc_entry": 337,
+    "item": 1139,
+    "price": 30000
+  }
+}

@@ -91,6 +91,15 @@ Umschalten: Ja, python set_version.py --version 0.1.0 --deploy schaltet eine ber
 Der Riftstorm-Server läuft als systemd-Service, und die Ports (9000, 9001, 8000) kollidieren nicht.
 
 
+```bash
+systemctl status riftstorm-server.service
+systemctl restart riftstorm-server.service
+systemctl enable riftstorm-server.service
+systemctl stop riftstorm-server.service
+systemctl disable riftstorm-server.service
+systemctl start riftstorm-server.service
+systemctl daemon-reload
+```
 
 ```
 

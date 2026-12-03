@@ -14,7 +14,9 @@ namespace Riftstorm.Game.Spells
     /// </summary>
     /// <remarks>
     /// Ein gewirkter Spell laeuft ohne Kosten, Cooldown, GCD, Cast-Zeit, Reichweite und Flugzeit durch
-    /// <see cref="SpellExecutor.ExecuteTriggeredByProc"/>. Solange er laeuft, werden keine Ereignisse
+    /// <see cref="SpellExecutor.ExecuteTriggeredByProc"/>, auf dem Rang, mit dem die Proc-Aura angelegt
+    /// wurde (<see cref="AuraEffect.SourceRank"/>), nicht auf dem Rang des Traegers im gewirkten Spell.
+    /// Solange er laeuft, werden keine Ereignisse
     /// verteilt: Schaden und Heilung eines Proc-Spells loesen keine weiteren Procs aus. Eine Einheit
     /// ohne passende Proc-Aura kostet einen Masken-Vergleich und keine Allokation.
     /// </remarks>
@@ -172,7 +174,10 @@ namespace Riftstorm.Game.Spells
             }
         }
 
-        /// <summary>Innere Abklingzeit, dann der Chance-Wurf, dann der Spell; nur ein gewirkter Spell startet die Abklingzeit.</summary>
+        /// <summary>
+        /// Innere Abklingzeit, dann der Chance-Wurf, dann der Spell auf dem Rang der Aura; nur ein
+        /// gewirkter Spell startet die Abklingzeit.
+        /// </summary>
         private static void CastSpell(ICombatUnit holder, ICombatUnit other, AuraEffect effect)
         {
             SpellProcData proc = effect.Proc;
@@ -195,7 +200,10 @@ namespace Riftstorm.Game.Spells
             s_SuppressDepth++;
             try
             {
-                cast = SpellExecutor.ExecuteTriggeredByProc(holder, spell, target);
+                using (SpellRankRules.OverrideRank(holder, spell != null ? spell.Entry : proc.SpellEntry, effect.SourceRank))
+                {
+                    cast = SpellExecutor.ExecuteTriggeredByProc(holder, spell, target);
+                }
             }
             finally
             {

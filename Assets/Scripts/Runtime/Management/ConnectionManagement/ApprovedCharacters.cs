@@ -21,13 +21,23 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
         /// <summary>True when a stored character carries <paramref name="name"/> (letter case is ignored).</summary>
         public bool IsNameTaken(string name)
         {
-            foreach (Entry entry in m_Entries.Values)
+            return TryFindByName(name, out _);
+        }
+
+        /// <summary>The client whose stored character carries <paramref name="name"/> (letter case is ignored).</summary>
+        /// <param name="name">Character name.</param>
+        /// <param name="clientId">Id of that client; 0 without one.</param>
+        public bool TryFindByName(string name, out ulong clientId)
+        {
+            foreach (KeyValuePair<ulong, Entry> pair in m_Entries)
             {
-                if (CharacterChoiceRules.IsSameName(entry.Character.Name, name))
+                if (CharacterChoiceRules.IsSameName(pair.Value.Character.Name, name))
                 {
+                    clientId = pair.Key;
                     return true;
                 }
             }
+            clientId = 0UL;
             return false;
         }
 
@@ -52,6 +62,12 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
         public void Remove(ulong clientId)
         {
             m_Entries.Remove(clientId);
+        }
+
+        /// <summary>Forgets every character (server stopped).</summary>
+        public void Clear()
+        {
+            m_Entries.Clear();
         }
 
         /// <summary>

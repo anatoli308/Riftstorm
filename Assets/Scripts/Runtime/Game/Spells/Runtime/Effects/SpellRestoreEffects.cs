@@ -18,7 +18,8 @@ namespace Riftstorm.Game.Spells
             if (value <= 0 || casterStats == null) { return; }
             int heal = CombatFormulas.CalculateSpellHeal(
                 casterStats, context.Target.Stats, value,
-                SpellEffectValueRules.VariancePercent(context.Effect) / PercentScale);
+                SpellEffectValueRules.VariancePercent(context.Effect) / PercentScale,
+                SpellEffectValueRules.PowerShareOf(context.Spell, context.Effect));
             if (heal <= 0) { return; }
             context.Target.Heal(heal, context.Caster);
             totals.Healing += heal;

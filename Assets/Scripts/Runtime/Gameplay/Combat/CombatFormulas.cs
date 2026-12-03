@@ -354,7 +354,8 @@ namespace Riftstorm.Gameplay.Combat
         /// wuerfeln ueber <see cref="RollSpellHit"/>. <paramref name="flags"/> traegt die
         /// Einschraenkungen aus den Spell-Attributen, <paramref name="variance"/> die Streuung um
         /// den Grundschaden (Anteil, z. B. 0.08); ohne Angabe gilt
-        /// <see cref="CombatTuning.DamageVarianceFraction"/>.
+        /// <see cref="CombatTuning.DamageVarianceFraction"/>. <paramref name="powerShare"/> ist der Anteil
+        /// der Power des Angreifers, der auf den Wert kommt.
         /// </summary>
         public static DamageInfo CalculateSpellDamage(
             IUnitStats attacker,
@@ -366,7 +367,8 @@ namespace Riftstorm.Gameplay.Combat
             bool useRangedWeapon = false,
             int damageSchoolIndex = 0,
             AttackFlags flags = AttackFlags.None,
-            float? variance = null)
+            float? variance = null,
+            PowerShare powerShare = PowerShare.Full)
         {
             CombatTuning tuning = Tuning;
             if ((flags & AttackFlags.IgnoreResistances) != 0)
@@ -398,13 +400,13 @@ namespace Riftstorm.Gameplay.Combat
                 int totalWeapon = weaponBase + weaponStat;
                 int weaponContribution = (int)((long)totalWeapon * effectValue / 100);
                 int powerBonus = useRangedWeapon
-                    ? PowerRules.RangedDamageBonus(attacker)
-                    : PowerRules.PhysicalDamageBonus(attacker);
+                    ? PowerRules.RangedDamageBonus(attacker, powerShare)
+                    : PowerRules.PhysicalDamageBonus(attacker, powerShare);
                 baseDamage = Mathf.Max(0, weaponContribution + powerBonus);
             }
             else
             {
-                baseDamage = GetSpellDamageBase(attacker, effectValue, isMagical);
+                baseDamage = GetSpellDamageBase(attacker, effectValue, isMagical, powerShare);
             }
 
             // 2) Variance.
@@ -448,19 +450,51 @@ namespace Riftstorm.Gameplay.Combat
         /// Grundschaden eines Spells mit flachem Wert vor Streuung und Minderung:
         /// <paramref name="effectValue"/> plus <c>SpellPower/20</c> (magisch) bzw. <c>AttackPower/10</c> +
         /// Waffenwert (physisch). Der Tooltip rechnet damit dieselbe Zahl wie der Server.
+        /// <paramref name="powerShare"/> begrenzt den Power-Anteil (<see cref="PowerShare"/>).
         /// </summary>
-        public static int GetSpellDamageBase(IUnitStats attacker, int effectValue, bool isMagical)
+        public static int GetSpellDamageBase(
+            IUnitStats attacker, int effectValue, bool isMagical, PowerShare powerShare = PowerShare.Full)
         {
             int powerBonus = isMagical
-                ? PowerRules.MagicDamageBonus(attacker)
-                : PowerRules.PhysicalDamageBonus(attacker) + attacker.WeaponDamage;
+                ? PowerRules.MagicDamageBonus(attacker, powerShare)
+                : PowerRules.PhysicalDamageBonus(attacker, powerShare) + attacker.WeaponDamage;
             return Mathf.Max(0, effectValue + powerBonus);
         }
 
-        /// <summary>Grundwert eines Heals vor Streuung und Crit: <paramref name="effectValue"/> plus <c>HealingPower/30</c>.</summary>
-        public static int GetSpellHealBase(IUnitStats caster, int effectValue)
+        /// <summary>Grundwert eines Heals vor Streuung und Crit: <paramref name="effectValue"/> plus <c>HealingPower/30</c>, begrenzt durch <paramref name="powerShare"/>.</summary>
+        public static int GetSpellHealBase(IUnitStats caster, int effectValue, PowerShare powerShare = PowerShare.Full)
         {
-            return Mathf.Max(0, effectValue + PowerRules.HealingBonus(caster));
+            return Mathf.Max(0, effectValue + PowerRules.HealingBonus(caster, powerShare));
+        }
+
+        /// <summary>
+        /// Schaden eines Ticks einer periodischen Aura: der bei der Anwendung festgelegte Wert, gemindert
+        /// durch Ruestung (physisch) bzw. Resistenz (magisch) und veraendert durch die Schadens-Auren
+        /// beider Seiten. Ein Tick wuerfelt nicht: kein Verfehlen, kein Crit, kein teilweiser Resist.
+        /// </summary>
+        /// <param name="attacker">Verursacher der Aura; <c>null</c>, wenn er nicht mehr existiert.</param>
+        /// <param name="victim">Traeger der Aura.</param>
+        /// <param name="tickValue">Wert des Ticks aus der Aura.</param>
+        /// <param name="isMagical">True fuer eine magische Schule.</param>
+        /// <param name="resistValue">Resistenz des Traegers gegen die Schule.</param>
+        /// <param name="damageSchoolIndex">Schule fuer die Schadens-Auren.</param>
+        public static int CalculatePeriodicDamage(
+            IUnitStats attacker, IUnitStats victim, int tickValue, bool isMagical, int resistValue, int damageSchoolIndex)
+        {
+            if (tickValue <= 0)
+            {
+                return 0;
+            }
+            if (victim == null)
+            {
+                return tickValue;
+            }
+            int attackerLevel = attacker != null ? attacker.Level : victim.Level;
+            int mitigated = isMagical
+                ? ApplyResistReduction(tickValue, resistValue)
+                : ApplyArmorReduction(tickValue, victim.Armor, attackerLevel);
+            int modified = ApplyDamageAuraModifiers(mitigated, attacker, victim, damageSchoolIndex);
+            return Mathf.Max(Tuning.MinDamage, modified);
         }
 
         /// <summary>Kleinster und groesster Wert, den ein Wurf mit <paramref name="variance"/> um <paramref name="baseValue"/> ergibt.</summary>
@@ -482,11 +516,12 @@ namespace Riftstorm.Gameplay.Combat
         /// (Self-Heal, Tests). Overheal-Cap erfolgt im Caller (<c>Heal</c>-Pfad).
         /// </summary>
         public static int CalculateSpellHeal(
-            IUnitStats caster, IUnitStats victim, int effectValue, float? variance = null)
+            IUnitStats caster, IUnitStats victim, int effectValue, float? variance = null,
+            PowerShare powerShare = PowerShare.Full)
         {
             if (effectValue <= 0) { return 0; }
 
-            int baseHeal = GetSpellHealBase(caster, effectValue);
+            int baseHeal = GetSpellHealBase(caster, effectValue, powerShare);
 
             float spread = variance ?? Tuning.HealVarianceFraction;
             float varianceMul = 1f + Random.Range(-spread, spread);

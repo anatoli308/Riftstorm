@@ -224,7 +224,8 @@ namespace Riftstorm.Game.Spells
 
         /// <summary>
         /// Begrenzt einen vom Client gelieferten Boden-Zielpunkt auf die
-        /// Spell-Reichweite in Kartenzellen, gemessen ab dem Caster. Ohne
+        /// Reichweite des Casters in Kartenzellen (<see cref="SpellUtils.RangeCells(SpellTemplate, ICombatUnit)"/>),
+        /// gemessen ab dem Caster. Ohne
         /// Zielpunkt oder ohne Reichweite bleibt <paramref name="destination"/>
         /// unveraendert.
         /// </summary>
@@ -232,7 +233,7 @@ namespace Riftstorm.Game.Spells
         {
             if (!destination.HasValue || spell.Range <= 0f) { return destination; }
 
-            float maxCells = SpellUtils.RangeToCells(spell.Range);
+            float maxCells = SpellUtils.RangeCells(spell, caster);
             Vector3 origin = caster.Position;
             Vector3 delta = destination.Position - origin;
             if (CellMapSpace.CellDistance(delta) <= maxCells) { return destination; }

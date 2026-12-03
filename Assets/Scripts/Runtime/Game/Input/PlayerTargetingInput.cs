@@ -115,8 +115,8 @@ namespace Riftstorm.Game.Input
                 }
             }
             // Sofortiges Anzeigen des Default-Cursors beim Spielstart. Ohne
-            // diesen Aufruf wuerde der Cursor erst beim ersten Hover-Wechsel
-            // (ApplyHover) gesetzt \u2014 vorher zeigt Windows weiter den System-Cursor.
+            // diesen Aufruf zeigt Windows den System-Cursor, bis WorldInteractInput
+            // den lokalen Spieler gefunden hat.
             Riftstorm.Game.UI.CursorService.Reload();
         }
 
@@ -227,11 +227,6 @@ namespace Riftstorm.Game.Input
             {
                 m_HoverVisual.SetHovered(true);
             }
-            // Hardware-Cursor parallel zum Hover-Tint umschalten: Attack-Cursor,
-            // sobald eine gehoverte Einheit existiert, sonst Default. Nur fuer
-            // den Owner relevant — diese Methode wird ausschliesslich aus dem
-            // Owner-Update-Pfad heraus aufgerufen.
-            CursorService.SetAttack(m_HoverVisual != null);
         }
 
         // -------------------------------------------------------------------------

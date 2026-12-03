@@ -16,6 +16,9 @@ RestartSec=5
 # Unity writes its player data below $HOME.
 StateDirectory=riftstorm
 Environment=HOME=/var/lib/riftstorm
+# Account service: RIFTSTORM_SERVER_KEY and RIFTSTORM_AUTH_URL=http://127.0.0.1:8010.
+# Written by hand, root only (chmod 600); without the file account logins are refused.
+EnvironmentFile=-/etc/riftstorm/server.env
 
 NoNewPrivileges=true
 ProtectSystem=strict

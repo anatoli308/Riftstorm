@@ -101,7 +101,7 @@ namespace Riftstorm.Game.Combat
         /// Effektive Auto-Attack-Reichweite in Kartenzellen. Liefert
         /// die Reichweite des aktiven Basis-Spells — Spell 82 (Ranged Attack) im
         /// Ranged-Modus mit ausgeruestetem Bogen, sonst Spell 81 (Melee Swing) —,
-        /// umgerechnet ueber <see cref="SpellUtils.RangeToCells"/>. Damit zeigen
+        /// auf dem Rang des Spielers (<see cref="SpellUtils.RangeCells(SpellTemplate, ICombatUnit)"/>). Damit zeigen
         /// der lokale <see cref="AttackRangeIndicator"/> (Boden-Ellipse) UND der
         /// Follow-Stop-Radius im <see cref="MobaCommandController"/> exakt die
         /// Reichweite, gegen die der Cast serverseitig in
@@ -113,7 +113,7 @@ namespace Riftstorm.Game.Combat
             get
             {
                 SpellTemplate spell = SpellCatalogLoader.GetTemplateOrNull(AutoAttackSpellEntry);
-                return spell != null && spell.Range > 0f ? SpellUtils.RangeToCells(spell.Range) : 0f;
+                return SpellUtils.RangeCells(spell, m_Stats);
             }
         }
 

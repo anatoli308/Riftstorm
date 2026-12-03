@@ -120,7 +120,7 @@ namespace Riftstorm.Game.UI
             m_Value.text = ProgressionHudText.ExperienceBar(m_Progression.Level, experience, toNextLevel);
 
             string hint = ProgressionHudText.UnspentPointsHint(
-                m_Progression.UnspentStatPoints, m_Progression.UnspentSkillPoints,
+                m_Progression.UnspentStatPoints, m_Progression.UnspentSkillPoints + m_Progression.UnspentTalentPoints,
                 KeyName(GameActions.ToggleCharacter), KeyName(GameActions.ToggleSpellbook));
             m_Hint.text = hint;
             m_Hint.style.display = hint.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;

@@ -1,4 +1,3 @@
-using Riftstorm.Core.Characters;
 using Riftstorm.Core.Web;
 using Unity.Netcode.Transports.UTP;
 using UnityEngine;
@@ -10,7 +9,7 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
     /// </summary>
     public class OfflineState : ConnectionState
     {
-        public override void StartClient(string ipAddress, ushort port, CharacterChoice character)
+        public override void StartClient(string ipAddress, ushort port, ConnectionLogin login)
         {
             UnityTransport transport = Manager.NetworkManager.GetComponent<UnityTransport>();
             if (transport == null)
@@ -30,7 +29,7 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
             }
             transport.SetConnectionData(ipAddress, port);
             transport.ConnectionData.WebSocketPath = secure ? HostedPage.WebSocketPath : "/";
-            Manager.PendingCharacter = character;
+            Manager.PendingLogin = login;
             Manager.ChangeState(Manager.m_ClientConnecting);
         }
 

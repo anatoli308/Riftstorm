@@ -87,6 +87,16 @@ namespace Riftstorm.Game.Items
             return true;
         }
 
+        /// <summary>Server: sets the balance of a saved character, clamped to 0..<see cref="GoldRules.MaxGold"/>.</summary>
+        /// <param name="gold">Saved balance.</param>
+        public void ServerRestore(int gold)
+        {
+            if (IsServer)
+            {
+                m_Gold.Value = Math.Clamp(gold, 0, GoldRules.MaxGold);
+            }
+        }
+
         /// <inheritdoc/>
         public override void OnNetworkSpawn()
         {

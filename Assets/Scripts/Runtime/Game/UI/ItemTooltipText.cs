@@ -27,6 +27,9 @@ namespace Riftstorm.Game.UI
 
         /// <summary>Base armour of an armour piece or shield; unset or 0 hides the line.</summary>
         public Func<ItemTemplate, int> BaseArmor;
+
+        /// <summary>Last line instead of the template's sell value, e.g. a vendor's price; <c>null</c> keeps the sell value.</summary>
+        public string PriceLine;
     }
 
     /// <summary>The three text blocks of a tooltip (<see cref="TooltipPanel.Show"/>); lines carry rich-text colours.</summary>
@@ -190,7 +193,11 @@ namespace Riftstorm.Game.UI
                 AppendLine(text, $"Stack: {count} / {template.StackCount}", null);
             }
             AppendLine(text, template.Description, null);
-            if (template.SellPrice > 0f)
+            if (context.PriceLine != null)
+            {
+                AppendLine(text, context.PriceLine, null);
+            }
+            else if (template.SellPrice > 0f)
             {
                 AppendLine(text, "Sell: " + template.SellPrice.ToString("0.##", CultureInfo.InvariantCulture) + " Gold", null);
             }

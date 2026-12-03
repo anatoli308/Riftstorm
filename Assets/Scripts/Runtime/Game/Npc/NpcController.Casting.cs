@@ -69,7 +69,7 @@ namespace Riftstorm.Game.Npc
         {
             bool canFriendly = SpellUtils.CanTargetFriendly(spell);
             bool canHostile = SpellUtils.CanTargetHostile(spell);
-            float rangeCells = NpcSpellTargeting.RangeCells(spell);
+            float rangeCells = NpcSpellTargeting.RangeCells(spell, m_Stats);
             Vector3 origin = transform.position;
             ICombatUnit self = m_Stats;
             ICombatUnit picked;
@@ -344,7 +344,7 @@ namespace Riftstorm.Game.Npc
                 dir.z = 0f;
                 if (dir.sqrMagnitude < 0.0001f) { dir = m_ServerFacingVec; dir.z = 0f; }
                 if (dir.sqrMagnitude < 0.0001f) { dir = Vector3.down; }
-                groundPoint = ServerProjectile.SkillshotEndPoint(origin, dir, spell);
+                groundPoint = ServerProjectile.SkillshotEndPoint(origin, dir, spell, m_Stats);
                 hasGroundPoint = true;
             }
 

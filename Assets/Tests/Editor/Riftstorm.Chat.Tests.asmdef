@@ -1,6 +1,6 @@
 {
     "name": "Riftstorm.Chat.Tests",
-    "references": ["Riftstorm.Game", "Riftstorm.Core", "Riftstorm.Gameplay", "Riftstorm.Management", "Unity.Netcode.Runtime", "Unity.Collections", "Unity.InputSystem"],
+    "references": ["Riftstorm.Game", "Riftstorm.Core", "Riftstorm.Gameplay", "Riftstorm.Management", "Riftstorm.Metagame", "Unity.Netcode.Runtime", "Unity.Collections", "Unity.InputSystem"],
     "includePlatforms": ["Editor"],
     "optionalUnityReferences": ["TestAssemblies"],
     "autoReferenced": false

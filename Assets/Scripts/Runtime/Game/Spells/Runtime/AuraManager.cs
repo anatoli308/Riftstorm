@@ -748,6 +748,10 @@ namespace Riftstorm.Game.Spells
             }
 
             ICombatUnit caster = ResolveAuraCaster(aura);
+            IUnitStats victim = m_Owner.Stats;
+            int damage = CombatFormulas.CalculatePeriodicDamage(
+                caster?.Stats, victim, baseValue, SpellSchools.IsMagical(aura.School),
+                victim != null ? SpellSchools.ResistOf(victim, aura.School) : 0, (int)aura.School);
             // Ueber den zentralen Schadenspfad (ApplyDamageInfo -> ApplyDamage)
             // statt TakeDamage: so greift das SchoolImmunity-Gate in
             // <see cref="UnitStats.ApplyDamage"/> auch fuer DoT-Ticks. Der
@@ -755,7 +759,7 @@ namespace Riftstorm.Game.Spells
             DamageInfo info = new()
             {
                 BaseDamage = baseValue,
-                FinalDamage = baseValue,
+                FinalDamage = damage,
                 HitResult = HitResult.Hit,
                 School = (int)aura.School,
                 IsPeriodic = true,

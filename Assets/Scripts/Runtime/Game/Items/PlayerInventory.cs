@@ -179,15 +179,7 @@ namespace Riftstorm.Game.Items
                 return 0;
             }
             int slotCount = Count;
-            if (m_Scratch == null || m_Scratch.Length < slotCount)
-            {
-                m_Scratch = new InventoryItem[m_Slots.Count];
-            }
-            for (int i = 0; i < slotCount; i++)
-            {
-                m_Scratch[i] = m_Slots[i];
-            }
-            int added = InventoryStacking.Add(m_Scratch, slotCount, instance, count, template.IsStackable ? template.StackCount : 1);
+            int added = AddToScratch(instance, count, template);
             for (int i = 0; i < slotCount; i++)
             {
                 if (!m_Scratch[i].Equals(m_Slots[i]))
@@ -196,6 +188,37 @@ namespace Riftstorm.Game.Items
                 }
             }
             return added;
+        }
+
+        /// <summary>
+        /// Server-API: Stueckzahl von <paramref name="instance"/>, die <see cref="AddServer"/> jetzt
+        /// unterbringen wuerde, ohne etwas zu aendern. Fuer Kaeufe, die ganz oder gar nicht gelten.
+        /// </summary>
+        /// <param name="instance">Fertige Instanz inklusive Rarity und Affixen.</param>
+        /// <param name="count">Stueckzahl.</param>
+        public int RoomFor(ItemInstance instance, int count)
+        {
+            if (!IsServer || instance.IsEmpty || count <= 0)
+            {
+                return 0;
+            }
+            ItemTemplate template = ItemCatalogLoader.GetTemplateOrNull(instance.TemplateId);
+            return template != null ? AddToScratch(instance, count, template) : 0;
+        }
+
+        /// <summary>Kopiert die nutzbaren Slots in den Scratch-Puffer und legt das Item dort ab.</summary>
+        private int AddToScratch(ItemInstance instance, int count, ItemTemplate template)
+        {
+            int slotCount = Count;
+            if (m_Scratch == null || m_Scratch.Length < slotCount)
+            {
+                m_Scratch = new InventoryItem[m_Slots.Count];
+            }
+            for (int i = 0; i < slotCount; i++)
+            {
+                m_Scratch[i] = m_Slots[i];
+            }
+            return InventoryStacking.Add(m_Scratch, slotCount, instance, count, template.IsStackable ? template.StackCount : 1);
         }
 
         /// <summary>Server-API: Anzahl leerer Slots.</summary>

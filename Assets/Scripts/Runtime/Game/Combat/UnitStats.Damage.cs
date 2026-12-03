@@ -47,7 +47,7 @@ namespace Riftstorm.Game.Combat
                     ProcEvents.AttackResolved(this, attacker, in info, 0);
                 }
                 // Trotzdem den Client-Fanout schicken, damit Miss/Dodge/Block-FX laufen können.
-                BroadcastDamageClientRpc(info.FinalDamage, (byte)info.HitResult);
+                BroadcastDamageClientRpc(info.FinalDamage, (byte)info.HitResult, (byte)info.Kind);
                 return;
             }
 
@@ -59,7 +59,7 @@ namespace Riftstorm.Game.Combat
             if (m_Auras != null && m_Auras.HasSchoolImmunity(school))
             {
                 ProcEvents.AttackAbsorbedByImmunity(this, attacker);
-                BroadcastDamageClientRpc(0, (byte)HitResult.Immune);
+                BroadcastDamageClientRpc(0, (byte)HitResult.Immune, (byte)info.Kind);
                 return;
             }
 
@@ -80,7 +80,7 @@ namespace Riftstorm.Game.Combat
             {
                 // Komplett absorbiert — kein HP-Verlust, aber FX/Threat trotzdem
                 // mit dem absorbierten Betrag fanouten (Standard-MOBA-Verhalten).
-                BroadcastDamageClientRpc(0, (byte)info.HitResult);
+                BroadcastDamageClientRpc(0, (byte)info.HitResult, (byte)info.Kind);
                 return;
             }
 
@@ -92,7 +92,7 @@ namespace Riftstorm.Game.Combat
             // konsistent beendet.
             ServerHandleDamageInterrupts(attacker, info.IsPeriodic);
 
-            BroadcastDamageClientRpc(incomingDamage, (byte)info.HitResult);
+            BroadcastDamageClientRpc(incomingDamage, (byte)info.HitResult, (byte)info.Kind);
 
             try
             {

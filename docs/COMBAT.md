@@ -19,6 +19,13 @@ und EditMode-Tests geprüft. Am Abend desselben Tages kamen das Stat-Modell
 Stat-Ids hinzu; sie sind in keinem laufenden Kampf gemessen. Was im Spiel
 gesehen wurde, steht im Nachweis.
 
+Stand 2026-12-03: Rang-Schritte, die Formel-Tokens für alle Hauptwerte und
+Power-Werte, Procs auf dem Rang ihres Talents, 38 weitere Talente und zehn
+Instant-Fähigkeiten sind implementiert und durch Kompilierung und EditMode-Tests
+geprüft, aber ungespielt. PvP und der Proc-Kern stammen aus der Nacht davor;
+deren Stand hat der Projektinhaber selbst gespielt („sieht soweit alles gut
+aus“), gemessen wurde dabei nichts.
+
 ## Wo Die Zahlen Liegen
 
 Die Koeffizienten stehen nicht mehr im Code. Beide Dateien haben die Form
@@ -222,7 +229,8 @@ Spell-Attribute schränken den Wurf ein (`AttackFlags`, vom SpellExecutor aus
 `SpellAttributes` übersetzt): `CantCrit`, `ImpossibleMiss`, `ImpossibleDodge`,
 `ImpossibleParry`, `ImpossibleBlock`, `IgnoreArmor`, `IgnoreResistances`. Aimed
 Shot und Smite sind damit weder ausweich- noch parier- oder blockbar.
-`NoSpellBonus` und `NoHealBonus` werden nicht ausgewertet.
+`NoSpellBonus` und `NoHealBonus` nehmen dem Spell den Power-Anteil (siehe
+Schaden Und Heilung).
 
 ## Schulen Und Masken
 
@@ -250,8 +258,13 @@ Fireball prüfte damit eine Arcane-Resistenz, die immer 0 ist.
 [SpellEffectValueRules](../Assets/Scripts/Runtime/Game/Spells/Runtime/SpellEffectValueRules.cs)
 legt für Server, Auren und Tooltip gemeinsam fest, welches Datenfeld der Wert ist.
 Wert = `scale_formula` des Slots, falls vorhanden, mit dem Token `value` für das
-Basisfeld; sonst das Basisfeld. Weitere Tokens: `clvl`, `splvl`, `STR`, `INT`,
-`WIL`, `CUR`. Eine Level-Skalierung außerhalb der Formel gibt es nicht.
+Basisfeld; sonst das Basisfeld. Weitere Tokens: `clvl` (Level), `splvl` (Rang),
+die Hauptwerte `STR`, `AGI`, `INT`, `WIL`, `CUR` (Courage), `FRT` und die
+Power-Werte `AP`, `RP`, `SP`, `HEALP`. Jeder Stat-Token ist der wirksame Wert
+des Casters mit Ausrüstung und Auren; eine Formel mit einem solchen Token wächst
+also mit der Ausrüstung. Bezeichner werden exakt verglichen (`SP` ist nicht
+`splvl`), unbekannte ergeben 0. Eine Level-Skalierung außerhalb der Formel gibt
+es nicht.
 
 | Effekt | Basisfeld (`value`) | Streuung | Übrige Felder |
 |---|---|---|---|
@@ -267,14 +280,15 @@ Basisfeld; sonst das Basisfeld. Weitere Tokens: `clvl`, `splvl`, `STR`, `INT`,
 | Resurrect | – | – | data1 Leben %, data2 Mana % |
 | KnockBack, PullTo, Charge, SlideFrom, TeleportForward | – | – | data1 Zellen, data2 ms |
 
-- Rang: `splvl` = `ICombatUnit.GetSpellRank`, begrenzt auf 1..10
-  ([SpellRankRules](../Assets/Scripts/Runtime/Game/Spells/SpellRankRules.cs)).
-  NPCs und frisch gelernte Spells haben Rang 1. Wie Spieler Ränge erhöhen:
+- Rang: `splvl` = Rang des Casters im Spell (`SpellRankRules.RankOf`), 1..100.
+  NPCs und frisch gelernte Spells haben Rang 1. Was ein Rang außer den Formeln
+  ändert, steht im Abschnitt Ränge; wie Spieler Ränge erhöhen:
   [Progression und Items](PROGRESSION_AND_ITEMS.md).
 - Dauer: `duration_formula` mit `value` = `duration`; ein Ergebnis ≤ 0 fällt auf
   `duration` zurück, 0 = dauerhaft. Eine periodische Aura mit positivem Wert tickt
   mindestens 1 und tickt auch in ihrer letzten Millisekunde (3 s / 1 s = 3 Ticks).
-- Mana: `mana_formula` plus `mana_pct` Prozent des maximalen Manas.
+- Mana: `mana_formula` plus `mana_pct` Prozent des maximalen Manas, mal
+  Rang-Schritt.
 - Ausführbar sind die 22 Effekttypen aus
   [SpellEffectSupport](../Assets/Scripts/Runtime/Game/Spells/SpellEffectSupport.cs).
   Ein Spell ohne ausführbaren Slot wird vor Kosten und Cooldown abgelehnt
@@ -287,6 +301,138 @@ Basisfeld; sonst das Basisfeld. Weitere Tokens: `clvl`, `splvl`, `STR`, `INT`,
 - Riftstorm-eigene Spells (Ids 1000..1999) liegen in Overlay-Dateien neben dem
   Export; siehe [Architektur](ARCHITECTURE.md).
 
+## Ränge
+
+Ein Rang ändert zweierlei: jede Formel, die `splvl` nennt, und die Rang-Schritte
+der übrigen Eigenschaften. Beides gilt für Fähigkeiten und Talente gleich.
+
+- Höchster Rang: `max_rank` des Spells; ohne eigenen Wert `max_spell_rank` (10)
+  aus `progression/rules.json`. Ein eigener Wert darf über dem globalen liegen;
+  technische Obergrenze ist 100 (`ProgressionRules.HighestSupportedSpellRank`).
+  Der neue Rang darf das Charakter-Level nicht übersteigen. Ausgeliefert sind
+  Talente mit 3, 5, 10 und 15 Rängen, Mind Spike (1026) mit 15 und Spark (1033)
+  mit 5.
+- Die exportierten Formeln der Form `…/(105-(splvl*5))` sind für höchstens zehn
+  Ränge gebaut: sie wachsen steil und teilen bei Rang 21 durch 0. Wer einem
+  solchen Spell mehr Ränge gibt, braucht eine andere Formel.
+  `SpellRankDataTests` prüft jede Formel jedes rangfähigen Spells bis zu seinem
+  höchsten Rang auf 0 und Vorzeichenwechsel.
+- Rang-Schritt: `Faktor = max(min_factor, 1 + Prozent/100 * (Rang − 1))`, auf
+  Rang 1 genau 1. Die Prozentzahl ist der Schlüssel des Spells, sonst die Vorgabe
+  der Gruppe `rank_scaling` in `progression/rules.json`. Die Vorgaben gelten nur
+  für Spells mit `can_level_up`; ein eigener Schlüssel gilt immer.
+  [SpellRankScaling](../Assets/Scripts/Runtime/Game/Spells/SpellRankScaling.cs)
+  ist die einzige Stelle, die den Faktor liefert; Server, Anzeige des Owners und
+  Tooltip lesen sie.
+
+| Schlüssel am Spell | Vorgabe in `rank_scaling` | Wirkt auf |
+|---|---|---|
+| `rank_mana_pct` | `mana_pct` 5 | Mana-Kosten |
+| `rank_cooldown_pct` | `cooldown_pct` −2 | Cooldown, vor CooldownReduction |
+| `rank_cast_time_pct` | `cast_time_pct` −2 | Zauberzeit, vor CastSpeed; nicht Auto-Attacks |
+| `rank_duration_pct` | `duration_pct` 0 | Dauer; 0 (dauerhaft) bleibt 0 |
+| `rank_range_pct` | `range_pct` 0 | Reichweite (`SpellUtils.RangeCells`); `range_min` nicht |
+| `rank_radius_pct` | `radius_pct` 0 | Flächenradius (`SpellUtils.RadiusCells`) |
+| `rank_proc_cooldown_pct` | `proc_cooldown_pct` 0 | innere Abklingzeit eines Procs |
+| `rank_max_targets` | `max_targets` 0 | zusätzliche Ziele je Rang (absolut, abgerundet), nur bei `maxTargets` > 0 |
+
+`min_factor` 0,25 ist der kleinste Faktor eines negativen Schritts. Ein positiver
+Wert bleibt nach dem Runden mindestens 1. NPCs wirken mit Rang 1 und sind
+unberührt.
+
+Mit den Vorgaben kostet jede rangfähige Fähigkeit auf Rang 10 das 1,45-Fache an
+Mana und hat 82 % ihres Cooldowns und ihrer Zauberzeit; 0 in `rank_scaling`
+stellt die früheren Zahlen her.
+
+Anzeige: Spellbook und Action-Bar zeigen `Rank x/y` (ohne `/y` bei Fähigkeiten
+ohne Ränge). Der Spellbook-Tooltip listet unter „Next rank:“ jede Zahl, die der
+nächste Rang ändert, als `<Name>: <neu> (now <jetzt>)`: Effektwerte, Mana,
+Cooldown, Zauberzeit, Dauer, Reichweite, Radius, Ziele, Proc-Cooldown, bei einem
+Proc auch die Werte des ausgelösten Spells („Triggered …“)
+([SpellRankPreview](../Assets/Scripts/Runtime/Game/UI/Spellbook/SpellRankPreview.cs)).
+
+## Passive Fähigkeiten Und Procs
+
+- Passive Fähigkeit: `passive: 1`. Sie wird nie gewirkt
+  (`CastResult.PassiveSpell`) und kostet nichts; alle ihre Aura-Slots liegen
+  dauerhaft auf jedem, der sie kennt
+  ([PassiveAbilities](../Assets/Scripts/Runtime/Game/Spells/Runtime/PassiveAbilities.cs)),
+  werden bei jeder Rangänderung neu gesetzt, überleben den Tod und lassen sich
+  nicht bannen. Sie stehen mit einem Versteckt-Bit im Aura-Snapshot: Clients
+  rechnen ihre Stats damit, die Buff-Leiste zeigt sie nicht.
+- Proc-Aura: Aura-Typ 21, `data2` = Maske der Ereignisse, `data3` = 1 (eine
+  Ladung verbrauchen) oder 2 (einen Spell wirken). Für 2 trägt der Slot
+  `effectN_proc_spell`, `effectN_proc_chance` (Prozent, Vorgabe 100; mit
+  `scale_formula` ist das der Grundwert `value`), `effectN_proc_cooldown`
+  (innere Abklingzeit in ms) und `effectN_proc_target` (0 = Träger, 1 = die
+  andere Einheit des Ereignisses).
+
+| Bit | Ereignis des Trägers | Bit | Ereignis des Trägers |
+|---|---|---|---|
+| 1 | Schaden erlitten | 128 | Crit erlitten |
+| 2 | Schaden ausgeteilt | 256 | Einheit getötet |
+| 4 | Angriff durch Immunität geschluckt | 512 | Nahkampfschaden ausgeteilt |
+| 8 | ausgewichen | 1024 | Fernkampfschaden ausgeteilt |
+| 16 | pariert | 2048 | Zauberschaden ausgeteilt |
+| 32 | geblockt | 4096 | Einheit geheilt |
+| 64 | Crit ausgeteilt | | |
+
+- Ablauf ([ProcEngine](../Assets/Scripts/Runtime/Game/Spells/Runtime/ProcEngine.cs)):
+  innere Abklingzeit, Chance-Wurf, Zielprüfung, Effekte, dann startet die
+  Abklingzeit. Der Spell läuft sofort und ohne Kosten, Cooldown, GCD, Zauberzeit,
+  Reichweite und Flugzeit. Geprüft werden ein lebender Träger und ein gültiges
+  Ziel; ein totes Ziel nur mit `CanTargetDead` (Corpse Burst). Solange der Spell
+  läuft, werden keine Proc-Ereignisse verteilt: ein Proc löst keinen Proc aus.
+  Ticks periodischer Auren melden weder Schaden noch Heilung; ein Tod durch einen
+  Tick zählt als Kill.
+- Rang eines Procs: die Aura merkt sich den Rang, mit dem sie angelegt wurde
+  (`AuraEffect.SourceRank`; bei einem Talent dessen Rang). Die innere Abklingzeit
+  folgt `rank_proc_cooldown_pct` des Talents, und der ausgelöste Spell rechnet
+  alle Formeln und eigenen Rang-Schritte mit diesem Rang, nicht mit dem Rang, den
+  der Träger in dem Spell gelernt hat. Ein Proc aus einer Quelle ohne Ränge wirkt
+  mit Rang 1.
+- Die ausgelieferten Talente und was sie auslösen:
+  [Progression und Items](PROGRESSION_AND_ITEMS.md).
+
+## PvP
+
+Regeln in [PvpRules](../Assets/Scripts/Runtime/Gameplay/Pvp/PvpRules.cs), Zahlen
+in [combat/pvp.json](../Assets/StreamingAssets/combat/pvp.json)
+(`PvpSettings`), Zustand je Spieler auf dem Server in
+[PlayerPvp](../Assets/Scripts/Runtime/Game/Pvp/PlayerPvp.cs); wer wen treffen
+darf, entscheidet
+[CombatRelations](../Assets/Scripts/Runtime/Game/Combat/CombatRelations.cs).
+
+- Angreifbar („markiert“) ist ein Spieler, wenn sein PvP-Schalter an ist,
+  Hardcore aktiv ist oder eine zeitweise Markierung läuft. Alle Clients sehen
+  nur den Modus (kein PvP, PvP, Hardcore); Schalter und Zeiten kennt nur der
+  Owner.
+- Ein Spieler kann einen anderen nur schädigen, wenn dieser markiert ist. Wer
+  einen markierten Spieler schädigt, ist selbst für
+  `flag_seconds_after_action` (300 s) markiert; mit `help_flags_helper` gilt das
+  auch für Hilfe an einem markierten Spieler im Kampf.
+- Flächen und Skillshots eines unmarkierten Spielers lassen andere Spieler aus,
+  damit niemand versehentlich markiert wird; hilfreiche Flächen lassen die aus,
+  deren Hilfe ihn markieren würde.
+- PvP an: sofort, nicht als Toter. PvP aus: der Schalter geht sofort aus, die
+  Markierung bleibt 300 s ab jetzt oder ab der letzten PvP-Aktion. Zwischen zwei
+  Anfragen liegt mindestens 1 s.
+- Hardcore an: sofort. Aus: nicht im Kampf (`can_disable_in_combat`), und erst
+  nach 300 s ohne PvP-Aktion; eine PvP-Aktion schiebt das Ende hinaus, erneutes
+  Einschalten bricht es ab.
+- Tod mit aktivem Hardcore: der Spieler verliert Inventar, Ausrüstung und Gold
+  (`drop_inventory`, `drop_equipment`, `drop_gold`), bei `drop_on_any_death`
+  auch gegen NPCs, sonst nur gegen Spieler. Die Beute liegt `scatter_cells` (2,5)
+  um die Leiche, `loot_lifetime_seconds` (600) lang, für jeden aufhebbar
+  (`loot_reserved_seconds` 0 = keine Reservierung für den Töter).
+- Seit 2026-12-03 schaltet ein solcher Tod Hardcore sofort aus (`end_on_death`,
+  Vorgabe an); ein laufendes Abschalten ist damit erledigt, PvP-Schalter und
+  zeitweise Markierung bleiben. Der Spieler kann Hardcore danach wieder
+  einschalten. Meldung: „You died in hardcore PvP and lost everything. Hardcore
+  PvP is now off.“
+- Bedienung: PvP-Fenster (H), Kontextmenü am Porträt, Konsolenbefehl `/pvp`;
+  Totenkopf an Namensschild und Rahmen.
+
 ## Schaden Und Heilung
 
 1. Grundschaden: Effektwert nach obiger Regel, dazu magisch `SpellPower/20`,
@@ -296,6 +442,16 @@ Basisfeld; sonst das Basisfeld. Weitere Tokens: `clvl`, `splvl`, `STR`, `INT`,
    ([PowerRules](../Assets/Scripts/Runtime/Gameplay/Combat/PowerRules.cs)).
    „Waffe“ ist der Grundschaden des angelegten Items nach Item-Level und
    Qualität; `unarmed` und `/weapon` nutzen den Wert des Modells.
+   Der Power-Anteil zählt keinen Stat doppelt (`PowerShare`, seit 2026-12-03):
+   nennt die Formel des Slots keinen Stat, kommt die ganze Power dazu
+   (Waffenschaden-Spells, Auto-Attacks); nennt sie einen Hauptwert (die
+   exportierten Zauber mit `INT`, `STR` …), kommt nur die Power dazu, die nicht
+   aus Hauptwerten stammt (Ausrüstung, Auren, Talente); nennt sie selbst einen
+   Power-Wert (`AP`, `RP`, `SP`, `HEALP`) oder trägt der Spell `NoSpellBonus`
+   bzw. bei Heilung `NoHealBonus`, kommt nichts dazu
+   (`SpellEffectValueRules.PowerShareOf`,
+   [SpellFormulaTokens](../Assets/Scripts/Runtime/Game/Spells/Runtime/SpellFormulaTokens.cs)).
+   Dieselbe Regel gilt für Heilung, den Power-Anteil der Ticks und den Tooltip.
 2. Streuung: bei SchoolDamage `data3` Prozent, ohne Angabe ±10 %.
 3. Trefferwurf nach Schule. WeaponDamage würfelt immer wie ein Waffenangriff
    (Miss, Dodge, Parry, Block); trägt es eine magische Schule, mindert die
@@ -325,8 +481,13 @@ Division abgerundet) ist das Ergebnis gleich oder um 1 höher.
 Periodische Ticks bekommen den Power-Bonus geteilt durch die Zahl der Ticks,
 festgelegt beim Anwenden der Aura: PeriodicDamage `SpellPower/20` (magische
 Schule) oder `AttackPower/10`, PeriodicMeleeDamage `AttackPower/10`, PeriodicHeal
-`HealingPower/30`; ganzzahlig geteilt, nichts bei Auren ohne Ende. Ticks werden
-weiterhin weder durch Rüstung noch durch Resistenz gemindert.
+`HealingPower/30`; ganzzahlig geteilt, nichts bei Auren ohne Ende. Seit
+2026-12-03 wird jeder Schadens-Tick wie ein direkter Treffer gemindert
+(`CombatFormulas.CalculatePeriodicDamage`): physisch durch Rüstung gegen das
+Level des Verursachers, magisch durch Resistenz, danach die Schadens-Auren
+beider Seiten, mindestens 1. Ein Tick würfelt nicht: kein Verfehlen, kein Crit,
+kein teilweiser Resist. Ist der Verursacher nicht mehr da, zählen nur die Auren
+des Trägers.
 
 Rüstung nach der neuen Regel, volles Set aus fünf Teilen ohne Schild gegen einen
 Angreifer gleichen Levels (Rüstung = Minderung; `ArmorMitigationTests`):
@@ -499,6 +660,27 @@ Spells mit Schild-Voraussetzung (Shield Block 19, Aegis of Valor 20).
   die Reincarnation-Prüfung. NPC-Tode meldet zusätzlich
   [NpcKillNotifier](../Assets/Scripts/Runtime/Game/Npc/NpcKillNotifier.cs) mit
   Killer und beteiligten Spielern; Erfahrung und Loot hängen daran.
+- Wer wen schädigen darf (`CombatRelations.MayHarm`): zwei Spieler nach den
+  PvP-Regeln; Spieler und NPC nur, wenn die Fraktion des NPCs Spielern feindlich
+  ist (`IsHostileToPlayers`: alles außer Fraktion 0 und 1); zwei NPCs bei
+  verschiedener Fraktion. Die 160 Templates der Fraktion 1 (Händler, Dorfbewohner)
+  sind seit 2026-12-03 für Spieler nicht mehr angreifbar.
+
+## Töne Im Kampf
+
+- Fähigkeiten und Fernkampf-Angriffe spielen den `sound` ihrer Spell-Kits
+  (Cast-, Flug- und Einschlag-Kit); 112 der 118 verlangten Dateien sind
+  vorhanden ([Projektstatus](PROJECT_STATUS.md)).
+- Der Nahkampf-Auto-Attack (81) hat in den Daten keinen Ton. Seit 2026-12-03
+  kommen Schwung und Einschlag aus
+  [combat/_attack_sounds.json](../Assets/StreamingAssets/combat/_attack_sounds.json)
+  (`AttackSounds`): `swing` je Waffenart mit `default`, gespielt am Angreifer
+  beim Schlag; `impact`, gespielt am Opfer, wenn ein Nahkampftreffer Leben
+  nimmt. Dafür trägt das Schadens-RPC jetzt die Trefferart.
+- Lautstärke: der `SoundManager` spielt One-Shots in der Ebene des Listeners
+  (die Kamera sitzt 12 Einheiten vor der Spielebene; vorher war jeder Ton
+  dadurch fern und leise), voll bis 6 Einheiten Abstand zur Bildmitte, still ab
+  30. Eine Lautstärke-Einstellung gibt es nicht.
 
 ## Reichweiten
 
@@ -652,8 +834,37 @@ frischer Charakter hat damit je 2.
 
 ## Nachweis
 
-Beim letzten Lauf am 2026-12-02 bestanden 1209 EditMode-Tests, 0 schlugen fehl;
-das Projekt kompiliert ohne Fehler. Kampf-Themen und ihre Tests (Zahlen aus den
+Beim letzten Lauf am 2026-12-03 abends liefen 2311 EditMode-Tests: 2309
+bestanden, 0 schlugen fehl, 2 sind bewusst übersprungene Live-Tests gegen den
+Konto-Dienst; das Projekt kompiliert ohne Fehler. Neu am Nachmittag:
+`PowerShareAndPeriodicDamageTests` (Power-Anteil, Tick-Minderung),
+`AttackSoundsTests`, `FactionRuleTests`. Neu am Vormittag (1681 Tests):
+
+| Thema | Tests |
+|---|---|
+| Rang-Schritte, höchster Rang, neue Tokens, ausgelieferte `rank_scaling` | `RankScalingTests` (27) |
+| Jede Formel jedes rangfähigen Spells bis zu seinem höchsten Rang | `SpellRankDataTests` (2) |
+| Reichweite, Radius, Zielzahl je Rang | `RankReachTests` (16) |
+| Proc-Rang, innere Abklingzeit je Rang, kein Übergreifen des Rangs | `ProcRankTests` (14) |
+| „Next rank“-Vorschau | `SpellRankPreviewTests` (7) |
+| Proc-Ereignisse, Chance, Abklingzeit, Ziele, keine Ketten | `ProcEngineTests` |
+| Passive Fähigkeiten, Talentpunkte | `TalentAndPassiveTests` |
+| Alle ausgelieferten Talente und ausgelösten Spells; Combustion, Soul Harvest, Corpse Explosion, Retaliation, Second Wind | `TalentContentTests` |
+| PvP-Regeln, Hardcore-Ende beim Tod, Texte | `PvpRulesTests`, `PvpCombatTests`, `PvpHudTextTests` |
+
+Gegenprobe: mit `max_spell_rank` 25 meldete `SpellRankDataTests` 171 Formeln, die
+0 werden oder das Vorzeichen wechseln; ohne `CanTargetDead` an Corpse Burst
+(1151) schlugen zwei Tests von `TalentContentTests` fehl. Beide Änderungen sind
+zurückgenommen.
+
+In keinem laufenden Spiel geprüft (Stand 2026-12-03): Rang-Schritte an Castbar,
+Cooldown-Anzeige, Reichweitenring und Zielkreis; die Vorschau im Spellbook; jedes
+der neuen Talente und jede der zehn Instant-Fähigkeiten samt Grafik; Procs mit
+Flächen (Frost Burst, Corpse Burst treffen im Test keine Einheiten, weil dort
+keine Collider stehen); das Abschalten von Hardcore beim Tod über das Netz.
+
+Stand 2026-12-02: es bestanden 1209 EditMode-Tests, 0 schlugen fehl.
+Kampf-Themen und ihre Tests (Zahlen aus den
 Arbeitsberichten des Tages):
 
 | Thema | Tests |
@@ -741,14 +952,16 @@ Zellen Abstand (1,64 Welt-Einheiten).
 
 ## Offen
 
-- DoT-Ticks machen ihren flachen Wert plus den Power-Anteil: nur Immunität und
-  Absorb wirken, weder Rüstung, Resistenz noch Schadens-Modifikatoren. Jeder
-  Stack einer periodischen Aura trägt den Power-Bonus erneut.
-- `CombatFormulas` addiert die Power-Boni (SpellPower/20, AttackPower/10,
-  HealingPower/30) auf Datenformeln, die die Stats schon enthalten. Physisches
-  SchoolDamage addiert außerdem den Waffenwert. `NoSpellBonus` und `NoHealBonus`
-  werden nicht ausgewertet; seit Power auf Ausrüstung liegen kann, wiegt das
-  schwerer.
+- Jeder Stack einer periodischen Aura trägt den Power-Bonus erneut. Ticks
+  beachten `IgnoreArmor` und `IgnoreResistances` ihres Spells nicht.
+- Physisches SchoolDamage addiert neben dem Power-Anteil den Waffenwert (Stat
+  WeaponValue). Der Power-Anteil „nur was nicht aus Hauptwerten stammt“ senkt
+  die exportierten Zauber leicht (bei INT 100 um 5 Schaden); ungespielt.
+- Beschwörungen fehlen: die Effekte SummonNpc (10) und SummonObject (23) sind
+  nicht ausführbar, drei exportierte Spells nutzen sie, es gibt kein Konzept
+  für Begleiter (Besitzer, Folgen, Lebensdauer).
+- Die neuen Töne sind ungehört; Fernkampf- und Zauber-Töne waren vorher schon
+  verdrahtet, nur zu leise.
 - Eye Gouge (59) senkt seit der Korrektur der Stat-Ids keinen NPC-Trefferwert
   mehr. Ob NpcMeleeSkill und NpcRangedSkill auf 48 und 49 gehören (die zwei
   unerklärten Bits der Maske) oder der Spell ein Overlay bekommt, ist nicht
@@ -757,9 +970,24 @@ Zellen Abstand (1,64 Welt-Einheiten).
   eines Trägers mit niedrigem Level wird stärker gemindert.
 - Ein widerstandener reiner Kontroll-Zauber setzt beide Einheiten in den Kampf,
   gibt einem ruhenden NPC aber keine Bedrohung.
-- Passive und versteckte Auren fehlen im Aura-Snapshot der Clients: ein dadurch
-  geänderter Stat zeigt nur auf dem Server den richtigen Wert. Maximales Leben
-  und Mana und das Lauftempo sind davon ausgenommen (veröffentlicht).
+- Passive Auren stehen seit dem Proc-Kern mit einem Versteckt-Bit im
+  Aura-Snapshot; ob ein zweiter Client damit die richtigen Stats eines Spielers
+  zeigt, ist ungeprüft. Maximales Leben und Mana und das Lauftempo werden
+  ohnehin veröffentlicht.
+- Ein nicht passiver Buff, der auf höherem Rang erneut gewirkt wird, behält bis
+  zu seinem Ablauf die alten Werte (`AuraManager.MergeInto` frischt nur
+  vorhandene Slots auf). Der Aura-Tooltip der Buff-Leiste rechnet mit dem Rang
+  des Betrachters, nicht mit dem der Aura.
+- Die Rang-Vorgaben (Mana +5 %, Cooldown und Zauberzeit −2 % je Rang) verschieben
+  rund 90 rangfähige Fähigkeiten; die Balance der neuen Talente und
+  Instant-Fähigkeiten ist geschätzt, nicht gespielt.
+- `sp` (klein) ist in Formeln ein alter Alias für den Rang, `SP` ist Spell Power;
+  keine ausgelieferte Formel nutzt `sp`.
+- Ein TriggerSpell-Slot innerhalb eines Proc-Spells läuft mit dem Rang des
+  Trägers in dem weiteren Spell, nicht mit dem Proc-Rang.
+- Hardcore: der Verlust läuft vor der Prüfung auf Reincarnation; der Wiedereinstieg
+  ohne Waffe ist ungeprüft; Dispel auf einen markierten Verbündeten nimmt ihm
+  Buffs. Sichere Zonen gibt es nicht.
 - Entfernte Clients rechnen die Hauptwerte anderer Spieler ohne ausgegebene
   Punkte.
 - Ein Angreifer mit niedrigem Level trifft gegen hohe Rüstung fast die Kappung
@@ -787,7 +1015,7 @@ Zellen Abstand (1,64 Welt-Einheiten).
 - `AnimLockStart` wird nicht ausgewertet; Pose und Ton eines abgebrochenen Casts
   laufen weiter. Ein still abgelehnter Fernkampf-Auto-Attack hält den Owner bis
   zu 0,5 s fest.
-- Der Tooltip der Action-Bar zeigt keinen Rang; die Grafik eines TriggerSpell
+- Die Grafik eines TriggerSpell
   gibt es nur für Spieler-Casts. NPCs ohne Mana-Quelle im Template haben wenige
   Casts; ihre Mana-Regeneration im Kampf ist ungespielt.
 - Balance insgesamt ungespielt. Seit dem Abend des 2026-12-02 zusätzlich
@@ -799,4 +1027,4 @@ Zellen Abstand (1,64 Welt-Einheiten).
 - Ein Lauf ohne Nahkampfschaden des NPCs über 17 Sekunden ist ungeklärt (siehe
   Nachweis).
 
-Reviewed: 2026-12-02 (alle Abschnitte gegen Code-Stand und Arbeitsberichte des Tages; abends Stat-Modell, Rüstungsregel, Stat-Ids, Treffer-Effekte und Zauberzeiten ergänzt; Spieltests nur über Zustandsabfragen, Sichtprüfung des Inhabers auf Antling-Kampf, Schadenszahlen und Partikel beschränkt)
+Reviewed: 2026-12-03 (Ränge, Rang-Schritte, Tokens, Procs, PvP, Power-Anteil, Tick-Minderung, Töne, Fraktionsregel, Nachweis und Offen gegen Code und Tests; kein Spieltest dieses Stands); 2026-12-02 (alle Abschnitte gegen Code-Stand und Arbeitsberichte des Tages; abends Stat-Modell, Rüstungsregel, Stat-Ids, Treffer-Effekte und Zauberzeiten ergänzt; Spieltests nur über Zustandsabfragen, Sichtprüfung des Inhabers auf Antling-Kampf, Schadenszahlen und Partikel beschränkt)

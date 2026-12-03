@@ -1,0 +1,42 @@
+{
+  "_comment": [
+    "Riftstorm rows on top of items/_loot.json (keys 100000 and above; rows are added, an exported row is never replaced).",
+    "Same form as the export: lootId = custom_loot of the NPC template, chance in percent, rolled once per kill.",
+    "1134 Undercourse Key (portal to dilapidated_sewers): lootId 35 = Zhendale Brute/Archer/Elite (fanadin, level 25),",
+    "lootId 33 = Sarloch the Betrayer (boss of fort_nasu).",
+    "1139 Demiplane Key (portal to wizards_tower_2): lootId 60 = Adult Wyrm (fanadin, level 30),",
+    "lootId 36 = Lord Zargan (boss of fort_amir). Both keys are also sold by 337 Jipples (npc/_vendor_static_riftstorm.json)."
+  ],
+  "100001": {
+    "entry": 100001,
+    "item": 1134,
+    "lootId": 35,
+    "chance": 3,
+    "count_min": 1,
+    "count_max": 1
+  },
+  "100002": {
+    "entry": 100002,
+    "item": 1134,
+    "lootId": 33,
+    "chance": 25,
+    "count_min": 1,
+    "count_max": 1
+  },
+  "100003": {
+    "entry": 100003,
+    "item": 1139,
+    "lootId": 60,
+    "chance": 2,
+    "count_min": 1,
+    "count_max": 1
+  },
+  "100004": {
+    "entry": 100004,
+    "item": 1139,
+    "lootId": 36,
+    "chance": 15,
+    "count_min": 1,
+    "count_max": 1
+  }
+}

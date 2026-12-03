@@ -20,9 +20,15 @@ Status beschreibt überprüfbare Implementierung, nicht automatisch getestetes G
 | Parallax | Ebenen-Sets je Karte aus `maps/parallax.json`, Client-Komponente an der Kamera, Einstellung „Weather effects“ ([Maps](ISOMETRIC_MAP.md)) | Am 2026-12-02 implementiert; EditMode-Tests, Kompilierung und eine Render-Probe im Editor ohne Play Mode; Nebel ist den beiden Höhlen wolf_cave_1 und goblin_cave zugeordnet, im laufenden Client ungesehen |
 | Partikel | Eigene Simulation nach der Schleife des Vorbilds (Einheiten, Schwerkraft, radiale und tangentiale Beschleunigung, Streuungen), Mesh-Emitter aus einem Pool ([Architektur](ARCHITECTURE.md)) | Am 2026-12-02 implementiert; 37 EditMode-Tests; vom Projektinhaber am selben Tag im Spiel gesehen und für richtig befunden; nicht in Build oder Browser |
 | Eingabe / Tastenbelegung / Spielmenü | Eine Aktions-Registry für jede Taste, umbelegbar mit zwei Tasten und Modifikatoren, Speicherung je Rechner, Escape-Kette, Spielmenü mit Options, Key Bindings und Leave Game ([Architektur](ARCHITECTURE.md)) | Am 2026-12-02 implementiert; EditMode-Tests und Kompilierung; im Editor als Client über simulierte Tastendrücke und den UI-Baum geprüft, ein Bildausschnitt des Menüs betrachtet; echte Tasten und Maus, Options-Seite, deutsche Tastatur, Browser und Standalone offen |
-| Action-Bar / Spellbook | Zwei Bars (unten elf, rechts zwölf Slots) für Fähigkeiten und Items, Belegung per Drag-and-drop und Klick, Slot-Zustände (Cooldown, Mana, Reichweite, Ziel, unbenutzbar), Sperre, Option „Show right action bar“, lokale Speicherung je Charaktername; Spellbook-Overlay mit Lernen und Rängen ([Architektur](ARCHITECTURE.md)) | Stand vom 2026-11-30 im Editor-Client und im Browser-Client am Dedicated Server geprüft (siehe Evidenz). Stand vom 2026-12-02 abends: EditMode-Tests und Kompilierung; als Client über Modell, simulierte Tasten und UI-Baum geprüft, zwei Bildausschnitte betrachtet; Ziehgesten, Klicks, Sperre, Tooltips und die meisten Tönungen im laufenden Spiel offen |
+| Action-Bar / Spellbook | Zwei Bars (unten zwölf, rechts zwölf Slots) für Fähigkeiten und Items, Belegung per Drag-and-drop und Klick, Slot-Zustände (Cooldown, Mana, Reichweite, Ziel, unbenutzbar), Sperre, Option „Show right action bar“, lokale Speicherung je Charaktername; Spellbook-Overlay mit Lernen und Rängen ([Architektur](ARCHITECTURE.md)) | Stand vom 2026-11-30 im Editor-Client und im Browser-Client am Dedicated Server geprüft (siehe Evidenz). Stand vom 2026-12-02 abends: EditMode-Tests und Kompilierung; als Client über Modell, simulierte Tasten und UI-Baum geprüft, zwei Bildausschnitte betrachtet; Ziehgesten, Klicks, Sperre, Tooltips und die meisten Tönungen im laufenden Spiel offen |
+| PvP | Offenes PvP: Schalter, zeitweise Markierung nach PvP-Aktionen, Hardcore-Modus mit Verlust von Inventar, Ausrüstung, Taschen und Gold beim Tod; Zahlen in `combat/pvp.json`; Fenster (H), Kontextmenü, Totenkopf an Namen und Rahmen, Befehl `/pvp`; seit 2026-12-03 schaltet ein Hardcore-Tod Hardcore aus ([Kampf](COMBAT.md)) | EditMode-Tests und Kompilierung. Den Stand der Nacht zum 2026-12-03 hat der Projektinhaber selbst gespielt („sieht soweit alles gut aus“), ohne Messung; das Abschalten beim Tod ist ungespielt; keine sicheren Zonen; Hardcore-Verlust läuft vor Reincarnation |
+| Taschen / Fenster | Rucksack mit 20 Plätzen, vier Taschenplätze, sechs Taschen als Items (`items/_inventory.json`), gemeinsamer Fensterrahmen für Inventar und Charakterfenster ([Progression und Items](PROGRESSION_AND_ITEMS.md)) | In der Nacht zum 2026-12-03 implementiert; EditMode-Tests und Kompilierung; vom Projektinhaber gespielt, ohne Messung. Namensschilder und Loot-Etiketten zeichnen über den Fenstern |
+| Talente / Procs / Ränge | 44 passive Talente mit eigenem Punktetopf (1 je Level), Proc-Engine mit 13 Ereignissen, Rang-Schritte für Mana, Cooldown, Zauberzeit, Dauer, Reichweite, Radius, Zielzahl und Proc-Cooldown, eigener Höchstrang je Fähigkeit (ausgeliefert 3 bis 15, möglich bis 100), Formel-Tokens für alle Hauptwerte und Power-Werte, zehn Instant-Fähigkeiten (1024..1033), Spellbook-Abschnitt „Talents“ ([Kampf](COMBAT.md), [Progression und Items](PROGRESSION_AND_ITEMS.md)) | Proc-Kern und sechs Talente in der Nacht zum 2026-12-03 (vom Projektinhaber gespielt), alles Übrige am 2026-12-03: EditMode-Tests und Kompilierung, kein laufendes Spiel; Zahlen geschätzt; die Rang-Vorgaben ändern Mana, Cooldown und Zauberzeit aller rangfähigen Fähigkeiten |
+| Händler / Interaktion | Interact-Taste F und Interact-Cursor, 25 Händler-NPCs mit fester und gewürfelter Ware aus den Originaltabellen, Kauf, Verkauf, Rückkauf, Händlerfenster; freundliche NPCs sind für Spieler nicht mehr angreifbar ([Progression und Items](PROGRESSION_AND_ITEMS.md)) | Am 2026-12-03 implementiert; EditMode-Tests, Kompilierung, Fensteraufbau im Editor ohne Play Mode; der ganze Netzpfad und die Bedienung sind ungespielt; Preise unabgeglichen; Cursor-Grafik ist ein Platzhalter |
+| Konten / Speicherung / Online-Liste | Eigener Konto-Dienst (`authserver-riftstorm`), Login, Charakterliste und -erstellung im Client, Beitritt mit Token, Speicherstand des Charakters beim Verlassen, alle 120 s und per `/saveall`, Social-Fenster (O) und `/who` ([Progression und Items](PROGRESSION_AND_ITEMS.md)) | Am 2026-12-03 implementiert; 166 pytest-Tests des Dienstes, EditMode-Tests, echter Client gegen den laufenden Dienst ohne Play Mode. Kein Spieler hat sich je im Spiel eingeloggt; kein TLS, kein Passwort-Zurücksetzen; Release-Builds mit `http`-Adresse ungeprüft; Dockerfile, `docker-compose.yaml` und nginx-Block für `auth.tolikwebsolutions.de` liegen im Ordner des Dienstes, sind aber weder gebaut noch gestartet noch auf dem Host eingerichtet ([Distribution](DISTRIBUTION.md)) |
+| Töne | Spell-Kits spielen ihre Töne; seit 2026-12-03 hörbare Lautstärke (One-Shots in der Ebene des Listeners) und Töne für Nahkampf-Schwung und -Einschlag aus `combat/_attack_sounds.json` ([Kampf](COMBAT.md)) | EditMode-Tests und Kompilierung; nichts davon gehört; keine Lautstärke-Einstellung; sechs verlangte Dateien fehlen (siehe unten) |
 | Chat | `/1 World` und `/2 Falkenfurt`, serverseitige Filterung auf die Karte des Absenders | Zehn EditMode-Tests am 2026-11-29 bestanden; Region-Routing mit mehreren Clients offen |
-| Tests | Python-Tests für Importer, Doku-Checks und Distribution; Unity-EditMode-Tests für Chat, Content-Index, Verbindungs-Handshake, HUD-Maßstab, Karten, Wandsweep, Kampfregeln, NPC-KI, Spells, Tuning, Progression, Loot, Inventar, Startablauf, Power-Sheets, Parallax, Partikel, Stat-Modell, Stat-Ids, Rüstungsregel, Zugriffsstufen, Items, Tastenbelegung und Action-Bars (1209 beim letzten Lauf am 2026-12-02 bestanden, 0 fehlgeschlagen) | Prüfen reine Regeln und ausgelieferte Daten; kein Ersatz für Play-Mode- und Multiplayer-Tests |
+| Tests | Python-Tests für Importer, Doku-Checks und Distribution; Unity-EditMode-Tests für Chat, Content-Index, Verbindungs-Handshake, HUD-Maßstab, Karten, Wandsweep, Kampfregeln, NPC-KI, Spells, Tuning, Progression, Loot, Inventar, Startablauf, Power-Sheets, Parallax, Partikel, Stat-Modell, Stat-Ids, Rüstungsregel, Zugriffsstufen, Items, Tastenbelegung, Action-Bars, PvP, Taschen, Procs, Talente, Ränge, Händler, Speicherstand, Konten und Social-Fenster (am 2026-12-03 spät abends 2322 Tests: 2320 bestanden, 0 fehlgeschlagen, 2 bewusst übersprungene Live-Tests); pytest für den Konto-Dienst (166 bestanden) | Prüfen reine Regeln und ausgelieferte Daten; kein Ersatz für Play-Mode- und Multiplayer-Tests |
 | Copilot-Pflege | Thematisch getrennte Regeln, aktuelle Docs, historische Referenztrennung | 5 Regressionstests, 18 Dokumente und strikte Pylance-Diagnostik am 2026-11-01 geprüft; Strukturcheck am 2026-12-02 mit 22 Dokumenten bestanden; kein semantischer Komplettaudit |
 | Unity MCP | Laufende Riftstorm-Editorverbindung | Native Console-/Menü- und Custom-Tool-Aufrufe erfolgreich; Instanz und Editorzustand gelesen |
 
@@ -37,9 +43,23 @@ und „Abend des 2026-12-02“); alles dort nicht Genannte bleibt ungeprüft.
 - Persistente Charakter-/Weltzustände oder echtes Chunk-/Region-Streaming. Jede
   Sitzung beginnt mit einem frischen Charakter der Stufe 1; Level, Inventar und
   Gold werden nicht gespeichert.
-- Konten, Login und dauerhafte Charaktere: geplant, nichts implementiert. Der
-  Auth-Server eines anderen Projekts wurde nur gelesen. Zugriffsstufen hängen
-  bis dahin am Charakternamen.
+- Konten, Login und dauerhafte Charaktere: seit 2026-12-03 implementiert, aber
+  in keinem laufenden Spiel benutzt und nicht in Betrieb genommen (kein TLS,
+  kein Dienst auf dem Host, Gäste weiter erlaubt; die Dateien für Docker und
+  nginx sind seit 2026-12-03 vorbereitet, aber unbenutzt). Der Auth-Server des anderen
+  Projekts wurde nur gelesen und wird nicht benutzt. Welt-Zustände
+  (Boden-Loot, Händlerware, NPCs) werden nicht gespeichert.
+- Beschwörungen (Begleiter, beschworene Objekte): nicht implementiert.
+- Kartenzugänge (aus den Portalen der Karten-Prefabs gelesen am 2026-12-03,
+  nicht abgelaufen): von fanadin frei nach wolf_cave_1, goblin_cave und
+  stormrock_ruins; mit Schlüssel nach fort_nasu (1131), fort_amir (1127),
+  st_maria_1 (1156) und von dort nach temple_of_mez_1 (1155); die Schlüssel für
+  dilapidated_sewers (1134) und wizards_tower_2 (1139, dahinter st_maria_3 mit
+  1147) verkauft seit 2026-12-03 der Händler Jipples, außerdem fallen sie
+  selten von Gegnern der Stufe 25 und 30 und häufiger von zwei Bossen
+  ([Progression und Items](PROGRESSION_AND_ITEMS.md)); gekauft, gefunden oder
+  am Portal benutzt wurde keiner; zur arena und zu gmisland führt kein
+  Durchgang. Jede Karte führt zurück nach fanadin.
 - Kanalisierte Fähigkeiten und Fähigkeiten, die man zum Zielen gedrückt hält:
   nicht implementiert.
 - Nebenhand-Items außer Schilden: in den Daten gibt es keine (keine Kugeln,
@@ -235,6 +255,47 @@ sie sind ausdrücklich nicht als fertig verifiziert, nicht pauschal als überall
 		Ablehnung eines GM-Befehls für Stufe 0; echte Tasten und Maus; Ziehgesten
 		und Klicks auf den Bars; Options-Seite; zweiter Client; Server- und
 		Web-Build.
-- Spieltest 2026-12-02 abends: (wird nach dem Lauf ergänzt)
+- Nacht zum 2026-12-03 (PvP, zusätzlicher linker Action-Bar-Slot, Taschen,
+	Fensterrahmen, Proc-Kern mit sechs Talenten): Kompilierung ohne Fehler, 1411
+	EditMode-Tests bestanden. Der Projektinhaber hat diesen Stand selbst gespielt
+	und gemeldet, es sehe soweit gut aus; Einzelheiten hat er nicht genannt,
+	gemessen wurde nichts. Ein Ergebnis des für den Abend des 2026-12-02
+	vorgesehenen eigenen Laufs wurde nicht festgehalten.
+- 2026-12-03 (Hardcore endet beim Tod, Rang-Schritte und Höchstrang je
+	Fähigkeit, Formel-Tokens, Procs auf Talent-Rang, 38 weitere Talente, zehn
+	Instant-Fähigkeiten, Spellbook-Abschnitt „Talents“ mit Talentpunkten):
+	Kompilierung ohne Fehler, 1681 EditMode-Tests bestanden, 0 fehlgeschlagen;
+	zwei Gegenproben an den Datentests ([Kampf](COMBAT.md)). Kein Play Mode, kein
+	zweiter Client, kein Build. Server und Client müssen gemeinsam neu gebaut
+	werden (neue Spell-Daten und Regeldateien).
+- 2026-12-03 nachmittags und abends (Power-Anteil und Tick-Minderung, Töne,
+	Interact-Taste und -Cursor, Händler, Speicherstand, Konto-Dienst, Login und
+	Charakterauswahl, Social-Fenster, Fraktionsregel): Kompilierung ohne Fehler;
+	2311 EditMode-Tests, davon 2309 bestanden, 0 fehlgeschlagen, 2 bewusst
+	übersprungene Live-Tests; 166 pytest-Tests des Konto-Dienstes bestanden.
+	- Ohne Play Mode live: der echte Client (UnityWebRequest) gegen den laufenden
+		Konto-Dienst auf 127.0.0.1:8010 mit Anlegen, Login, Charakter, Beitritt,
+		Speichern, Verlassen und erneutem Beitritt mit demselben Stand; der Dienst
+		ist danach beendet worden.
+	- Im Editor ohne Play Mode: Händler- und Social-Fenster mit Beispieldaten
+		aufgebaut (Größen, Zeilen, Beschriftungen abgefragt, kein Bild betrachtet);
+		die Portale aller Karten-Prefabs ausgelesen.
+	- Szene und Prefab: `Game.unity` hat zwei neue Wurzelobjekte (VendorHUD,
+		SocialHUD; 138 Zeilen hinzugefügt, keine geändert, 818 Netzwerk-Ids
+		unverändert); `PlayerCharacter.prefab` trägt `PlayerVendor` als letzte
+		Komponente.
+	- Nicht gelaufen: alles im Play Mode. Kein Login im Spiel, kein gespeicherter
+		und wiedergeladener Charakter, kein Handel, kein Ton gehört, kein zweiter
+		Client, kein Build. Server und Client müssen gemeinsam neu gebaut werden
+		(neues Schadens-RPC, neue RPCs für Händler und Online-Liste, Payload
+		`acct1`).
+- 2026-12-03 spät abends (Schlüssel 1134 und 1139 bei Jipples und als Drop,
+	Zeilenpreis fester Ware, `items/_loot_riftstorm.json`, `RIFTSTORM_AUTH_URL`
+	für den Game-Server, Dockerfile, `docker-compose.yaml` und `nginx_default`
+	des Konto-Dienstes, `EnvironmentFile` der Server-Unit): Kompilierung ohne
+	Fehler; 2322 EditMode-Tests, davon 2320 bestanden, 0 fehlgeschlagen, 2 bewusst
+	übersprungene Live-Tests. Nicht gelaufen: Docker-Build und -Start, nginx mit
+	dem neuen Block, certbot, die geänderte Server-Unit auf dem Host, ein Client
+	gegen `https://auth.tolikwebsolutions.de`; kein Play Mode.
 
-Reviewed: 2026-12-02 (Map, NPCs, Chat, Tests, Kampf, Action-Bar, Eingabe, Partikel, Progression, Loot, Start, FLARE-Powers, Parallax; Spieltests nur über Zustandsabfragen im Editor, Sichtprüfung des Inhabers nur für Partikel, Antling-Kampf und Schadenszahlen, siehe Evidenz); 2026-12-01 (Rendering, Bewegung); 2026-11-30 (Bootstrap, Web-Build, HUD-Skalierung, Distribution; übrige Zeilen 2026-11-01)
+Reviewed: 2026-12-03 (spät abends: Kartenzugänge, Konten-Zeile, Tests, Evidenz; davor: PvP, Taschen / Fenster, Talente / Procs / Ränge, Händler / Interaktion, Konten / Speicherung / Online-Liste, Töne, Kartenzugänge, Tests; ohne eigenen Spieltest, siehe Evidenz); 2026-12-02 (Map, NPCs, Chat, Tests, Kampf, Action-Bar, Eingabe, Partikel, Progression, Loot, Start, FLARE-Powers, Parallax; Spieltests nur über Zustandsabfragen im Editor, Sichtprüfung des Inhabers nur für Partikel, Antling-Kampf und Schadenszahlen, siehe Evidenz); 2026-12-01 (Rendering, Bewegung); 2026-11-30 (Bootstrap, Web-Build, HUD-Skalierung, Distribution; übrige Zeilen 2026-11-01)

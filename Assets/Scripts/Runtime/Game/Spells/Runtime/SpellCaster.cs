@@ -380,7 +380,7 @@ namespace Riftstorm.Game.Spells
             {
                 return CastResult.Success;
             }
-            float maxCells = SpellUtils.RangeToCells(spell.Range);
+            float maxCells = SpellUtils.RangeCells(spell, caster);
             float minCells = SpellUtils.RangeToCells(spell.RangeMin);
             float cells = CellMapSpace.CellDistance(target.Position - caster.Position);
             if (cells > maxCells) { return CastResult.OutOfRange; }

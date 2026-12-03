@@ -15,7 +15,7 @@ namespace Riftstorm.Tests
     public sealed class GmAccessTests
     {
         private static readonly string[] s_GameMasterCommands = { "level", "xp", "learn", "points", "give", "weapon", "offhand" };
-        private static readonly string[] s_PlayerCommands = { "help", "1", "2", "inventory", "equip", "unequip" };
+        private static readonly string[] s_PlayerCommands = { "help", "1", "2", "inventory", "equip", "unequip", "who" };
 
         private ConsoleActiveState m_Console;
 
@@ -180,9 +180,21 @@ namespace Riftstorm.Tests
         }
 
         [Test]
-        public void Help_ForAGameMaster_ListsEveryCommand()
+        public void Help_ForAGameMaster_ListsEveryCommandUpToItsLevel()
         {
             string help = CommandHelpText.List(m_Console.Registry.Commands, GmLevel.GameMaster);
+
+            foreach (IConsoleCommand command in m_Console.Registry.Commands)
+            {
+                string line = "\n  " + command.Usage + "  -  " + command.Description;
+                Assert.That(help.Contains(line), Is.EqualTo(command.MinimumLevel <= GmLevel.GameMaster), command.Name);
+            }
+        }
+
+        [Test]
+        public void Help_ForAnAdministrator_ListsEveryCommand()
+        {
+            string help = CommandHelpText.List(m_Console.Registry.Commands, GmLevel.Administrator);
 
             foreach (IConsoleCommand command in m_Console.Registry.Commands)
             {

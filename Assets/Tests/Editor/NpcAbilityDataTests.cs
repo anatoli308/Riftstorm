@@ -11,10 +11,12 @@ using UnityEngine;
 namespace Riftstorm.Tests
 {
     /// <summary>
-    /// Data checks for <c>npc/_templates_riftstorm.json</c>: every row adds abilities to a hostile
-    /// template that had none in the export, names existing spells with slot numbers in the style
-    /// of the export, and no ability hits harder than the bounds below at the template's level
-    /// (not even a critical highest roll kills a player character of that level without spent points).
+    /// Data checks for the ability rows of <c>npc/_templates_riftstorm.json</c>: every such row adds
+    /// abilities to a hostile template that had none in the export, names existing spells with slot
+    /// numbers in the style of the export, and no ability hits harder than the bounds below at the
+    /// template's level (not even a critical highest roll kills a player character of that level
+    /// without spent points). Rows without spells for friendly templates (vendor flag, title) are
+    /// interaction data and checked by the vendor data tests.
     /// </summary>
     public sealed class NpcAbilityDataTests
     {
@@ -39,6 +41,7 @@ namespace Riftstorm.Tests
             string overlayJson = File.ReadAllText(SpellDataOverlay.OverlayPath(tablePath));
             m_Exported = NpcTemplateOverlay.ParseMerged(tableJson, null);
             m_OverlayRows = NpcTemplateOverlay.ParseMerged(overlayJson, null);
+            RemoveInteractionRows(m_OverlayRows, m_Exported);
             m_Merged = NpcTemplateOverlay.ParseMerged(tableJson, overlayJson);
 
             string progressionFolder = Path.Combine(Application.streamingAssetsPath, ProgressionLoader.SubFolder);
@@ -46,6 +49,19 @@ namespace Riftstorm.Tests
                 File.ReadAllText(Path.Combine(progressionFolder, ProgressionLoader.LevelsFileName)), Assert.Fail);
             m_PlayerStart = CharacterStart.FromJson(
                 File.ReadAllText(Path.Combine(progressionFolder, ProgressionLoader.CharacterFileName)), Assert.Fail);
+        }
+
+        /// <summary>Drops the rows that give no spell to a template that is not hostile.</summary>
+        private static void RemoveInteractionRows(Dictionary<int, NpcTemplate> overlayRows, Dictionary<int, NpcTemplate> exported)
+        {
+            foreach (int entry in new List<int>(overlayRows.Keys))
+            {
+                bool hostile = exported.TryGetValue(entry, out NpcTemplate template) && template.Faction == HostileFaction;
+                if (!hostile && !overlayRows[entry].HasCombatSpells)
+                {
+                    overlayRows.Remove(entry);
+                }
+            }
         }
 
         [Test]

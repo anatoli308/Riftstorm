@@ -80,6 +80,11 @@ namespace Riftstorm.Game.Combat
             // zeitlich konsistent. Faellt auf die Konstante zurueck, falls der
             // Spell kein Speed-Feld traegt (Hitscan/Instant).
             SpellTemplate castSpell = SpellCatalogLoader.GetTemplateOrNull(spellEntry);
+            if (castSpell != null && castSpell.Speed <= 0f && SpellMechanicRules.IsAutoAttack(castSpell))
+            {
+                WeaponDefinition weapon = CurrentWeapon;
+                AttackSoundPlayer.PlaySwing(weapon != null ? weapon.Type : WeaponType.None, sourceTransform.position);
+            }
             if (castSpell != null && castSpell.Speed > 0f)
             {
                 float travelMps = SpellUtils.ProjectileSpeedToMps(castSpell.Speed);

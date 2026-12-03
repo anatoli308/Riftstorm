@@ -3,8 +3,8 @@ using UnityEngine;
 namespace Riftstorm.Game.UI
 {
     /// <summary>
-    /// Statischer Service fuer den Hardware-Cursor. Tauscht zwischen Default-
-    /// und Attack-Cursor je nach Hover-Zustand. Texturen + Hotspot stammen aus
+    /// Statischer Service fuer den Hardware-Cursor. Tauscht zwischen Default-,
+    /// Attack- und Interact-Cursor je nach Hover-Zustand. Texturen + Hotspot stammen aus
     /// <see cref="HudConfig"/> (JSON-konfigurierbar) und werden ueber den
     /// <c>TextureManager</c> (via <see cref="HudConfigLoader"/>) aufgeloest.
     /// </summary>
@@ -12,12 +12,11 @@ namespace Riftstorm.Game.UI
     /// <para>
     /// Bewusst statisch: Unitys <see cref="Cursor.SetCursor(Texture2D, Vector2, CursorMode)"/>
     /// ist selbst global. Ein zusaetzliches Singleton-MonoBehaviour wuerde
-    /// keinen Mehrwert bieten. Aufrufer (z. B. <c>PlayerTargetingInput</c>)
-    /// rufen ausschliesslich <see cref="SetAttack(bool)"/> idempotent auf —
-    /// kein Polling.
+    /// keinen Mehrwert bieten. Der Aufrufer (<c>WorldInteractInput</c>)
+    /// ruft ausschliesslich <see cref="Set(CursorKind)"/> idempotent auf.
     /// </para>
     /// <para>
-    /// Lazy Init: Beim ersten <see cref="SetAttack(bool)"/>-Aufruf werden die
+    /// Lazy Init: Beim ersten <see cref="Set(CursorKind)"/>-Aufruf werden die
     /// Texturen geladen. Falls der <c>TextureManager</c> noch nicht im
     /// <c>ServiceLocator</c> sitzt, wird die Init beim naechsten Aufruf
     /// erneut versucht — kein Hard-Fail, kein Timer.
@@ -27,22 +26,27 @@ namespace Riftstorm.Game.UI
     {
         private static Texture2D s_DefaultCursor;
         private static Texture2D s_AttackCursor;
+        private static Texture2D s_InteractCursor;
         private static Vector2 s_Hotspot;
         private static bool s_Initialized;
-        private static bool s_AttackActive;
+        private static CursorKind s_Kind;
+
+        /// <summary>Cursor, der zuletzt verlangt wurde.</summary>
+        public static CursorKind Current => s_Kind;
 
         /// <summary>
-        /// Setzt den Cursor auf Attack- bzw. Default-Variante. Idempotent —
+        /// Setzt den Cursor auf die verlangte Variante. Idempotent —
         /// wiederholte Aufrufe mit gleichem Wert sind kostenfrei.
         /// </summary>
-        public static void SetAttack(bool attack)
+        /// <param name="kind">Verlangte Variante; fehlt ihre Textur, gilt der Default-Cursor.</param>
+        public static void Set(CursorKind kind)
         {
             EnsureInitialized();
-            if (s_AttackActive == attack && s_Initialized)
+            if (s_Kind == kind && s_Initialized)
             {
                 return;
             }
-            s_AttackActive = attack;
+            s_Kind = kind;
             Apply();
         }
 
@@ -57,17 +61,18 @@ namespace Riftstorm.Game.UI
             s_Initialized = false;
             s_DefaultCursor = null;
             s_AttackCursor = null;
+            s_InteractCursor = null;
             EnsureInitialized();
             Apply();
         }
 
         /// <summary>
         /// Setzt den Cursor explizit auf System-Default zurueck (z. B. beim
-        /// Verlassen einer Szene). Folgt nicht dem Attack-State.
+        /// Verlassen einer Szene). Folgt nicht dem zuletzt verlangten Cursor.
         /// </summary>
         public static void ResetToSystem()
         {
-            s_AttackActive = false;
+            s_Kind = CursorKind.Default;
             Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);
         }
 
@@ -80,14 +85,16 @@ namespace Riftstorm.Game.UI
             HudConfig cfg = HudConfigLoader.Load();
             Texture2D defaultSrc = HudConfigLoader.LoadTextureOrNull(cfg.defaultCursorTexture);
             Texture2D attackSrc = HudConfigLoader.LoadTextureOrNull(cfg.attackCursorTexture);
+            Texture2D interactSrc = HudConfigLoader.LoadTextureOrNull(cfg.interactCursorTexture);
 
             float scale = cfg.cursorScale <= 0f ? 1f : cfg.cursorScale;
             s_DefaultCursor = ResizeIfNeeded(defaultSrc, scale);
             s_AttackCursor = ResizeIfNeeded(attackSrc, scale);
+            s_InteractCursor = ResizeIfNeeded(interactSrc, scale);
             s_Hotspot = new Vector2(cfg.cursorHotspotX * scale, cfg.cursorHotspotY * scale);
 
             // Nur als "initialisiert" markieren, wenn mindestens der Default-Cursor
-            // geladen wurde. Sonst beim naechsten SetAttack erneut versuchen
+            // geladen wurde. Sonst beim naechsten Set erneut versuchen
             // (z. B. wenn TextureManager beim ersten Aufruf noch nicht im
             // ServiceLocator registriert war).
             s_Initialized = s_DefaultCursor != null;
@@ -144,7 +151,13 @@ namespace Riftstorm.Game.UI
 
         private static void Apply()
         {
-            Texture2D tex = s_AttackActive ? s_AttackCursor : s_DefaultCursor;
+            Texture2D tex = s_Kind switch
+            {
+                CursorKind.Attack => s_AttackCursor,
+                CursorKind.Interact => s_InteractCursor,
+                _ => s_DefaultCursor,
+            };
+            tex = tex != null ? tex : s_DefaultCursor;
             if (tex == null)
             {
                 // Fallback: System-Cursor verwenden.

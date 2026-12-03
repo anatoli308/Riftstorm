@@ -17,9 +17,11 @@ namespace Riftstorm.Game.Npc
         public static float FallbackRangeCells => NpcTuning.Current.SpellFallbackRangeCells;
 
         /// <summary>Range in cells within which a slot of <paramref name="spell"/> looks for its target.</summary>
-        public static float RangeCells(SpellTemplate spell)
+        /// <param name="spell">Spell of the slot.</param>
+        /// <param name="caster">Casting NPC; its rank scales the range like the server validation does.</param>
+        public static float RangeCells(SpellTemplate spell, ICombatUnit caster)
         {
-            float cells = spell != null ? SpellUtils.RangeToCells(spell.Range) : 0f;
+            float cells = SpellUtils.RangeCells(spell, caster);
             return cells > 0f ? cells : FallbackRangeCells;
         }
 

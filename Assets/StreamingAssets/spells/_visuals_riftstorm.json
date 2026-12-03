@@ -152,8 +152,118 @@
     "aura_kit_ontop": 1033,
     "unit_go_animation": 6
   },
+  "1024": {
+    "entry": 1024,
+    "impact_kit": 1002,
+    "unit_go_animation": 7
+  },
+  "1025": {
+    "entry": 1025,
+    "traveling_kit": 1006,
+    "impact_kit": 1007,
+    "aura_kit_ontop": 1028,
+    "unit_go_animation": 7
+  },
+  "1026": {
+    "entry": 1026,
+    "impact_kit": 1011,
+    "unit_go_animation": 7
+  },
+  "1027": {
+    "entry": 1027,
+    "go_kit": 1032,
+    "unit_go_animation": 6
+  },
+  "1028": {
+    "entry": 1028,
+    "impact_kit": 1029,
+    "unit_go_animation": 7
+  },
+  "1029": {
+    "entry": 1029,
+    "impact_kit": 132,
+    "unit_go_animation": 7
+  },
+  "1030": {
+    "entry": 1030,
+    "traveling_kit": 104,
+    "impact_kit": 103,
+    "unit_go_animation": 2
+  },
+  "1031": {
+    "entry": 1031,
+    "impact_kit": 132,
+    "casting_kit": 1022,
+    "unit_go_animation": 7
+  },
+  "1032": {
+    "entry": 1032,
+    "go_kit": 1027,
+    "aura_kit_ontop": 1028,
+    "unit_go_animation": 6
+  },
+  "1033": {
+    "entry": 1033,
+    "traveling_kit": 1008,
+    "impact_kit": 1009,
+    "unit_go_animation": 7
+  },
   "1107": {
     "entry": 1107,
     "aura_kit_ontop": 1028
+  },
+  "1150": {
+    "entry": 1150,
+    "impact_kit": 1002,
+    "aura_kit_ontop": 1024
+  },
+  "1151": {
+    "entry": 1151,
+    "impact_kit": 1002
+  },
+  "1152": {
+    "entry": 1152,
+    "impact_kit": 1029
+  },
+  "1153": {
+    "entry": 1153,
+    "go_kit": 1027,
+    "aura_kit_ontop": 1028
+  },
+  "1154": {
+    "entry": 1154,
+    "aura_kit_ontop": 1004
+  },
+  "1155": {
+    "entry": 1155,
+    "impact_kit": 1023
+  },
+  "1158": {
+    "entry": 1158,
+    "impact_kit": 1029
+  },
+  "1159": {
+    "entry": 1159,
+    "impact_kit": 1009
+  },
+  "1160": {
+    "entry": 1160,
+    "impact_kit": 1011
+  },
+  "1161": {
+    "entry": 1161,
+    "impact_kit": 1009
+  },
+  "1162": {
+    "entry": 1162,
+    "aura_kit_ontop": 1024
+  },
+  "1163": {
+    "entry": 1163,
+    "aura_kit_ontop": 61
+  },
+  "1164": {
+    "entry": 1164,
+    "aura_kit_ontop": 1004
   }
 }

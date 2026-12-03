@@ -98,6 +98,9 @@ namespace Riftstorm.Game.UI.Inventory
             return Visible && m_BoundInventory != null && m_Grid != null && m_Grid.TryGetSlotAt(panelPosition, out slotIndex);
         }
 
+        /// <summary>Zeigt das Fenster, z. B. wenn ein Haendler-Fenster aufgeht.</summary>
+        public void Open() => ApplyVisibility(true);
+
         /// <summary>Liefert den Taschenplatz unter einer Panel-Position, z. B. dem Ende einer Zieh-Geste; nur bei offenem Fenster.</summary>
         public bool TryGetBagSlotAt(Vector2 panelPosition, out int bagSlot)
         {

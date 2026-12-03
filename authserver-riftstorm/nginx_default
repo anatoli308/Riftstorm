@@ -1,0 +1,121 @@
+# Riftstorm-Bloecke der nginx-Datei des Hosts (/etc/nginx/sites-available/default).
+# Arbeitskopie: auf dem Host in die bestehende Datei uebernehmen und anpassen, nicht
+# die ganze Datei ersetzen (dort liegen auch die anderen Sites).
+#
+# Einrichten:
+#   1. Kontodienst starten: docker compose up -d --build   (siehe docker-compose.yaml)
+#   2. Bloecke einfuegen, dann: nginx -t && systemctl reload nginx
+#   3. certbot --nginx -d auth.tolikwebsolutions.de
+#   4. nginx -t && systemctl reload nginx
+# Vor jedem Neuladen `nginx -t`: eine ungueltige Datei nimmt alle Sites vom Netz.
+#
+# Der Block fuer riftstorm.tolikwebsolutions.de steht hier in der Fassung vor certbot.
+# Liegt er auf dem Host schon mit Zertifikatszeilen, bleibt er dort unveraendert.
+
+# ────────────────────────────────────────────────────────────
+# Riftstorm: Kontodienst (Docker, network_mode host -> 127.0.0.1:8010)
+# Bewusst nur HTTP: `certbot --nginx -d auth.tolikwebsolutions.de`
+# ergaenzt listen 443, die Zertifikatszeilen und den HTTP->HTTPS-Redirect.
+# ────────────────────────────────────────────────────────────
+server {
+    listen 80;
+    listen [::]:80;
+    server_name auth.tolikwebsolutions.de;
+
+    # Spieler-Anfragen sind klein (der Dienst nimmt hoechstens 8 KiB an).
+    client_max_body_size 64k;
+
+    # Spielserver-Routen (Header X-Server-Key) sind von aussen nicht erreichbar:
+    # der Game-Server laeuft auf demselben Host und spricht den Dienst direkt
+    # ueber http://127.0.0.1:8010 an (RIFTSTORM_AUTH_URL in /etc/riftstorm/server.env).
+    location /api/server/ {
+        return 404;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8010;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        # Nur die Adresse, die nginx selbst sieht: das Login-Limit des Dienstes zaehlt
+        # pro Adresse, ein vom Client mitgeschickter X-Forwarded-For darf nicht zaehlen.
+        proxy_set_header X-Forwarded-For   $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 30s;
+    }
+}
+
+# ────────────────────────────────────────────────────────────
+# Riftstorm: Web-Client (statisch) + Game-Server (WebSocket)
+# Bewusst nur HTTP: `certbot --nginx -d riftstorm.tolikwebsolutions.de`
+# ergaenzt listen 443, die Zertifikatszeilen und den HTTP->HTTPS-Redirect.
+# Danach `listen 443 ssl;` auf `listen 443 ssl http2;` aendern (viele kleine Dateien).
+# ────────────────────────────────────────────────────────────
+server {
+    listen 80;
+    listen [::]:80;
+    server_name riftstorm.tolikwebsolutions.de;
+
+    # "current" ist ein Symlink, den riftstorm-deploy pro Release atomar umhaengt.
+    root /opt/riftstorm/current/web;
+    index index.html;
+
+    # Die Tabellen unter StreamingAssets sind mehrere MB JSON.
+    gzip on;
+    gzip_types application/json text/plain;
+    gzip_min_length 1024;
+
+    # Game-Traffic: der Server lauscht nur auf Loopback (ws, Pfad "/"),
+    # der Browser spricht wss://riftstorm.tolikwebsolutions.de/ws.
+    location = /ws {
+        proxy_pass http://127.0.0.1:7777/;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade    $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host       $host;
+        proxy_set_header X-Real-IP  $remote_addr;
+        proxy_read_timeout 1h;
+        proxy_send_timeout 1h;
+        proxy_buffering off;
+    }
+
+    # Unity benennt diese Dateien nach ihrem Inhalts-Hash -> dauerhaft cachen.
+    # add_header wird nicht vererbt, sobald eine Location eigene setzt.
+    location /Build/ {
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+
+        # Release-Builds sind gzip-komprimiert (*.unityweb). Mit Content-Encoding
+        # entpackt der Browser selbst und kompiliert das Wasm beim Streamen.
+        location ~ \.wasm\.unityweb$ {
+            types { }
+            default_type application/wasm;
+            add_header Content-Encoding gzip always;
+            add_header Cache-Control "public, max-age=31536000, immutable" always;
+        }
+        location ~ \.js\.unityweb$ {
+            types { }
+            default_type application/javascript;
+            add_header Content-Encoding gzip always;
+            add_header Cache-Control "public, max-age=31536000, immutable" always;
+        }
+        location ~ \.unityweb$ {
+            types { }
+            default_type application/octet-stream;
+            add_header Content-Encoding gzip always;
+            add_header Cache-Control "public, max-age=31536000, immutable" always;
+        }
+        # Development-Builds sind unkomprimiert.
+        location ~ \.wasm$ {
+            types { }
+            default_type application/wasm;
+            add_header Cache-Control "public, max-age=31536000, immutable" always;
+        }
+    }
+
+    # Alles andere behaelt seinen Namen ueber Releases hinweg -> immer revalidieren.
+    location / {
+        add_header Cache-Control "no-cache" always;
+        try_files $uri $uri/ =404;
+    }
+}

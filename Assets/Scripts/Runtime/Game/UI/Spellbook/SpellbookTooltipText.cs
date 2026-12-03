@@ -28,10 +28,13 @@ namespace Riftstorm.Game.UI.Spellbook
                 return meta;
             }
             int rank = progression.GetSpellRank(spell.Entry);
-            return (rank > 0 ? ProgressionHudText.RankLabel(rank) : NotLearned) + Separator + meta;
+            string state = rank > 0
+                ? ProgressionHudText.RankLabel(rank, progression.GetMaxSpellRank(spell.Entry))
+                : NotLearned;
+            return state + Separator + meta;
         }
 
-        /// <summary>Description with the numbers of the current rank, the next rank line and the action line.</summary>
+        /// <summary>Description with the numbers of the current rank, the changes of the next rank and the action line.</summary>
         /// <param name="spell">Ability of the entry.</param>
         /// <param name="caster">Local player; may be <c>null</c>.</param>
         /// <param name="progression">Progression of the local player; may be <c>null</c>.</param>
@@ -51,12 +54,12 @@ namespace Riftstorm.Game.UI.Spellbook
                 ? progression.CheckRaiseSpellRank(spell.Entry)
                 : progression.CheckLearnSpell(spell.Entry);
 
-            if (isKnown && caster != null && result != ProgressionResult.RankAtMaximum)
+            if (isKnown && caster != null)
             {
-                description = AppendLine(description,
-                    SpellRankPreview.NextRankLine(spell, SpellUtils.BuildContext(caster, spell.Entry)));
+                description = AppendLine(description, SpellRankPreview.NextRankLines(
+                    spell, caster, progression.GetSpellRank(spell.Entry), progression.GetMaxSpellRank(spell.Entry)));
             }
-            return AppendLine(description, ActionLine(isKnown, result));
+            return AppendLine(description, ActionLine(isKnown, result, SpellLearnRules.PoolOf(spell)));
         }
 
         /// <summary>True once the known abilities and points of the player are available on this peer.</summary>
@@ -66,14 +69,14 @@ namespace Riftstorm.Game.UI.Spellbook
         }
 
         /// <summary>Refusal reason in red, or the cost of the available action in gold.</summary>
-        private static string ActionLine(bool isKnown, ProgressionResult result)
+        private static string ActionLine(bool isKnown, ProgressionResult result, SpellPointPool pool)
         {
             if (result != ProgressionResult.Ok)
             {
                 return $"<color={RefusedColor}>{ProgressionResultStrings.Get(result)}</color>";
             }
-            string action = isKnown ? "Raise the rank" : "Learn";
-            return $"<color={AvailableColor}>{action}: {CharacterProgress.SkillPointCost} skill point</color>";
+            string cost = SpellbookSections.CostLine(isKnown, pool, CharacterProgress.SkillPointCost);
+            return $"<color={AvailableColor}>{cost}</color>";
         }
 
         /// <summary>Appends <paramref name="line"/> as its own paragraph; an empty line changes nothing.</summary>

@@ -34,6 +34,9 @@ namespace Riftstorm.Game.Npc
         /// <summary>Anzeigename (DisplayName).</summary>
         [JsonProperty("name")] public string Name { get; set; }
 
+        /// <summary>Titel unter dem Namen, z. B. <c>Alchemist</c>; fehlt bei den meisten Templates.</summary>
+        [JsonProperty("subname")] public string Subname { get; set; }
+
         /// <summary>FK -&gt; <c>npc_models.id</c>. Lookup ueber den <see cref="NpcCatalogLoader"/>.</summary>
         [JsonProperty("model_id")] public int ModelId { get; set; }
 

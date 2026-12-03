@@ -121,7 +121,8 @@ namespace Riftstorm.Game.Progression
 
         /// <summary>
         /// Server: makes the character a fresh level 1 character (starting points, always known
-        /// abilities, full health and mana). Nothing is persisted, so every spawn starts this way.
+        /// abilities, full health and mana). Every spawn starts this way; a saved character
+        /// replaces it afterwards (<see cref="ServerRestoreProgress"/>).
         /// </summary>
         private void ServerStartFreshCharacter()
         {

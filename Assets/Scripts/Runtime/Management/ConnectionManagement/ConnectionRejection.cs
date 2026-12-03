@@ -16,11 +16,21 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
 
         private const string VersionMismatchPrefix = "VersionMismatch:";
         private const string CharacterPrefix = "Character:";
+        private const string AccountPrefix = "Account:";
 
         /// <summary>Reason for a client whose character the server refuses; <paramref name="message"/> is shown to the player.</summary>
         public static string InvalidCharacter(string message)
         {
             return CharacterPrefix + message;
+        }
+
+        /// <summary>
+        /// Reason for a client whose account login the server refuses, or for a guest on a server
+        /// that requires an account; <paramref name="message"/> is shown to the player.
+        /// </summary>
+        public static string Account(string message)
+        {
+            return AccountPrefix + message;
         }
 
         /// <summary>Reason for a client whose build version differs from the server's.</summary>
@@ -32,7 +42,7 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
         /// <summary>
         /// Maps a disconnect reason received while connecting to the status shown to
         /// the player. <paramref name="detail"/> is the server version for a version
-        /// mismatch, the message for a refused character, otherwise <c>null</c>.
+        /// mismatch, the message for a refused character or account login, otherwise <c>null</c>.
         /// </summary>
         public static ConnectStatus ToStatus(string reason, out string detail)
         {
@@ -50,6 +60,11 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
             {
                 detail = reason[CharacterPrefix.Length..];
                 return ConnectStatus.CharacterRejected;
+            }
+            if (reason.StartsWith(AccountPrefix, StringComparison.Ordinal))
+            {
+                detail = reason[AccountPrefix.Length..];
+                return ConnectStatus.AccountRejected;
             }
             // A client too old to send a version is outdated as well.
             if (reason == InvalidRequest)

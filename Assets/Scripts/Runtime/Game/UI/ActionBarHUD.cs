@@ -334,8 +334,9 @@ namespace Riftstorm.Game.UI
             }
             ICombatUnit caster = m_Updater.Caster;
             int rank = m_BoundProgression != null ? m_BoundProgression.GetSpellRank(spell.Entry) : 0;
+            int highestRank = m_BoundProgression != null ? m_BoundProgression.GetMaxSpellRank(spell.Entry) : 0;
             m_Tooltip.Show(
-                ActionBarTooltipText.AbilityName(spell.Name, spell.Entry, rank),
+                ActionBarTooltipText.AbilityName(spell.Name, spell.Entry, rank, highestRank),
                 ActionBarTooltipText.WithKey(TooltipPanel.BuildSpellMeta(spell, caster), key),
                 TooltipPanel.GetSpellDescription(spell, caster),
                 view.Root.worldBound,

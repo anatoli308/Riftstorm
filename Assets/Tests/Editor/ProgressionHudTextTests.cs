@@ -1,11 +1,9 @@
 using NUnit.Framework;
-using Riftstorm.Game.Spells;
 using Riftstorm.Game.UI;
-using Riftstorm.Game.UI.Spellbook;
 
 namespace Riftstorm.Tests
 {
-    /// <summary>Texts and fill values of the progression HUD and the next-rank line of the spellbook tooltip.</summary>
+    /// <summary>Texts and fill values of the progression HUD.</summary>
     public sealed class ProgressionHudTextTests
     {
         // ---- Experience bar -------------------------------------------------------
@@ -63,10 +61,18 @@ namespace Riftstorm.Tests
         // ---- Points and ranks -----------------------------------------------------
 
         [Test]
-        public void AKnownAbilityShowsItsRankAndAnUnknownOneNothing()
+        public void AKnownAbilityShowsItsRankOfTheHighestRankAndAnUnknownOneNothing()
         {
-            Assert.That(ProgressionHudText.RankLabel(2), Is.EqualTo("Rank 2"));
-            Assert.That(ProgressionHudText.RankLabel(0), Is.Empty);
+            Assert.That(ProgressionHudText.RankLabel(2, 10), Is.EqualTo("Rank 2/10"));
+            Assert.That(ProgressionHudText.RankLabel(20, 20), Is.EqualTo("Rank 20/20"));
+            Assert.That(ProgressionHudText.RankLabel(0, 10), Is.Empty);
+        }
+
+        [Test]
+        public void AnAbilityWithoutRanksShowsOnlyItsRank()
+        {
+            Assert.That(ProgressionHudText.RankLabel(1, 1), Is.EqualTo("Rank 1"));
+            Assert.That(ProgressionHudText.RankLabel(1, 0), Is.EqualTo("Rank 1"));
         }
 
         [Test]
@@ -81,55 +87,6 @@ namespace Riftstorm.Tests
         public void TheUnspentPointsHintIsEmptyWhenEverythingIsSpent()
         {
             Assert.That(ProgressionHudText.UnspentPointsHint(0, 0, "C", "P"), Is.Empty);
-        }
-
-        // ---- Next rank line -------------------------------------------------------
-
-        [Test]
-        public void TheNextRankLineShowsTheEffectValueOfTheNextRank()
-        {
-            SpellTemplate spell = new()
-            {
-                Entry = 960,
-                Effect1 = SpellEffect.Heal,
-                Effect1Data1 = 10,
-                Effect1ScaleFormula = "value+(splvl*3)",
-            };
-
-            string line = SpellRankPreview.NextRankLine(spell, new SpellFormulaContext(clvl: 5, splvl: 2));
-
-            Assert.That(line, Is.EqualTo("Next rank: 19 (now 16)"));
-        }
-
-        [Test]
-        public void TheNextRankLineFallsBackToTheDuration()
-        {
-            SpellTemplate spell = new()
-            {
-                Entry = 961,
-                Effect1 = SpellEffect.Heal,
-                Effect1Data1 = 10,
-                Duration = 0,
-                DurationFormula = "800+(splvl*200)",
-            };
-
-            string line = SpellRankPreview.NextRankLine(spell, new SpellFormulaContext(clvl: 5, splvl: 1));
-
-            Assert.That(line, Is.EqualTo("Next rank: 1.2 sec (now 1 sec)"));
-        }
-
-        [Test]
-        public void TheNextRankLineIsEmptyWhenTheRankChangesNothing()
-        {
-            SpellTemplate spell = new()
-            {
-                Entry = 962,
-                Effect1 = SpellEffect.Heal,
-                Effect1Data1 = 10,
-            };
-
-            Assert.That(SpellRankPreview.NextRankLine(spell, new SpellFormulaContext(clvl: 5, splvl: 1)), Is.Empty);
-            Assert.That(SpellRankPreview.NextRankLine(null, new SpellFormulaContext(clvl: 5, splvl: 1)), Is.Empty);
         }
     }
 }

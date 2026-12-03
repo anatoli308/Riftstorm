@@ -29,6 +29,16 @@ namespace Riftstorm.Management.SoundManagement
         /// <summary>Ein One-Shot, dessen Clip spaeter als nach dieser Zeit fertig laedt, wird verworfen.</summary>
         private const float MaxPlayDelaySeconds = 0.75f;
 
+        /// <summary>Abstand zur Bildmitte in Welt-Einheiten, bis zu dem ein One-Shot volle Lautstaerke hat.</summary>
+        private const float FullVolumeDistance = 6f;
+
+        /// <summary>Abstand zur Bildmitte in Welt-Einheiten, ab dem ein One-Shot nicht mehr zu hoeren ist.</summary>
+        private const float SilentDistance = 30f;
+
+        private const float OneShotCleanupMarginSeconds = 0.1f;
+
+        private AudioListener m_Listener;
+
         private static readonly string[] s_SupportedExtensions = { ".ogg", ".wav", ".mp3", ".aif", ".aiff" };
 
         private readonly SoundRegistry m_Registry = new();
@@ -70,7 +80,10 @@ namespace Riftstorm.Management.SoundManagement
 
         /// <summary>
         /// Spielt einen 3D-One-Shot an <paramref name="position"/>, sobald der Clip
-        /// geladen ist. Stilles No-Op, wenn der Sound unbekannt ist oder zu spaet fertig wird.
+        /// geladen ist. Die Lautstaerke folgt dem Abstand zur Bildmitte in der Spielebene
+        /// (voll bis <see cref="FullVolumeDistance"/>, still ab <see cref="SilentDistance"/>).
+        /// Stilles No-Op, wenn der Sound unbekannt ist, zu spaet fertig wird oder kein
+        /// AudioListener existiert (Dedicated Server).
         /// </summary>
         public async void PlayAtPoint(string fileName, Vector3 position)
         {
@@ -78,8 +91,34 @@ namespace Riftstorm.Management.SoundManagement
             AudioClip clip = await LoadClipAsync(fileName);
             if (clip != null && Time.realtimeSinceStartup - requestedAt <= MaxPlayDelaySeconds)
             {
-                AudioSource.PlayClipAtPoint(clip, position);
+                PlayOneShot(clip, position);
             }
+        }
+
+        private void PlayOneShot(AudioClip clip, Vector3 position)
+        {
+            if (m_Listener == null)
+            {
+                m_Listener = UnityEngine.Object.FindFirstObjectByType<AudioListener>();
+                if (m_Listener == null)
+                {
+                    return;
+                }
+            }
+            // Der Listener sitzt an der Kamera weit vor der Spielebene; ohne diese Zeile waere jeder Ton fern und leise.
+            position.z = m_Listener.transform.position.z;
+
+            GameObject host = new("OneShotAudio");
+            host.transform.position = position;
+            AudioSource source = host.AddComponent<AudioSource>();
+            source.clip = clip;
+            source.spatialBlend = 1f;
+            source.dopplerLevel = 0f;
+            source.rolloffMode = AudioRolloffMode.Linear;
+            source.minDistance = FullVolumeDistance;
+            source.maxDistance = SilentDistance;
+            source.Play();
+            UnityEngine.Object.Destroy(host, clip.length + OneShotCleanupMarginSeconds);
         }
 
         /// <summary>Liefert das Daten-Objekt (inkl. Pfad/Source), wenn der Clip geladen ist.</summary>

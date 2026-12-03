@@ -212,3 +212,89 @@
 .status-label.status-success {
     color: rgb(120, 210, 140);
 }
+
+/* ---- Account screens (built from code: Assets/Scripts/Runtime/Metagame/Accounts) ---- */
+
+.secondary-button:disabled {
+    color: rgb(80, 88, 104);
+}
+
+.service-status {
+    margin-top: 6px;
+    font-size: 11px;
+    color: rgb(120, 130, 148);
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+.character-list {
+    max-height: 232px;
+    margin-bottom: 6px;
+}
+
+.character-row {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    height: 40px;
+    margin-bottom: 4px;
+    padding-left: 12px;
+    padding-right: 12px;
+    background-color: rgb(12, 14, 20);
+    border-width: 1px;
+    border-color: rgb(48, 54, 66);
+}
+
+.character-row:hover {
+    border-color: rgb(90, 150, 240);
+}
+
+.character-row.selected {
+    background-color: rgb(34, 60, 104);
+    border-color: rgb(70, 130, 220);
+}
+
+.character-name {
+    font-size: 14px;
+    -unity-font-style: bold;
+    color: rgb(230, 236, 245);
+}
+
+.character-details {
+    font-size: 11px;
+    color: rgb(140, 150, 168);
+}
+
+.list-hint {
+    font-size: 11px;
+    color: rgb(120, 130, 148);
+    white-space: normal;
+}
+
+.button-row {
+    flex-direction: row;
+}
+
+.button-row > .secondary-button {
+    flex-grow: 1;
+    flex-basis: 0;
+    letter-spacing: 1px;
+}
+
+.danger-button {
+    color: rgb(232, 96, 96);
+}
+
+.confirm-box {
+    margin-top: 8px;
+    padding: 10px;
+    border-width: 1px;
+    border-color: rgb(232, 96, 96);
+}
+
+.confirm-question {
+    margin-bottom: 6px;
+    font-size: 11px;
+    color: rgb(230, 236, 245);
+    white-space: normal;
+}

@@ -10,8 +10,11 @@ namespace Riftstorm.Gameplay.Progression
     /// </summary>
     public sealed class ProgressionRules
     {
-        /// <summary>Highest rank the spell formulas support.</summary>
-        public const int HighestSupportedSpellRank = 10;
+        /// <summary>
+        /// Technical ceiling of every spell rank: limits the global maximum (<see cref="MaxSpellRank"/>)
+        /// and the <c>max_rank</c> of a single spell.
+        /// </summary>
+        public const int HighestSupportedSpellRank = 100;
 
         private static readonly string[] s_DefaultSpendableStats = { "strength", "agility", "willpower", "intelligence", "courage", "fortitude" };
         private static readonly int[] s_DefaultAlwaysKnownSpells = { 81, 82, 245, 273 };
@@ -47,8 +50,11 @@ namespace Riftstorm.Gameplay.Progression
         /// <summary>Talent points of a new character.</summary>
         public int StartingTalentPoints { get; }
 
-        /// <summary>Highest rank an ability can be raised to.</summary>
+        /// <summary>Highest rank of an ability without an own <c>max_rank</c>.</summary>
         public int MaxSpellRank { get; }
+
+        /// <summary>Rank steps of abilities without own <c>rank_*</c> keys.</summary>
+        public RankScalingRules RankScaling { get; }
 
         /// <summary>Abilities every character knows at rank 1.</summary>
         public IReadOnlyList<int> AlwaysKnownSpells => m_AlwaysKnownSpells;
@@ -110,6 +116,17 @@ namespace Riftstorm.Gameplay.Progression
         }
 
         /// <summary>
+        /// Highest rank of a spell with the template value <paramref name="maxRank"/>: its own value, which
+        /// may lie above <see cref="MaxSpellRank"/>, up to <see cref="HighestSupportedSpellRank"/>;
+        /// 0 = <see cref="MaxSpellRank"/>.
+        /// </summary>
+        /// <param name="maxRank">Value of <c>max_rank</c> of the spell.</param>
+        public int HighestRank(int maxRank)
+        {
+            return maxRank > 0 ? Math.Min(maxRank, HighestSupportedSpellRank) : MaxSpellRank;
+        }
+
+        /// <summary>
         /// Reads the rules from <paramref name="json"/>, reports missing, invalid and unknown keys
         /// through <paramref name="warn"/> and keeps the default for each of them.
         /// </summary>
@@ -137,6 +154,7 @@ namespace Riftstorm.Gameplay.Progression
             MaxSpellRank = source.Int(root, "max_spell_rank", 10, 1, HighestSupportedSpellRank);
             ReadSpendableStats(source);
             m_AlwaysKnownSpells = source.IntList(root, "always_known_spells", s_DefaultAlwaysKnownSpells, 1);
+            RankScaling = new RankScalingRules(source);
 
             GreyLevelDifference = source.Int("experience", "grey_level_difference", 10, 1);
             PenaltyPerLevelBelow = source.Float("experience", "penalty_per_level_below", 0.1f, 0f);

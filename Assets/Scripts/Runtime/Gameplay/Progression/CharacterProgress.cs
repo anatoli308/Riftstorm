@@ -268,7 +268,7 @@ namespace Riftstorm.Gameplay.Progression
         /// <param name="spellEntry">Entry of the spell.</param>
         /// <param name="hasRanks">Whether the spell can be levelled up.</param>
         /// <param name="pool">Pool that pays.</param>
-        /// <param name="maxRank">Highest rank of this spell; 0 or above the rules' maximum = the rules' maximum.</param>
+        /// <param name="maxRank">Value of <c>max_rank</c> of this spell; 0 = the rules' maximum (<see cref="HighestRank"/>).</param>
         public ProgressionResult CheckRaiseSpellRank(
             int spellEntry, bool hasRanks, SpellPointPool pool = SpellPointPool.Skill, int maxRank = 0)
         {
@@ -309,11 +309,11 @@ namespace Riftstorm.Gameplay.Progression
             return result;
         }
 
-        /// <summary>Highest rank of a spell with the template value <paramref name="maxRank"/> (0 = no own limit).</summary>
-        /// <param name="maxRank">Value of <c>max_rank</c> of the spell.</param>
+        /// <summary>Highest rank of a spell with the template value <paramref name="maxRank"/>, see <see cref="ProgressionRules.HighestRank"/>.</summary>
+        /// <param name="maxRank">Value of <c>max_rank</c> of the spell; 0 = the rules' maximum.</param>
         public int HighestRank(int maxRank)
         {
-            return maxRank > 0 ? System.Math.Min(maxRank, m_Rules.MaxSpellRank) : m_Rules.MaxSpellRank;
+            return m_Rules.HighestRank(maxRank);
         }
 
         private ProgressionResult CheckPool(SpellPointPool pool)
@@ -350,7 +350,7 @@ namespace Riftstorm.Gameplay.Progression
             return true;
         }
 
-        /// <summary>Overwrites level, experience and points with a replicated state (client mirror).</summary>
+        /// <summary>Overwrites level, experience and points with a replicated or saved state (client mirror, <see cref="SnapshotProgress"/>).</summary>
         public void RestoreScalars(int level, int experience, int statPoints, int skillPoints, int talentPoints = 0)
         {
             Level = System.Math.Clamp(level, 1, m_Tables.MaxLevel);
@@ -360,19 +360,19 @@ namespace Riftstorm.Gameplay.Progression
             TalentPoints = System.Math.Max(0, talentPoints);
         }
 
-        /// <summary>Overwrites the points spent on <paramref name="stat"/> with a replicated value (client mirror).</summary>
+        /// <summary>Overwrites the points spent on <paramref name="stat"/> with a replicated or saved value (client mirror, <see cref="SnapshotProgress"/>).</summary>
         public void RestoreSpentPoints(PrimaryStat stat, int points)
         {
             m_SpentPoints[(int)stat] = System.Math.Max(0, points);
         }
 
-        /// <summary>Forgets all abilities before a replicated list is restored (client mirror).</summary>
+        /// <summary>Forgets all abilities before a replicated or saved list is restored (client mirror, <see cref="SnapshotProgress"/>).</summary>
         public void ClearSpells()
         {
             m_SpellRanks.Clear();
         }
 
-        /// <summary>Sets the rank of an ability from a replicated list (client mirror).</summary>
+        /// <summary>Sets the rank of an ability from a replicated or saved list (client mirror, <see cref="SnapshotProgress"/>).</summary>
         public void RestoreSpell(int spellEntry, int rank)
         {
             m_SpellRanks[spellEntry] = System.Math.Max(1, rank);

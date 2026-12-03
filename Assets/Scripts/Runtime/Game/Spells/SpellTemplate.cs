@@ -342,6 +342,12 @@ namespace Riftstorm.Game.Spells
         /// <summary>Lazy-Cache fuer <see cref="GetProc(int)"/>, Index = Slot - 1.</summary>
         [JsonIgnore] private SpellProcData[] m_ProcCache;
 
+        /// <summary>Lazy-Cache fuer <see cref="RankSteps"/>.</summary>
+        [JsonIgnore] private SpellRankSteps m_RankStepsCache;
+
+        /// <summary>Eigene Rang-Schritte des Spells (<c>rank_*</c>-Felder); <see cref="SpellRankSteps.None"/> ohne solche Felder.</summary>
+        [JsonIgnore] public SpellRankSteps RankSteps => m_RankStepsCache ??= SpellRankSteps.Read(this);
+
         /// <summary>
         /// Proc-Daten des Slots <paramref name="oneBasedIndex"/> (<c>effectN_proc_*</c>); die
         /// Standardwerte fuer einen Slot ohne solche Felder.
@@ -363,6 +369,19 @@ namespace Riftstorm.Game.Spells
                 return true;
             }
             value = 0;
+            return false;
+        }
+
+        /// <summary>Liest ein nicht gemapptes Zahlen-Feld; <c>false</c>, wenn das Feld fehlt oder keine Zahl ist.</summary>
+        internal bool TryReadExtraFloat(string key, out float value)
+        {
+            if (m_ExtraData != null && m_ExtraData.TryGetValue(key, out JToken token) && token != null
+                && (token.Type == JTokenType.Integer || token.Type == JTokenType.Float))
+            {
+                value = token.Value<float>();
+                return true;
+            }
+            value = 0f;
             return false;
         }
 

@@ -13,7 +13,7 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
             // Build-Version und Charakterwahl als Approval-Payload an den Server &#252;bertragen.
             // NetworkConfig.ConnectionData ist der NGO-Standardkanal f&#252;r solche Pre-Connect-Metadaten
             // und wird in der ApprovalCheck-Callback des Servers als request.Payload geliefert.
-            Manager.NetworkManager.NetworkConfig.ConnectionData = ConnectionPayload.Encode(Application.version, Manager.PendingCharacter);
+            Manager.NetworkManager.NetworkConfig.ConnectionData = ConnectionPayload.Encode(Application.version, Manager.PendingLogin);
 
             bool started = Manager.NetworkManager.StartClient();
             if (!started)

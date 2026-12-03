@@ -117,6 +117,12 @@
     "spell_1_interval": 1500,
     "spell_1_cooldown": 12000
   },
+  "116": {
+    "subname": "Cloth & Leather Armor Merchant"
+  },
+  "188": {
+    "npc_flags": 7
+  },
   "243": {
     "spell_1_id": 1016,
     "spell_1_chance": 15,

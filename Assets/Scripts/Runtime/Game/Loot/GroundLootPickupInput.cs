@@ -42,6 +42,43 @@ namespace Riftstorm.Game.Loot
             m_View = view;
         }
 
+        /// <summary>Picks loot up the way a left click on it does: at once within range, else after walking there.</summary>
+        /// <param name="lootId">Id of the entry in <see cref="GroundLoot"/>.</param>
+        internal void Interact(uint lootId)
+        {
+            if (m_View != null && m_Player != null && lootId != 0)
+            {
+                HandleClick(lootId);
+            }
+        }
+
+        /// <summary>Nearest visible loot within the pickup range that the player may pick up.</summary>
+        /// <param name="lootId">Id of the entry; 0 when there is none.</param>
+        /// <param name="distanceCells">Its distance in map cells.</param>
+        internal bool TryFindNearestInRange(out uint lootId, out float distanceCells)
+        {
+            lootId = 0;
+            distanceCells = float.MaxValue;
+            if (m_View == null || m_Player == null)
+            {
+                return false;
+            }
+            IReadOnlyList<GroundLootVisual> visible = m_View.Visible;
+            float range = DropRules.Current.PickupRangeCells;
+            for (int index = 0; index < visible.Count; index++)
+            {
+                GroundLootVisual visual = visible[index];
+                float distance = DistanceCells(visual.Entry.Position);
+                if (visual.IsResting && distance <= range && distance < distanceCells
+                    && m_View.Loot.MayPickUp(visual.Entry, m_Player.OwnerClientId))
+                {
+                    lootId = visual.Id;
+                    distanceCells = distance;
+                }
+            }
+            return lootId != 0;
+        }
+
         private void OnDisable()
         {
             HoveredId = 0;

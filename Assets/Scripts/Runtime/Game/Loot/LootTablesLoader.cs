@@ -14,16 +14,22 @@ namespace Riftstorm.Game.Loot
     /// Builds the <see cref="LootTables"/> from the shipped files once per process (lazy static
     /// cache, pattern of <see cref="ItemCatalogLoader"/>): generated gear from the item templates,
     /// <c>items/_material_chance_armor.json</c>, <c>items/_material_chance_weapon.json</c>,
-    /// <c>items/_potions_worldloot.json</c>, <c>items/_loot.json</c> and
+    /// <c>items/_potions_worldloot.json</c>, <c>items/_loot.json</c> with the optional Riftstorm
+    /// rows of <c>items/_loot_riftstorm.json</c> (added, never replacing) and
     /// <c>npc/_models_junkloot.json</c>. Rows that name an item without template are left out.
     /// </summary>
     public static class LootTablesLoader
     {
+        /// <summary>File name of the exported custom loot rows.</summary>
+        public const string CustomLootFile = "_loot.json";
+
+        /// <summary>File name of the Riftstorm custom loot rows; the export stays re-creatable.</summary>
+        public const string CustomLootOverlayFile = "_loot_riftstorm.json";
+
         private const string LogTag = nameof(LootTablesLoader);
         private const string ArmorChanceFile = "_material_chance_armor.json";
         private const string WeaponChanceFile = "_material_chance_weapon.json";
         private const string PotionsFile = "_potions_worldloot.json";
-        private const string CustomLootFile = "_loot.json";
         private const string JunkFile = "_models_junkloot.json";
 
         private static LootTables s_Tables;
@@ -69,7 +75,14 @@ namespace Riftstorm.Game.Loot
                     tables.AddJunk(Int(row, "model_id"), item);
                 }
             }
-            foreach (JObject row in ReadRows(ItemCatalogLoader.SubFolder, CustomLootFile))
+            AddCustomRows(tables, templates, ReadRows(ItemCatalogLoader.SubFolder, CustomLootFile));
+            AddCustomRows(tables, templates, ReadRows(ItemCatalogLoader.SubFolder, CustomLootOverlayFile, optional: true));
+            return tables;
+        }
+
+        private static void AddCustomRows(LootTables tables, IReadOnlyDictionary<int, ItemTemplate> templates, List<JObject> rows)
+        {
+            foreach (JObject row in rows)
             {
                 int item = Int(row, "item");
                 bool hasCondition = Int(row, "condition1") != 0 || Int(row, "condition2") != 0;
@@ -79,17 +92,19 @@ namespace Riftstorm.Game.Loot
                     tables.AddCustomRow(Int(row, "lootId"), lootRow, hasCondition);
                 }
             }
-            return tables;
         }
 
         /// <summary>Rows of a file that is either a list of objects or an object of objects.</summary>
-        private static List<JObject> ReadRows(string subFolder, string fileName)
+        private static List<JObject> ReadRows(string subFolder, string fileName, bool optional = false)
         {
             List<JObject> rows = new();
             string path = Path.Combine(Application.streamingAssetsPath, subFolder, fileName);
             if (!RuntimeContent.FileExists(path))
             {
-                Debug.LogWarning($"[{LogTag}] {path} is missing; that part of the loot stays empty.");
+                if (!optional)
+                {
+                    Debug.LogWarning($"[{LogTag}] {path} is missing; that part of the loot stays empty.");
+                }
                 return rows;
             }
             try

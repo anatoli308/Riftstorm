@@ -78,8 +78,8 @@ namespace Riftstorm.Game.Combat
         /// (Blink/Boden-AoE). Wird vom Client-seitigen Ground-Target-Picker
         /// aufgerufen, sobald der Spieler eine Reticle-Position bestaetigt hat
         /// (LMB). Range/LoS werden serverseitig validiert; ein zu weit gesetzter
-        /// Punkt wird im SpellExecutor auf <see cref="SpellTemplate.Range"/>
-        /// geclampt.
+        /// Punkt wird im SpellExecutor auf die Reichweite des Casters
+        /// (<see cref="SpellUtils.RangeCells(SpellTemplate, ICombatUnit)"/>) geclampt.
         /// </summary>
         /// <param name="spellEntry">Numerischer Entry aus <c>spells/_templates.json</c>.</param>
         /// <param name="worldDestination">Welt-Koordinate des Boden-Zielpunkts.</param>
@@ -320,7 +320,7 @@ namespace Riftstorm.Game.Combat
                 dir.z = 0f;
                 if (dir.sqrMagnitude < 0.0001f) { dir = caster.Forward; dir.z = 0f; }
                 if (dir.sqrMagnitude < 0.0001f) { dir = Vector3.down; }
-                groundPoint = ServerProjectile.SkillshotEndPoint(origin, dir, spell);
+                groundPoint = ServerProjectile.SkillshotEndPoint(origin, dir, spell, caster);
                 hasGroundPoint = true;
                 groundDurationMs = 0;
             }

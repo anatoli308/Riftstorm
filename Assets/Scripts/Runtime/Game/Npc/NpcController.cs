@@ -503,7 +503,7 @@ namespace Riftstorm.Game.Npc
             float fallbackCadence = rangedSpellId == NpcAttackStanceRules.RangedAutoAttackSpellId
                 ? tuning.RangedWeaponIntervalSeconds
                 : tuning.GlobalCooldownSeconds;
-            m_Ranged.Configure(rangedSpell, NpcAttackStanceRules.CadenceSeconds(tpl.RangedSpeed, fallbackCadence));
+            m_Ranged.Configure(rangedSpell, NpcAttackStanceRules.CadenceSeconds(tpl.RangedSpeed, fallbackCadence), m_Stats);
 
             IReadOnlyList<NpcSpellSlotData> slots = tpl.SpellSlots;
             m_SpellSchedule.Configure(slots);

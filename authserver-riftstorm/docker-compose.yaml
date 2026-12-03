@@ -1,0 +1,50 @@
+# Riftstorm account service behind nginx (auth.tolikwebsolutions.de, see nginx_default).
+#
+# First start (in this folder on the host):
+#   cp .env.example .env        then put a long random RIFTSTORM_SERVER_KEY into .env
+#   docker compose up -d --build
+#
+# Daily use:
+#   docker compose logs -f                      follow the log
+#   docker compose up -d --build                after an update of this folder
+#   docker compose exec account-service python -m riftstorm_auth.admin list-accounts
+#   docker compose exec account-service python -m riftstorm_auth.admin set-gm <username> <0..3>
+#
+# Backup of the accounts while the service runs (SQLite online backup, then copy it out):
+#   docker compose exec account-service python -c "import sqlite3; s=sqlite3.connect('/data/riftstorm_accounts.sqlite3'); d=sqlite3.connect('/data/backup.sqlite3'); s.backup(d); d.close(); s.close()"
+#   docker compose cp account-service:/data/backup.sqlite3 ./riftstorm_accounts.backup.sqlite3
+#
+# The game server (systemd service riftstorm-server on the same host) needs the same key and
+# talks to the service directly: /etc/riftstorm/server.env with
+#   RIFTSTORM_SERVER_KEY=<the key from .env>
+#   RIFTSTORM_AUTH_URL=http://127.0.0.1:8010
+
+services:
+  account-service:
+    build: .
+    image: riftstorm-account-service
+    container_name: riftstorm_account_service
+    restart: unless-stopped
+    # Host network like the SoF auth service: the service listens on 127.0.0.1:8010 of the
+    # host only. nginx and the game server reach it there, nothing else does. It also keeps
+    # requests arriving from 127.0.0.1, the only address whose X-Forwarded-For is trusted
+    # (login rate limit per player address).
+    network_mode: host
+    environment:
+      RIFTSTORM_AUTH_HOST: 127.0.0.1
+      RIFTSTORM_AUTH_PORT: 8010
+      RIFTSTORM_AUTH_DB: /data/riftstorm_accounts.sqlite3
+      RIFTSTORM_SERVER_KEY: ${RIFTSTORM_SERVER_KEY:?Set RIFTSTORM_SERVER_KEY in .env (see .env.example)}
+      # Origin of the browser client; desktop clients need no CORS.
+      RIFTSTORM_AUTH_CORS_ORIGINS: ${RIFTSTORM_AUTH_CORS_ORIGINS:-https://riftstorm.tolikwebsolutions.de}
+    volumes:
+      - account_data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  account_data:

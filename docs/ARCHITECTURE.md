@@ -74,11 +74,15 @@ Charakternamen, weil es keine Konten gibt. Befehlstabelle und Dateiformat:
 
 Balance-Zahlen liegen in StreamingAssets, nicht im Code: `combat/formulas.json`,
 `npc/_scaling.json`, `progression/*.json`, `items/_drop_rules.json`,
-`items/_rarity.json`, `items/_base_stats.json`. Statische
+`items/_rarity.json`, `items/_base_stats.json`, `items/_inventory.json`,
+`combat/pvp.json`, `combat/_attack_sounds.json`, `npc/_vendor_rules.json`,
+`network/_accounts.json`. Statische
 Loader lesen sie vor der ersten Szene über RuntimeContent (im Browser nach dem
 Boot-Preload) in unveränderliche Einstellungen mit einem Zugriffspunkt
 (`CombatTuning.Current`, `NpcTuning.Current`, `ProgressionRules.Current`,
-`CharacterStart.Current`, `DropRules.Current`, `RarityTiers.Current`); reine
+`CharacterStart.Current`, `DropRules.Current`, `RarityTiers.Current`,
+`InventorySettings.Current`, `PvpSettings.Current`, `AttackSounds.Current`,
+`VendorSettings.Current`, `AccountSettings.Current`); reine
 Regeln und Tests berühren keine Datei.
 [TuningJson](../Assets/Scripts/Runtime/Core/Configuration/TuningJson.cs) liest
 das gemeinsame Format. Die reinen Progression-Regeln und ihr Loader liegen in der
@@ -90,12 +94,20 @@ Overlay-Dateien daneben und werden beim Laden nach Schlüssel ergänzt oder
 ersetzt ([SpellDataOverlay](../Assets/Scripts/Runtime/Gameplay/Combat/Spells/SpellDataOverlay.cs),
 [NpcTemplateOverlay](../Assets/Scripts/Runtime/Game/Npc/NpcTemplateOverlay.cs)):
 `spells/_templates_riftstorm.json`, `_visuals_riftstorm.json`,
-`_visual_kits_riftstorm.json` und `npc/_templates_riftstorm.json`. Spell- und
+`_visual_kits_riftstorm.json` und `npc/_templates_riftstorm.json`; ebenso die
+Händlerware (`npc/_vendor_static_riftstorm.json`,
+`_vendor_random_riftstorm.json`) und seit 2026-12-03 die Loot-Zeilen
+(`items/_loot_riftstorm.json`, nur ergänzend). Spell- und
 Kit-Ids 1000..1999 sind für Riftstorm reserviert. Dasselbe gilt für Affixe:
 `items/_affixes_riftstorm.json` mit Einträgen ab 100000 wird aus einem Skript
-erzeugt ([Progression und Items](PROGRESSION_AND_ITEMS.md)). Stand 2026-12-02: 23
-Fähigkeiten (1001..1023), 80 Affixe und 25 NPC-Teilzeilen; nur zwei dieser
-NPC-Templates (Antipede 97, Fasthorn 91) stehen auf einer Karte.
+erzeugt ([Progression und Items](PROGRESSION_AND_ITEMS.md)). Stand 2026-12-03: 33
+Fähigkeiten (1001..1033), 44 Talente (1100..1145) mit 17 von Procs gewirkten
+Spells, sechs Taschen im Item-Overlay, 80 Affixe und 25 NPC-Teilzeilen; nur zwei dieser
+NPC-Templates (Antipede 97, Fasthorn 91) stehen auf einer Karte. Der
+Boot-Preload des Browsers erfasst `combat/pvp.json` namentlich und
+`items/_inventory.json` über die Regel für `_*.json`
+(`ApplicationEntryPoint.IsBootContent`); in einem Web-Build geladen wurde beides
+nicht ([Web-Build](WEB_BUILD.md)).
 
 [StatCatalog](../Assets/Scripts/Runtime/Game/Combat/StatCatalog.cs) ist die
 einzige Beschreibung jedes Stats: Name, Gruppe (Attributes, Offense, Defense,
@@ -106,6 +118,21 @@ Namens-Switch an anderer Stelle gibt es nicht. Ein neuer Stat braucht den
 ([Kampf](COMBAT.md)).
 
 ## Abhängigkeiten
+
+Seit 2026-12-03 liegen die Teile, die Verbindungsaufbau und Spiel gemeinsam
+brauchen, in Core: `Core/Accounts` (Einstellungen, HTTP-Client des
+Konto-Dienstes über UnityWebRequest, Sitzungen, Speicher-Warteschlange,
+`ServerAccounts`) und `Core/Characters` (Speicherstand und sein JSON-Format).
+Die Freigabe einer Verbindung entscheidet `ServerConnectionApproval` in
+Management; das Erfassen und Anwenden eines Speicherstands
+(`CharacterPersistence`, `CharacterStartFlow`) und der `ServerAccountHost`, der
+auf dem Server tickt und speichert, liegen in Game; Login und Charakterauswahl
+(`AccountFlow`) in Metagame. Der Konto-Dienst selbst ist ein eigener
+Python-Prozess im Ordner `authserver-riftstorm` und kein Teil des Unity-Projekts
+([Progression und Items](PROGRESSION_AND_ITEMS.md)). Clients erreichen ihn über
+`auth_url`; der Game-Server kann mit `RIFTSTORM_AUTH_URL` eine eigene Adresse
+nennen (`ServerAuthUrl`), damit die Routen unter `/api/server/` nur auf dem Host
+selbst erreichbar sein müssen ([Distribution](DISTRIBUTION.md)).
 
 Die Assemblies trennen Core, Gameplay, Management, ApplicationLifecycle, Networking,
 Game und Metagame. Gameplay referenziert Core für den Content-Zugriff, aber weder
@@ -381,8 +408,9 @@ Browser und Standalone.
 
 ### Action-Bars Und Spellbook
 
-Zwei Bars: unten elf Slots (`actionbar.slot1..11`, Vorgabe 1 bis 0 und rechte
-Maustaste), am rechten Rand zwölf Slots (`actionbar.right1..12`, ohne
+Zwei Bars: unten zwölf Slots (`actionbar.slot1..12`, Vorgabe 1 bis 0, rechte
+Maustaste und für den zwölften Slot am linken Ende die mittlere Maustaste), am
+rechten Rand zwölf Slots (`actionbar.right1..12`, ohne
 Vorgabe-Taste; abschaltbar über „Show right action bar“, ihre Tasten und Inhalte
 bleiben). Ein Slot ist ein `ActionSlotRef` (Bar, Index) und hält einen
 `ActionSlotContent`: eine Fähigkeit oder ein Item-Template.
@@ -596,4 +624,4 @@ Dieser Überblick basiert auf den genannten Ownern, Asmdefs und dem Szenenfluss.
 Er ist kein semantischer Komplettaudit aller Combat-, Auth- oder Backend-Pfade.
 Offene und verifizierte Zustände: [Projektstatus](PROJECT_STATUS.md).
 
-Reviewed: 2026-12-02 (Start und Charakter, Zugriffsstufen, datengetriebene Regeln, Stat-Katalog, NPC-Aufbau, Steuerung, Eingabe-Aktionen, Escape-Kette und Spielmenü, Action-Bars, Spellbook, HUD-Klicksperre, Spell-Ausführung und -Grafik, Partikel, Schadenszahlen, Parallax; außerdem Karten, NPC-Sichtbarkeit, Overlay, Regionskanal); 2026-12-01 (Renderpipeline und Frame-Pacing); 2026-11-30 (Bootstrap, Assemblies, Transport und HUD-Skalierung; übrige Abschnitte 2026-11-01)
+Reviewed: 2026-12-03 (Regeldateien, Overlay-Bestand samt Händler- und Loot-Overlay, Adresse des Konto-Dienstes für den Game-Server, Slot-Zahl der unteren Action-Bar, Absatz zu Konten und Speicherstand; PvP-, Taschen-, Fenster-, Händler- und Social-Komponenten, die Aktionen Interact (F) und Social (O) und der Interact-Cursor sind hier nicht beschrieben, siehe Kampf und Progression); 2026-12-02 (Start und Charakter, Zugriffsstufen, datengetriebene Regeln, Stat-Katalog, NPC-Aufbau, Steuerung, Eingabe-Aktionen, Escape-Kette und Spielmenü, Action-Bars, Spellbook, HUD-Klicksperre, Spell-Ausführung und -Grafik, Partikel, Schadenszahlen, Parallax; außerdem Karten, NPC-Sichtbarkeit, Overlay, Regionskanal); 2026-12-01 (Renderpipeline und Frame-Pacing); 2026-11-30 (Bootstrap, Assemblies, Transport und HUD-Skalierung; übrige Abschnitte 2026-11-01)

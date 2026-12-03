@@ -1,0 +1,21 @@
+{
+  "_comment": "Account service settings, read by the game server and by every client. NEVER put the server key into this file: it ships to all clients. The game server reads the key from the environment variable RIFTSTORM_SERVER_KEY. The defaults in code (AccountSettings) are identical to this file.",
+
+  "_auth_url": "Base URL of the account service (authserver-riftstorm), without a trailing slash. Use https behind a reverse proxy; plain http only on the same machine.",
+  "auth_url": "http://127.0.0.1:8010",
+
+  "_guest_logins": "The one guest rule. true: a client that sends no account login connects as before (character from the creation form, fresh level 1, never saved). false: the server refuses such clients; only characters of the account service may play. A client that sends an account login is always checked by the account service, whatever this switch says.",
+  "guest_logins": true,
+
+  "_server_name": "Name this game server reports to the account service (1 to 64 characters).",
+  "server_name": "Riftstorm",
+
+  "_save_interval_seconds": "Seconds between two automatic saves of the same account character.",
+  "save_interval_seconds": 120,
+
+  "_presence_interval_seconds": "Seconds between two reports of the online account characters. Must stay below the presence lifetime of the account service (90).",
+  "presence_interval_seconds": 30,
+
+  "_request_timeout_seconds": "Seconds after which a request to the account service counts as failed.",
+  "request_timeout_seconds": 10
+}

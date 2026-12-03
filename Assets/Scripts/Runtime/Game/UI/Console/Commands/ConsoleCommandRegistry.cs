@@ -214,6 +214,8 @@ namespace Riftstorm.Game.UI.Console.Commands
             registry.Register(new LearnCommand());
             registry.Register(new PointsCommand());
             registry.Register(new PvpCommand());
+            registry.Register(new WhoCommand());
+            registry.Register(new SaveAllCommand());
         }
     }
 }

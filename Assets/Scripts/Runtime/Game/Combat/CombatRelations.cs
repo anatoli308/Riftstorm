@@ -6,14 +6,27 @@ namespace Riftstorm.Game.Combat
     /// <summary>
     /// The one place that decides how two combat units relate: who may harm whom and who is a
     /// valid friendly target. Server validation, area and projectile filters, the action bar and
-    /// Tab targeting all ask here. Two players follow <see cref="PvpRules"/>; every other pair is
-    /// decided by faction (same faction = friendly, different = hostile).
+    /// Tab targeting all ask here. Two players follow <see cref="PvpRules"/>; a player and an NPC
+    /// follow <see cref="IsHostileToPlayers"/>; two NPCs are decided by faction (same faction =
+    /// friendly, different = hostile).
     /// </summary>
     public static class CombatRelations
     {
         /// <summary>
+        /// The one rule between players and NPCs: an NPC of the player faction or of the friendly
+        /// faction (townsfolk, vendors) is no enemy of players; every other faction (neutral
+        /// creatures, hostile monsters) is. Such a pair may harm each other exactly when this is true.
+        /// </summary>
+        /// <param name="npcFactionId">Faction of the NPC (<see cref="UnitFaction"/>).</param>
+        public static bool IsHostileToPlayers(int npcFactionId)
+        {
+            return npcFactionId != (int)UnitFaction.PlayerDefault && npcFactionId != (int)UnitFaction.Friendly;
+        }
+
+        /// <summary>
         /// True when <paramref name="attacker"/> may harm <paramref name="target"/> with a deliberate
-        /// attack: units of different factions, or a flagged player for another player.
+        /// attack: a flagged player for another player, an NPC that is hostile to players for a
+        /// player and the other way round, NPCs of different factions among themselves.
         /// </summary>
         /// <param name="attacker">Unit that attacks.</param>
         /// <param name="target">Unit that would be harmed.</param>
@@ -27,13 +40,18 @@ namespace Riftstorm.Game.Combat
             {
                 return PvpRules.MayHarm(false, target.IsPvpFlagged);
             }
+            if (attacker.IsPlayer != target.IsPlayer)
+            {
+                return IsHostileToPlayers(attacker.IsPlayer ? target.FactionId : attacker.FactionId);
+            }
             return attacker.FactionId != target.FactionId;
         }
 
         /// <summary>
         /// True when <paramref name="target"/> is a valid friendly target of <paramref name="source"/>:
         /// the unit itself, a unit of the same faction, or any other player (also a flagged one,
-        /// who can be helped as well as attacked).
+        /// who can be helped as well as attacked). A townsperson of the friendly faction is neither
+        /// an enemy nor a friendly target of a player.
         /// </summary>
         /// <param name="source">Unit that helps.</param>
         /// <param name="target">Unit that would be helped.</param>

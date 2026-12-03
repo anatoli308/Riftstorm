@@ -47,8 +47,14 @@ namespace Tolik.Riftstorm.Runtime.Metagame
             PlayerPrefs.SetString(NameKey, model.Character.Name ?? string.Empty);
             PlayerPrefs.SetInt(GenderKey, model.Character.Gender);
             PlayerPrefs.SetInt(HeadKey, model.Character.Head);
-            PlayerPrefs.SetString(AddressKey, model.ServerAddress ?? string.Empty);
-            PlayerPrefs.SetInt(PortKey, model.ServerPort);
+            SaveServer(model.ServerAddress, model.ServerPort);
+        }
+
+        /// <summary>Stores the game server alone; the account screens have no character choice to remember here.</summary>
+        public static void SaveServer(string address, ushort port)
+        {
+            PlayerPrefs.SetString(AddressKey, address ?? string.Empty);
+            PlayerPrefs.SetInt(PortKey, port);
             PlayerPrefs.Save();
         }
     }

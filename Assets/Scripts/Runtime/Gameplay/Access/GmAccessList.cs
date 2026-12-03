@@ -7,8 +7,9 @@ namespace Riftstorm.Gameplay.Access
 {
     /// <summary>
     /// Access levels of the server's <c>gm.json</c>: a default level and levels per character
-    /// name (letter case is ignored). There are no accounts yet, so a level is only as
-    /// trustworthy as the name: whoever connects with a listed name first gets its level.
+    /// name (letter case is ignored). A guest's level is only as trustworthy as its name: whoever
+    /// connects with a listed name first gets its level. An account character also gets the level
+    /// of its account (<see cref="LevelOf(string, GmLevel)"/>).
     /// </summary>
     public sealed class GmAccessList
     {
@@ -51,6 +52,18 @@ namespace Riftstorm.Gameplay.Access
                 return level;
             }
             return DefaultLevel;
+        }
+
+        /// <summary>
+        /// Level of an account character: the higher of the list's level for its name and the
+        /// level of its account at the account service.
+        /// </summary>
+        /// <param name="characterName">Character name, looked up as in <see cref="LevelOf(string)"/>.</param>
+        /// <param name="accountLevel">Access level of the account; <see cref="GmLevel.Player"/> for a guest.</param>
+        public GmLevel LevelOf(string characterName, GmLevel accountLevel)
+        {
+            GmLevel listed = LevelOf(characterName);
+            return listed >= accountLevel ? listed : accountLevel;
         }
 
         /// <summary>

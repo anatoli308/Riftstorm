@@ -4,6 +4,8 @@ using Riftstorm.Game.Items;
 using Riftstorm.Game.Loot;
 using Riftstorm.Game.Progression;
 using Riftstorm.Game.Spells;
+using Riftstorm.Game.UI.Vendors;
+using Riftstorm.Game.Vendors;
 using Riftstorm.Gameplay.Combat;
 using Tolik.Riftstorm.Runtime.ApplicationLifecycle;
 using Unity.Netcode;
@@ -20,6 +22,7 @@ namespace Riftstorm.Game.UI
         private readonly ItemTooltipContext m_Context = new();
         private PlayerProgression m_Progression;
         private UnitStats m_Caster;
+        private PlayerVendor m_Vendor;
 
         /// <summary>Creates the source with the shipped colour table and catalogs.</summary>
         public ItemTooltipSource()
@@ -34,20 +37,25 @@ namespace Riftstorm.Game.UI
         /// <param name="quality">Value of <see cref="ItemTemplate.Quality"/>.</param>
         public static Color QualityColor(int quality) => LootConfigLoader.Load().QualityColor(quality);
 
-        /// <summary>Takes level, class and spell numbers from <paramref name="player"/>.</summary>
+        /// <summary>Takes level, class, spell numbers and the vendor trade from <paramref name="player"/>.</summary>
         /// <param name="player">Local player object; <c>null</c> unbinds.</param>
         public void Bind(NetworkObject player)
         {
             m_Progression = player != null ? player.GetComponent<PlayerProgression>() : null;
             m_Caster = player != null ? player.GetComponent<UnitStats>() : null;
+            m_Vendor = player != null ? player.GetComponent<PlayerVendor>() : null;
         }
 
-        /// <summary>Shows the tooltip of <paramref name="instance"/> next to <paramref name="anchor"/>; hides it for an unknown item.</summary>
+        /// <summary>
+        /// Shows the tooltip of <paramref name="instance"/> next to <paramref name="anchor"/>; hides it for an unknown item.
+        /// While the player trades with a vendor the last line is what the vendor pays for the stack.
+        /// </summary>
         /// <param name="panel">Tooltip overlay of the HUD.</param>
         /// <param name="instance">Item instance to describe.</param>
         /// <param name="count">Pieces in the stack.</param>
         /// <param name="anchor">World bound of the hovered element.</param>
-        public void Show(TooltipPanel panel, in ItemInstance instance, int count, Rect anchor)
+        /// <param name="priceLine">Last line instead of the sell value, e.g. the price of a vendor's offer; <c>null</c> for an item the player owns.</param>
+        public void Show(TooltipPanel panel, in ItemInstance instance, int count, Rect anchor, string priceLine = null)
         {
             if (panel == null)
             {
@@ -60,8 +68,18 @@ namespace Riftstorm.Game.UI
                 return;
             }
             m_Context.PlayerLevel = m_Progression != null ? m_Progression.Level : int.MaxValue;
+            m_Context.PriceLine = priceLine ?? SellLineOrNull(template, instance, count);
             ItemTooltipContent content = ItemTooltipText.Build(template, instance, count, m_Context);
             panel.Show(content.Name, content.Meta, content.Description, anchor, TooltipPlacement.Above);
+        }
+
+        private string SellLineOrNull(ItemTemplate template, in ItemInstance instance, int count)
+        {
+            if (m_Vendor == null || !m_Vendor.Session.IsOpen)
+            {
+                return null;
+            }
+            return VendorHudText.SellLine(VendorPrices.SellPrice(template, instance, Mathf.Max(1, count), VendorSettings.Current));
         }
 
         private string UseDescription(int spellEntry)

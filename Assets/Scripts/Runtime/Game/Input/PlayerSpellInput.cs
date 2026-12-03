@@ -63,6 +63,7 @@ namespace Riftstorm.Game.Input
         private readonly List<ActionSlotRef> m_ChangedSlots = new(ActionBarLoadout.TotalSlotCount);
         private PlayerInventory m_Inventory;
         private PlayerItemActions m_ItemActions;
+        private UnitStats m_Stats;
         private Func<int, InventoryItem> m_InventorySlotAt;
         private Func<ActionSlotContent, bool> m_IsContentUsable;
         private Func<int, bool> m_KnownSpellFilter;
@@ -127,6 +128,7 @@ namespace Riftstorm.Game.Input
             }
             m_Inventory = GetComponentInParent<PlayerInventory>();
             m_ItemActions = GetComponentInParent<PlayerItemActions>();
+            m_Stats = GetComponentInParent<UnitStats>();
             m_InventorySlotAt = InventorySlotAt;
             m_IsContentUsable = IsContentUsable;
             m_Loadout.SetAbilities(ActionBarId.Bottom, m_SlotSpellEntries);
@@ -273,8 +275,8 @@ namespace Riftstorm.Game.Input
             }
             m_GroundPicker.BeginPick(
                 spellEntry,
-                SpellUtils.RangeToCells(spell.Range),
-                SpellTargetResolver.DestinationAreaRadiusCells(spell),
+                SpellUtils.RangeCells(spell, m_Stats),
+                SpellTargetResolver.DestinationAreaRadiusCells(spell, m_Stats),
                 onConfirmed: worldDestination =>
                 {
                     if (m_Combat != null)

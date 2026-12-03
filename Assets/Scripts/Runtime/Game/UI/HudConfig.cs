@@ -99,6 +99,8 @@ namespace Riftstorm.Game.UI
         public string defaultCursorTexture = "interface/cursor";
         /// <summary>Attack-Cursor-Textur (wird gesetzt, sobald ein anderer Spieler / eine andere Einheit gehovert wird).</summary>
         public string attackCursorTexture = "interface/cursor_attack";
+        /// <summary>Interact-Cursor-Textur (Haendler oder Loot unter der Maus).</summary>
+        public string interactCursorTexture = "interface/cursor_interact";
         /// <summary>Cursor-Hotspot X in Pixeln (relativ zur Cursor-Textur, 0 = links).</summary>
         public float cursorHotspotX = 0f;
         /// <summary>Cursor-Hotspot Y in Pixeln (relativ zur Cursor-Textur, 0 = oben).</summary>

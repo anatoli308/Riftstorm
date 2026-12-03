@@ -76,6 +76,7 @@ namespace Riftstorm.Game.Spells
             }
             AuraType auraType = (AuraType)eff.Data1;
             bool isProc = auraType == AuraType.Proc;
+            int rank = SpellRankRules.RankOf(caster, spell.Entry);
             return new AuraEffect
             {
                 Slot = eff.Index,
@@ -87,7 +88,8 @@ namespace Riftstorm.Game.Spells
                 PerStackValue = baseValue,
                 PeriodicIntervalMs = spell.Interval,
                 ProcType = isProc ? (ProcType)eff.Data3 : ProcType.None,
-                Proc = isProc ? spell.GetProc(eff.Index) : SpellProcData.None,
+                Proc = isProc ? spell.GetProc(eff.Index).AtRank(spell, rank) : SpellProcData.None,
+                SourceRank = rank,
             };
         }
     }

@@ -87,6 +87,7 @@ Auf dem Host liegt:
 /opt/riftstorm/current                                       Symlink auf das aktive Release
 /usr/local/bin/riftstorm-deploy                              Deploy-Skript
 /etc/systemd/system/riftstorm-server.service                 Game-Server, Benutzer riftstorm
+/etc/riftstorm/server.env                                    Schlüssel und Adresse des Konto-Dienstes (von Hand, nur root)
 ```
 
 Einmalig (und nach Änderungen an den Dateien unter
@@ -122,8 +123,8 @@ readlink /opt/riftstorm/current                 welches Release aktiv ist
 ### nginx
 
 Der Server-Block für `riftstorm.tolikwebsolutions.de` wird von Hand gepflegt, in
-derselben nginx-Datei wie die übrigen Sites des Hosts (Arbeitskopie:
-`backup_nginx_default` im authserver-Repository). Er liefert
+derselben nginx-Datei wie die übrigen Sites des Hosts (Arbeitskopie der beiden
+Riftstorm-Blöcke: `authserver-riftstorm/nginx_default`). Er liefert
 `/opt/riftstorm/current/web` aus und leitet `/ws` an den Game-Server weiter:
 
 - `/Build/`: von Unity nach Inhalts-Hash benannt, dauerhaft cachebar. Für
@@ -147,6 +148,56 @@ Ein Client, der von einer HTTPS-Seite geladen wurde, verbindet sich mit
 Adresse und Port sind im Connect-Screen entsprechend vorbelegt. Von einer
 HTTP-Seite (lokaler Test) bleibt es bei `ws://adresse:port/`.
 
+## Konto-Dienst
+
+Stand 2026-12-03: die Dateien liegen im Ordner `authserver-riftstorm`, gebaut,
+gestartet oder auf dem Host eingerichtet wurde nichts davon. Was der Dienst tut,
+steht in [Progression und Items](PROGRESSION_AND_ITEMS.md).
+
+```text
+Dockerfile             Python 3.13, Benutzer ohne root, SQLite unter /data
+docker-compose.yaml    Dienst account-service, network_mode host, Volume account_data
+.env.example           Vorlage für .env (RIFTSTORM_SERVER_KEY, CORS-Origin)
+nginx_default          Server-Blöcke für auth. und riftstorm.tolikwebsolutions.de
+```
+
+Der Dienst lauscht nur auf `127.0.0.1:8010` des Hosts (Host-Netz wie der
+Auth-Dienst des anderen Projekts). Spieler erreichen ihn über nginx unter
+`https://auth.tolikwebsolutions.de`; der Game-Server spricht ihn direkt über
+Loopback an. Der nginx-Block beantwortet `/api/server/` deshalb mit 404: die
+Routen mit dem Server-Schlüssel sind von außen nicht erreichbar.
+
+Einrichten auf dem Host:
+
+1. Ordner `authserver-riftstorm` auf den Host kopieren, dort `.env` aus
+   `.env.example` anlegen und `RIFTSTORM_SERVER_KEY` setzen (mindestens 16
+   Zeichen, z. B. `openssl rand -hex 32`). `.env` wird von git ignoriert.
+2. `docker compose up -d --build`; `docker compose logs -f` zeigt den Start.
+3. Den Block für `auth.tolikwebsolutions.de` aus `nginx_default` in die
+   nginx-Datei des Hosts übernehmen, `nginx -t`, neu laden, dann
+   `certbot --nginx -d auth.tolikwebsolutions.de`.
+4. `/etc/riftstorm/server.env` anlegen (root, `chmod 600`) mit
+   `RIFTSTORM_SERVER_KEY=<derselbe Schlüssel>` und
+   `RIFTSTORM_AUTH_URL=http://127.0.0.1:8010`. Die Service-Unit liest die Datei
+   über `EnvironmentFile`; nach einer Änderung der Unit
+   `python Tools/Distribution/install_host.py` und
+   `systemctl restart riftstorm-server`.
+5. Für den Release-Build in
+   [network/_accounts.json](../Assets/StreamingAssets/network/_accounts.json)
+   `auth_url` auf `https://auth.tolikwebsolutions.de` setzen; `guest_logins`
+   false lässt nur noch Konten zu.
+
+Zu Schritt 5: die Datei gilt für Editor und Build zugleich. Mit der
+öffentlichen Adresse spricht auch der Editor den Dienst auf dem Host an, und
+der Test `Settings_ShippedFileEqualsTheDefaultsInCode` schlägt fehl, weil er
+Datei und Code-Vorgaben vergleicht. Eine eigene Einstellung nur für
+Release-Builds gibt es nicht.
+
+Der Browser-Client ruft den Dienst von `https://riftstorm.tolikwebsolutions.de`
+aus auf; diese Origin steht als `RIFTSTORM_AUTH_CORS_ORIGINS` in der
+Compose-Datei. Die Konten liegen im Docker-Volume `account_data`; Befehle für
+Sicherung, GM-Stufe und Kontoliste stehen im Kopf von `docker-compose.yaml`.
+
 ## Grenzen
 
 - Die MinIO-Zugangsdaten sind die des Root-Benutzers der MinIO-Instanz. Ein eigener
@@ -157,9 +208,14 @@ HTTP-Seite (lokaler Test) bleibt es bei `ws://adresse:port/`.
   und keinen Zustand, der den Neustart überlebt.
 - Offene Browser-Tabs behalten den alten Client und werden nach dem Wechsel mit
   dem Hinweis auf die Versionen abgelehnt, bis die Seite neu geladen wird.
+- Konto-Dienst: kein Docker-Build und kein Start gelaufen, der nginx-Block ist
+  ungetestet, eine automatische Sicherung der Konten gibt es nicht. Ohne
+  `/etc/riftstorm/server.env` lehnt der Game-Server Konto-Logins ab; ohne
+  `RIFTSTORM_AUTH_URL` ginge er über die öffentliche Adresse und liefe in das
+  404 von nginx.
 
 ## Nachweis
 
 Siehe [Projektstatus](PROJECT_STATUS.md) für den geprüften Umfang.
 
-Reviewed: 2026-11-30
+Reviewed: 2026-12-03 (Abschnitt Konto-Dienst und Fundort der nginx-Arbeitskopie; nichts davon auf dem Host ausgeführt); 2026-11-30

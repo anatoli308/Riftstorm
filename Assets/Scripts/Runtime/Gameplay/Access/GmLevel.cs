@@ -71,6 +71,9 @@ namespace Riftstorm.Gameplay.Access
         /// <summary>Sets the off-hand without an item.</summary>
         public const string Offhand = "offhand";
 
+        /// <summary>Saves every account character of the server now.</summary>
+        public const string SaveAll = "saveall";
+
         private static readonly (string Command, GmLevel Level)[] s_MinimumLevels =
         {
             (Level, GmLevel.GameMaster),
@@ -80,6 +83,7 @@ namespace Riftstorm.Gameplay.Access
             (Give, GmLevel.GameMaster),
             (Weapon, GmLevel.GameMaster),
             (Offhand, GmLevel.GameMaster),
+            (SaveAll, GmLevel.Administrator),
         };
 
         /// <summary>Lowest level that may use <paramref name="command"/>; <see cref="GmLevel.Player"/> for an unlisted one.</summary>

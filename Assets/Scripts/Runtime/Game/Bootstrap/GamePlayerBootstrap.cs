@@ -8,6 +8,7 @@ using Riftstorm.Game.Input;
 using Riftstorm.Game.Items;
 using Riftstorm.Game.Movement;
 using Riftstorm.Game.Parallax;
+using Riftstorm.Game.Persistence;
 using Riftstorm.Game.Player;
 using Riftstorm.Game.Progression;
 using Riftstorm.Game.Sprites;
@@ -24,9 +25,10 @@ namespace Riftstorm.Game.Bootstrap
     /// <c>PlayerCharacter</c>-NetworkObject auf und verdrahtet sie mit dem
     /// <see cref="PlayerMovement"/>, das selbst direkt am Prefab-Root sitzt.
     /// Geschlecht und Kopf kommen aus <see cref="PlayerIdentity"/>, die Ordner und
-    /// Kopf-Atlanten aus <see cref="CharacterAppearance"/>. Auf dem Server wird der
-    /// frisch gespawnte Spieler ausserdem zum frischen Level-1-Charakter mit Startausruestung
-    /// (<see cref="FreshCharacterSetup"/>).
+    /// Kopf-Atlanten aus <see cref="CharacterAppearance"/>. Auf dem Server startet der
+    /// frisch gespawnte Spieler ausserdem seinen Charakter: aus dem fuer seinen Client hinterlegten
+    /// Snapshot (<see cref="PendingCharacterSnapshots"/>), sonst als frischer Level-1-Charakter mit
+    /// Startausruestung (<see cref="CharacterStartFlow"/>).
     /// Auf einem reinen Dedicated Server werden weder Sprites noch Kamera erzeugt,
     /// auf Remote-Clients zwar Sprites (damit man andere Spieler sieht), aber
     /// keine Kamera. Nur der Owner-Client bekommt die Topdown-Kamera angehängt.
@@ -68,7 +70,9 @@ namespace Riftstorm.Game.Bootstrap
             TryGetComponent(out m_Identity);
             if (IsServer)
             {
-                FreshCharacterSetup.ServerApply(gameObject, m_Identity != null ? m_Identity.ServerCharacter : CharacterChoice.Default);
+                PendingCharacterSnapshots.TryTake(OwnerClientId, out CharacterSnapshot snapshot);
+                CharacterStartFlow.ServerStart(gameObject, m_Identity != null ? m_Identity.ServerCharacter : CharacterChoice.Default, snapshot,
+                    ServerAccountHost.AccessLevelOf(OwnerClientId));
             }
 
             // Auf einem Dedicated Server haben wir keinen Renderer — Sprites/Kamera
@@ -91,6 +95,15 @@ namespace Riftstorm.Game.Bootstrap
                 m_Identity.AppearanceChanged += RebuildVisuals;
             }
             _ = BuildVisualsAsync(m_BuildVersion);
+        }
+
+        /// <summary>Server: meldet den Spieler ab, solange alle seine Komponenten ihren Stand noch halten.</summary>
+        public override void OnNetworkPreDespawn()
+        {
+            if (IsServer)
+            {
+                CharacterStartFlow.ServerNotifyLeaving(gameObject);
+            }
         }
 
         /// <inheritdoc/>

@@ -1,0 +1,72 @@
+{
+    "_comment": [
+        "Interaction and trade with NPC vendors. Keys starting with '_' are comments. A missing or invalid value keeps",
+        "the default in code (Riftstorm.Game.Vendors.VendorSettings) and logs one warning.",
+        "Server and clients must ship the same file: the server rolls stock and validates with it, clients show prices.",
+        "Goods: _vendor_static.json (fixed, unlimited) and _vendor_random.json (rolled gear) are the unchanged export;",
+        "Riftstorm rows live in _vendor_static_riftstorm.json and _vendor_random_riftstorm.json (same form, entries",
+        "100000 and above add rows, an existing entry replaces the exported row)."
+    ],
+
+    "interaction": {
+        "_comment": "Ranges in map cells. The client refuses beyond interact_range_cells ('You are too far away.'); the server allows server_range_tolerance_cells more because positions differ by latency.",
+        "interact_range_cells": 4,
+        "server_range_tolerance_cells": 1
+    },
+
+    "stock": {
+        "_comment": [
+            "Rolled stock: one item per random row, at most max_random_slots per vendor; the kinds of rows of an NPC (equip",
+            "type, weapon type, armor preference, price factor) take turns, so every kind he sells is shown.",
+            "The stock of a vendor is rolled from a seed per buyer level, shared by all players of that level and replaced",
+            "every restock_seconds; a bought item is gone until then.",
+            "Item level: rows without a level band (min_level = max_level = 0, the merchants of the export) follow the",
+            "buyer: level - level_band_below .. level + level_band_above, inside min_item_level..max_item_level.",
+            "Rows with a band keep it unless banded_rows_follow_buyer is true."
+        ],
+        "restock_seconds": 600,
+        "max_random_slots": 24,
+        "level_band_below": 2,
+        "level_band_above": 1,
+        "banded_rows_follow_buyer": false,
+        "min_item_level": 1,
+        "max_item_level": 25
+    },
+
+    "quality": {
+        "_comment": "Quality of a rolled item: the row's chances in percent are tried from the best down: purple_chance -> quality 6 (legendary), gold_chance -> 5 (epic), blue_chance -> 4 (rare), green_chance -> 3 (magic), else 2 (normal). Each chance is multiplied by its factor here first.",
+        "green_chance_factor": 1.0,
+        "blue_chance_factor": 1.0,
+        "gold_chance_factor": 1.0,
+        "purple_chance_factor": 1.0
+    },
+
+    "prices": {
+        "_comment": [
+            "Sell value of one piece = sell_price of the item x (1 + affix_value_percent/100 x rolled modifiers);",
+            "items without sell_price are worth unpriced_value_per_level x item level x quality (0 = cannot be sold).",
+            "A vendor pays sell value x sell_price_factor x count, rounded down, at least 1 for anything of value.",
+            "A vendor asks sell value x buy_cost_ratio of the item (original rule), rounded up; items without a ratio and",
+            "all items when use_item_buy_cost_ratio is false use buy_price_multiplier. A random row can raise the price",
+            "with its own price_factor (the gambler); a fixed row can name its own 'price' per piece, which replaces the",
+            "rule for buying only (selling still follows the sell value)."
+        ],
+        "use_item_buy_cost_ratio": true,
+        "buy_price_multiplier": 4.0,
+        "sell_price_factor": 1.0,
+        "affix_value_percent": 10.0,
+        "unpriced_value_per_level": 0.0
+    },
+
+    "buyback": {
+        "_comment": "Number of sold items a player can buy back at the price he was paid; kept until he logs out. 0 switches buy-back off.",
+        "slots": 12
+    },
+
+    "armor_preference": {
+        "_comment": "armor_type values of the item templates that an armor_preference of a random row accepts: 1 = cloth, 2 = heavy, 3 = light (Riftstorm rows). Materials: 1 shirt, 2-4 leather, 5-8 chain, 9-11 plate, 12-15 vestments.",
+        "cloth": [1, 12, 13, 14, 15],
+        "heavy": [5, 6, 7, 8, 9, 10, 11],
+        "light": [2, 3, 4]
+    }
+}

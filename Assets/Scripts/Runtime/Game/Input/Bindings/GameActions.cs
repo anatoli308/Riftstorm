@@ -46,6 +46,8 @@ namespace Riftstorm.Game.Input
         /// <summary>Left click in the world: select a unit, pick loot up, confirm a ground target.</summary>
         public static readonly GameAction WorldSelect = Add(new("world.select", "Select / Interact", InputCategory.Targeting,
             new InputChord(MouseInput.Left), rebind: RebindRule.Fixed));
+        /// <summary>Talk to the vendor or pick up the loot under the cursor, else the current target, else the nearest one in reach.</summary>
+        public static readonly GameAction Interact = Add(new("world.interact", "Interact", InputCategory.Targeting, new InputChord(Key.F)));
 
         /// <summary>Open or close the character window.</summary>
         public static readonly GameAction ToggleCharacter = Add(new("ui.toggleCharacter", "Character", InputCategory.Interface, new InputChord(Key.C)));
@@ -55,6 +57,8 @@ namespace Riftstorm.Game.Input
         public static readonly GameAction ToggleSpellbook = Add(new("ui.toggleSpellbook", "Spellbook", InputCategory.Interface, new InputChord(Key.P)));
         /// <summary>Open or close the PvP panel.</summary>
         public static readonly GameAction TogglePvp = Add(new("ui.togglePvp", "PvP", InputCategory.Interface, new InputChord(Key.H)));
+        /// <summary>Open or close the social window (who is online).</summary>
+        public static readonly GameAction ToggleSocial = Add(new("ui.toggleSocial", "Social", InputCategory.Interface, new InputChord(Key.O)));
         /// <summary>Cancel what is open or selected, else open the game menu (<see cref="EscapeChain"/>).</summary>
         public static readonly GameAction Menu = Add(new("ui.menu", "Cancel / Game Menu", InputCategory.Interface, new InputChord(Key.Escape),
             rebind: RebindRule.PrimaryFixed, worksWhileTyping: true, worksInMenu: true));

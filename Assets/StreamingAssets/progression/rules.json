@@ -1,12 +1,12 @@
 {
   "_comment": "Rules of character progression. Keys starting with '_' are documentation. A missing or invalid value keeps the default in code (ProgressionRules) and logs one warning.",
 
-  "_comment_points": "Points a character gets for every level gained and the highest rank an ability can reach (a rank is also capped by the character level). The points of a new character are in character.json.",
+  "_comment_points": "Points a character gets for every level gained and the highest rank of an ability without an own max_rank in the spell data (1..100; a rank is also capped by the character level). The points of a new character are in character.json.",
   "stat_points_per_level": 5,
   "skill_points_per_level": 1,
   "max_spell_rank": 10,
 
-  "_comment_talent_points": "Second point pool: talents (passive abilities, abilities_tab 2 in the spell data) are learned and ranked with talent points instead of skill points. A talent's highest rank is its max_rank (spell data), never above max_spell_rank.",
+  "_comment_talent_points": "Second point pool: talents (passive abilities, abilities_tab 2 in the spell data) are learned and ranked with talent points instead of skill points. The highest rank of a talent or ability is its max_rank (spell data, up to 100, may lie above max_spell_rank); without max_rank it is max_spell_rank.",
   "talent_points_per_level": 1,
   "starting_talent_points": 0,
 
@@ -34,6 +34,22 @@
     "out_of_combat_mana_percent": 5,
     "out_of_combat_stat_divisor": 2,
     "npc_in_combat_mana_percent": 5
+  },
+
+  "rank_scaling": {
+    "_comment": "What a rank changes besides the formulas of the spell data. factor = max(min_factor, 1 + percent / 100 x (rank - 1)); rank 1 is always the data value. The *_pct values are percent per rank above the first (negative = less) for abilities with ranks (can_level_up) that carry no own key. A spell overrides one with rank_mana_pct, rank_cooldown_pct, rank_cast_time_pct, rank_duration_pct, rank_range_pct, rank_radius_pct, rank_proc_cooldown_pct or rank_max_targets in the spell data.",
+    "_comment_applied": "mana_pct scales the mana cost (formula + mana_pct of the spell), cooldown_pct the cooldown before the CooldownReduction stat, cast_time_pct the cast time before CastSpeed (not auto-attacks), duration_pct the duration (a permanent effect stays permanent).",
+    "mana_pct": 5,
+    "cooldown_pct": -2,
+    "cast_time_pct": -2,
+    "duration_pct": 0,
+    "_comment_reach": "range_pct scales the cast range (range_min stays), radius_pct the area radius of the effect slots (a slot without radius stays single target), proc_cooldown_pct the inner cooldown of a proc aura of the spell. max_targets = additional area targets per rank (whole targets are rounded down; a spell without a target cap stays unlimited).",
+    "range_pct": 0,
+    "radius_pct": 0,
+    "proc_cooldown_pct": 0,
+    "max_targets": 0,
+    "_comment_min_factor": "Lowest factor a negative step can reach (greater than 0, at most 1).",
+    "min_factor": 0.25
   },
 
   "_comment_always_known_spells": "Abilities every character knows at rank 1 without learning them.",

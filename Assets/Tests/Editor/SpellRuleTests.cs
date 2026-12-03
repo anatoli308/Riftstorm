@@ -214,10 +214,11 @@ namespace Riftstorm.Tests
         }
 
         [Test]
-        public void RankIsLimitedToTen()
+        public void RankIsLimitedToTheSupportedCeiling()
         {
             Assert.That(SpellRankRules.Clamp(0), Is.EqualTo(SpellRankRules.DefaultRank));
-            Assert.That(SpellRankRules.Clamp(25), Is.EqualTo(SpellRankRules.MaxRank));
+            Assert.That(SpellRankRules.Clamp(25), Is.EqualTo(25));
+            Assert.That(SpellRankRules.Clamp(SpellRankRules.MaxRank + 25), Is.EqualTo(SpellRankRules.MaxRank));
         }
 
         // ---- Mana cost -----------------------------------------------------------------

@@ -57,11 +57,19 @@ namespace Riftstorm.Game.UI
             return string.IsNullOrEmpty(title) ? $"Level {level}" : $"Level {level} {Dash} {title}";
         }
 
-        /// <summary>Rank caption of a known ability, e.g. <c>Rank 2</c>; empty for an unknown one.</summary>
+        /// <summary>
+        /// Rank caption of a known ability with its highest rank, e.g. <c>Rank 2/10</c>; only <c>Rank 1</c> for
+        /// an ability that cannot be ranked up; empty for an unknown one.
+        /// </summary>
         /// <param name="rank">Rank of the ability; 0 when it is not known.</param>
-        public static string RankLabel(int rank)
+        /// <param name="highestRank">Highest rank the ability can reach; 1 or below for an ability without ranks.</param>
+        public static string RankLabel(int rank, int highestRank)
         {
-            return rank > 0 ? $"Rank {rank}" : string.Empty;
+            if (rank <= 0)
+            {
+                return string.Empty;
+            }
+            return highestRank > 1 ? $"Rank {rank}/{highestRank}" : $"Rank {rank}";
         }
 
         /// <summary>
@@ -69,7 +77,7 @@ namespace Riftstorm.Game.UI
         /// the key of the window that spends it. Empty when nothing is unspent.
         /// </summary>
         /// <param name="statPoints">Unspent stat points.</param>
-        /// <param name="skillPoints">Unspent skill points.</param>
+        /// <param name="skillPoints">Unspent skill and talent points.</param>
         /// <param name="statKey">Key that opens the character window.</param>
         /// <param name="skillKey">Key that opens the spellbook.</param>
         public static string UnspentPointsHint(int statPoints, int skillPoints, string statKey, string skillKey)
@@ -86,5 +94,13 @@ namespace Riftstorm.Game.UI
         /// <summary>Line with the unspent skill points, e.g. <c>Skill points: 1</c>.</summary>
         /// <param name="points">Unspent skill points.</param>
         public static string SkillPoints(int points) => $"Skill points: {points}";
+
+        /// <summary>Line with both pools of the spellbook, e.g. <c>Skill points: 1   Talent points: 2</c>.</summary>
+        /// <param name="skillPoints">Unspent skill points (abilities).</param>
+        /// <param name="talentPoints">Unspent talent points (talents).</param>
+        public static string SpellPoints(int skillPoints, int talentPoints)
+        {
+            return $"{SkillPoints(skillPoints)}   Talent points: {talentPoints}";
+        }
     }
 }

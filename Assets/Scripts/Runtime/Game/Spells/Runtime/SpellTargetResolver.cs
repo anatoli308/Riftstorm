@@ -20,12 +20,13 @@ namespace Riftstorm.Game.Spells
         /// <list type="bullet">
         ///   <item><description>Self/None: der Caster.</description></item>
         ///   <item><description>Einzelziel-Typen und Flaechen ohne Radius: <paramref name="primary"/>.</description></item>
-        ///   <item><description>UnitAreaSrc*: Einheiten bis <see cref="SpellTemplateEffect.Radius"/> Kartenzellen um den Caster.</description></item>
+        ///   <item><description>UnitAreaSrc*: Einheiten bis zum Radius des Slots um den Caster.</description></item>
         ///   <item><description>UnitAreaDst*: dasselbe um den Boden-Zielpunkt, sonst um das Primaerziel, sonst um den Caster.</description></item>
         /// </list>
         /// Tote Einheiten fallen heraus; nur ein <see cref="SpellEffect.Resurrect"/>-Slot erhaelt
-        /// sein totes Primaerziel. Flaechen filtern ueber <see cref="CombatRelations"/> und beachten
-        /// <see cref="SpellTemplate.MaxTargets"/> (0 = unbegrenzt, sonst die naechsten am Zentrum).
+        /// sein totes Primaerziel. Flaechen filtern ueber <see cref="CombatRelations"/>; Radius und
+        /// Obergrenze der Ziele gelten auf dem Rang des Casters (<see cref="SpellUtils.RadiusCells(SpellTemplate, SpellTemplateEffect, ICombatUnit)"/>,
+        /// <see cref="SpellUtils.MaxTargets(SpellTemplate, ICombatUnit)"/>: 0 = unbegrenzt, sonst die naechsten am Zentrum).
         /// </summary>
         public static void Resolve(
             SpellTemplateEffect eff,
@@ -64,9 +65,9 @@ namespace Riftstorm.Game.Spells
 
             // Ein ausdruecklich gewaehltes Ziel ist kein Versehen: fuer es gilt die Regel des gezielten Angriffs.
             ICombatUnit chosen = spell != null && !spell.IsSkillshot && SpellUtils.RequiresTarget(spell) ? primary : null;
-            CollectArea(eff, caster, chosen, centerPos, outBuffer);
+            CollectArea(eff, caster, chosen, centerPos, SpellUtils.RadiusCells(spell, eff, caster), outBuffer);
 
-            int cap = spell?.MaxTargets ?? 0;
+            int cap = SpellUtils.MaxTargets(spell, caster);
             if (cap > 0 && outBuffer.Count > cap)
             {
                 s_ByDistance.Center = centerPos;
@@ -78,13 +79,12 @@ namespace Riftstorm.Game.Spells
         /// <summary>
         /// Sammelt die lebenden Einheiten, die der Caster laut <see cref="CombatRelations"/> mit einer
         /// Flaeche treffen darf und deren Position hoechstens
-        /// <see cref="SpellTemplateEffect.Radius"/> Kartenzellen von <paramref name="centerPos"/> entfernt ist.
+        /// <paramref name="radiusCells"/> Kartenzellen von <paramref name="centerPos"/> entfernt ist.
         /// </summary>
         private static void CollectArea(
-            SpellTemplateEffect eff, ICombatUnit caster, ICombatUnit chosen, Vector3 centerPos, List<ICombatUnit> outBuffer)
+            SpellTemplateEffect eff, ICombatUnit caster, ICombatUnit chosen, Vector3 centerPos, float radiusCells,
+            List<ICombatUnit> outBuffer)
         {
-            // Der Radius steht in Kartenzellen, nicht in Pixeln wie spell.Range.
-            float radiusCells = eff.Radius;
             ContactFilter2D filter = new();
             filter.SetLayerMask(Physics2D.AllLayers);
             filter.useTriggers = true;
@@ -153,21 +153,22 @@ namespace Riftstorm.Game.Spells
             || t == SpellTargetType.UnitAreaDstHostileFromDst;
 
         /// <summary>
-        /// Groesster Flaechen-Radius in Kartenzellen, den der Spell um seinen
-        /// Zielpunkt wirkt (<c>UnitAreaDst*</c>-Slots). 0, wenn kein Slot eine
-        /// solche Flaeche hat. Clients zeichnen damit das Boden-Reticle.
+        /// Groesster Flaechen-Radius in Kartenzellen, den der Spell fuer <paramref name="caster"/> um
+        /// seinen Zielpunkt wirkt (<c>UnitAreaDst*</c>-Slots, auf dem Rang des Casters). 0, wenn kein
+        /// Slot eine solche Flaeche hat. Clients zeichnen damit das Boden-Reticle.
         /// </summary>
-        public static float DestinationAreaRadiusCells(SpellTemplate spell)
+        public static float DestinationAreaRadiusCells(SpellTemplate spell, ICombatUnit caster)
         {
             if (spell == null) { return 0f; }
-            int radius = 0;
+            int rank = SpellRankRules.RankOf(caster, spell.Entry);
+            float radius = 0f;
             int effectCount = spell.EffectCount;
             for (int slot = 1; slot <= effectCount; slot++)
             {
                 SpellTemplateEffect eff = spell.GetEffect(slot);
-                if (eff.IsActive && IsDstAreaTargetType(eff.TargetType) && eff.Radius > radius)
+                if (eff.IsActive && IsDstAreaTargetType(eff.TargetType))
                 {
-                    radius = eff.Radius;
+                    radius = Mathf.Max(radius, SpellUtils.RadiusCells(spell, eff, rank));
                 }
             }
             return radius;

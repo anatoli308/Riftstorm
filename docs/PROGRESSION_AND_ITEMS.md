@@ -85,6 +85,58 @@ Die Belegung der Action-Bars wird je Charaktername lokal gespeichert; nicht
 gelernte Spells werden daraus entfernt (Format: [Architektur](ARCHITECTURE.md)).
 Ohne Waffe kämpft der Spieler mit `unarmed`.
 
+## Konten, Login Und Speicherung
+
+Stand 2026-12-03, implementiert und durch Tests sowie einen Live-Lauf des
+Clients gegen den Dienst geprüft, aber in keinem laufenden Spiel benutzt.
+
+- Konto-Dienst: eigener kleiner Dienst im Ordner `authserver-riftstorm`
+  (Python, FastAPI, SQLite, Passwörter mit scrypt, Sitzungs-Token mit Ablauf).
+  Start in cmd: `cd /d d:\Riftstorm\authserver-riftstorm`, dann
+  `set "RIFTSTORM_AUTH_DEV=1"` und `.venv\Scripts\python.exe -m riftstorm_auth`
+  (Port 8010; ohne Dev-Modus verlangt er `RIFTSTORM_SERVER_KEY`). Routen,
+  Umgebungsvariablen und Regeln stehen im Docstring von
+  `riftstorm_auth/__main__.py`. Der Auth-Server des anderen Projekts wird nicht
+  benutzt.
+- Einstellungen:
+  [network/_accounts.json](../Assets/StreamingAssets/network/_accounts.json)
+  (`AccountSettings`): `auth_url`, `guest_logins` (true = der bisherige
+  Gast-Zugang ohne Konto bleibt möglich, Gäste werden nie gespeichert),
+  `server_name`, `save_interval_seconds` 120, `presence_interval_seconds` 30,
+  `request_timeout_seconds`. Der Server-Schlüssel steht nie in dieser Datei: der
+  Game-Server liest `RIFTSTORM_SERVER_KEY` aus seiner Umgebung (im Editor und in
+  Development-Builds ersatzweise den Dev-Schlüssel des Dienstes). Mit
+  `RIFTSTORM_AUTH_URL` in seiner Umgebung spricht der Game-Server den Dienst
+  unter einer anderen Adresse an als die Clients (`ServerAuthUrl`; auf dem Host
+  `http://127.0.0.1:8010`). Betrieb auf dem Host:
+  [Distribution](DISTRIBUTION.md).
+- Client (Metagame, `AccountFlow`): Login oder Konto anlegen, Charakterliste
+  (höchstens 8 je Konto), Charakter anlegen (Name 3 bis 16 Buchstaben, Körper,
+  Kopf), löschen mit Namensbestätigung, „Enter world“. Das Token bleibt nur im
+  Speicher; gemerkt werden Kontoname und zuletzt gewählter Charakter. Nach
+  „Leave Game“ landet der Spieler wieder in der Charakterliste.
+- Verbindung: Payload `acct1` (Version, Token, Charakter-Id). Der Game-Server
+  fragt den Dienst (`ServerConnectionApproval`, `ServerAccounts.JoinAsync`) und
+  lässt die Verbindung so lange offen; Name, Körper, Kopf und Zugriffsstufe
+  (die höhere aus `gm.json` und dem Konto) kommen aus der Antwort. Ablehnungen:
+  abgelaufenes Login, Charakter schon online, Dienst nicht erreichbar,
+  beschädigter oder neuerer Speicherstand.
+- Speicherstand: `CharacterSnapshot` Version 1 als JSON (höchstens 256 KiB,
+  gemessen 55 KB im schlimmsten Fall): Level, Erfahrung, alle Punkte, gelernte
+  Fähigkeiten und Talente mit Rängen, Inventar, Taschen, Ausrüstung, Gold, Leben
+  und Mana, Karte und Zelle, PvP- und Hardcore-Schalter. Nicht gespeichert:
+  Cooldowns, Auren, PvP-Zeiten, Rückkauf-Liste; Action-Bar und Tasten liegen
+  weiter lokal beim Client. Items, Zauber oder Karten, die es nicht mehr gibt,
+  fallen einzeln mit Warnung weg; ein Stand mit neuerer Version wird abgelehnt
+  und nie überschrieben.
+- Gespeichert wird beim Verlassen, alle 120 s reihum, mit `/saveall`
+  (Administrator) und beim Beenden des Servers (höchstens 10 s Wartezeit; ein
+  abgeschossener Server verliert bis zu ein Speicherintervall).
+- Wer ist online: das Social-Fenster (O) und `/who` fragen den Game-Server
+  (Name, Level, Karte, PvP-Marke, höchstens 128 Einträge je Antwort plus
+  Gesamtzahl); das braucht keinen Konto-Dienst. Die Zeile „All servers: N“ und
+  die Zahl auf dem Login-Bildschirm kommen aus `/api/status` des Dienstes.
+
 ## Level, Erfahrung Und Punkte
 
 - Höchststufe = Zeilenzahl von `levels.json`, derzeit 25. Leben =
@@ -100,15 +152,18 @@ Ohne Waffe kämpft der Spieler mit `unarmed`.
 - Empfänger: lebende Beteiligte im Umkreis von 40 Zellen; ist die Liste leer,
   der Killer.
 - Aufstieg, solange Erfahrung ≥ `exp(Level)`: abziehen, Level + 1, 5 Stat-Punkte,
-  1 Skill-Punkt; danach neue Grundwerte, volles Leben und Mana (nicht bei Toten),
+  1 Skill-Punkt, 1 Talentpunkt; danach neue Grundwerte, volles Leben und Mana (nicht bei Toten),
   „Level N“ für alle, „+N XP“ für den Owner. Auf Stufe 25 bleibt die Erfahrung 0.
 - Stat-Punkt: +1 auf einen der sechs Hauptwerte (`spendable_stats`); was ein
   Punkt bewirkt, steht in [Kampf](COMBAT.md).
 - Lernen: 1 Skill-Punkt, Spell mit `abilities_tab == 1`, ausführbar, noch
   unbekannt → Rang 1. Klassen gibt es nicht: jeder Charakter kann jede
-  Fähigkeit lernen.
-- Rang erhöhen: 1 Skill-Punkt, Spell mit `can_level_up`, neuer Rang ≤ 10 und
-  ≤ Level. Der Rang ist `splvl` in den Formeln (siehe [Kampf](COMBAT.md)).
+  Fähigkeit lernen. Ein Talent (`abilities_tab == 2` und `passive`) kostet
+  stattdessen 1 Talentpunkt (`SpellLearnRules.PoolOf`).
+- Rang erhöhen: 1 Punkt desselben Topfs, Spell mit `can_level_up`, neuer Rang ≤
+  höchster Rang des Spells (`max_rank`, sonst `max_spell_rank` 10) und ≤ Level.
+  Der Rang ist `splvl` in den Formeln und treibt die Rang-Schritte (siehe
+  [Kampf](COMBAT.md)).
 - Bekannt ab Start: 81, 82, 245 Sleep, 273 Pick Lock, jeweils Rang 1; weitere
   Fähigkeiten erst durch die drei Start-Skill-Punkte. Ein Cast eines unbekannten Spells wird abgelehnt
   („You have not learned that ability.“); NPCs und serverinterne Casts sind nicht
@@ -124,7 +179,87 @@ Utility mit vollen Namen in einer scrollbaren Spalte; Namen und Gruppen kommen
 aus dem `StatCatalog`. Knöpfe sind nur aktiv, wenn die
 Prüfung (`CheckSpendStatPoint`, `CheckLearnSpell`, `CheckRaiseSpellRank`) Ok
 liefert. Layoutzahlen stehen in `interface/hud_config.json`,
-`character_config.json` und `spellbook_config.json`.
+`character_config.json` und `spellbook_config.json`. Das Spellbook hat die
+Abschnitte Abilities, Talents und General, zeigt beide Punktetöpfe („Skill
+points: 3   Talent points: 2“) und nennt im Tooltip den Topf, der zahlt; der
+Hinweis am Erfahrungsbalken zählt Skill- und Talentpunkte zusammen.
+
+## Talente Und Instant-Fähigkeiten
+
+Alle Einträge stehen im Overlay
+[spells/_templates_riftstorm.json](../Assets/StreamingAssets/spells/_templates_riftstorm.json):
+Fähigkeiten 1001..1033, Talente 1100..1145, von Procs gewirkte Spells 1106,
+1107 und 1150..1164. Talente sind passiv (siehe [Kampf](COMBAT.md)). Stand
+2026-12-03; die Zahlen sind geschätzt und ungespielt.
+
+Stat-Talente (Wert je Rang; flache Anteile mit einem Hauptwert wachsen mit der
+Ausrüstung, Prozent-Anteile mit dem ganzen Wert):
+
+| Talent | Ränge | Je Rang |
+|---|---|---|
+| 1100 Toughness | 5 | maximales Leben +2 % |
+| 1101 Might, 1102 Arcane Mind, 1108 Marksman | 10 | Attack, Spell bzw. Ranged Power +2 und +2 % |
+| 1125 Healing Hands | 10 | Healing Power +3 und +2 % |
+| 1109 Precision | 5 | Crit-Chance +1 % (Nahkampf, Fernkampf, Zauber) |
+| 1110 Deadly Force | 10 | Crit-Schaden +5 % |
+| 1127 Accuracy | 5 | Trefferchance +1 % |
+| 1128 Elemental Focus, 1129 Brutality | 15 | magischer bzw. physischer Schaden +1 % |
+| 1111 Iron Skin | 10 | Rüstung +4 % |
+| 1130 Thick Skin | 10 | erlittener Schaden −1 % |
+| 1112 Elemental Ward | 10 | All Resistances +3 + CRG/10 |
+| 1122 Evasion, 1123 Deflection, 1124 Shield Mastery | 5 | Dodge +1 %, Parry +1 %, Block +2 % |
+| 1117 Thorns | 10 | Thorns +1 + FRT/5 |
+| 1126 Vitality | 5 | Regeneration +1 + FRT/10 |
+| 1119 Deep Reserves | 5 | maximales Mana +3 %, Meditate +1 + WIL/10 |
+| 1113 Quick Hands, 1114 Quick Mind | 5 | Angriffs- bzw. Zaubertempo +2 % |
+| 1115 Alacrity | 10 | Cooldown-Reduktion +1 % (Kappung 40 %) |
+| 1116 Vampirism | 5 | Life Steal +1 % |
+| 1118 Fleet Feet | 3 | Lauftempo +2 % |
+| 1120 Treasure Hunter | 5 | Magic Find +5 %, Gold Find +10 % |
+| 1121 Quick Learner | 5 | Kill-Erfahrung +2 % |
+
+Proc-Talente (Chance von Rang 1 bis zum höchsten Rang; der gewirkte Spell
+rechnet mit dem Talent-Rang und dem genannten Wert des Trägers):
+
+| Talent | Ränge | Ereignis | Chance | Innere Abklingzeit | Wirkung |
+|---|---|---|---|---|---|
+| 1103 Chain Lightning Strikes | 5 | Nahkampfschaden | 6..14 % | 3 s | Shock (1005) auf das Ziel |
+| 1143 Deep Wounds | 10 | Nahkampfschaden | 13..40 % | 6 s | Blutung über 8 s; Attack Power |
+| 1144 Concussive Blows | 3 | Nahkampfschaden | 3..5 % | 15 s | Stun 1,0..1,4 s |
+| 1142 Thunder Shot | 5 | Fernkampfschaden | 8..16 % | 3 s | Holy-Schaden; Ranged Power |
+| 1140 Clearcasting | 5 | Zauberschaden | 7..15 % | 3 s | Mana zurück; Willpower |
+| 1141 Arcane Echo | 15 | Zauberschaden | 5..19 % | 2,5 s, −2 % je Rang | Shadow-Schaden; Spell Power |
+| 1131 Combustion | 5 | Crit ausgeteilt | 15..35 % | 4 s, −10 % je Rang | Feuer-DoT über 6 s; Spell Power |
+| 1105 Bloodthirst | 5 | Kill | 40..100 % | – | Nahkampftempo +20 % für 6 s |
+| 1132 Corpse Explosion | 5 | Kill | 30..70 % | 1 s | Feuerschaden um die Leiche, Radius 3 Zellen +10 % je Rang; Spell und Attack Power |
+| 1133 Soul Harvest | 5 | Kill | 100 % | – | 2 + Rang % Leben und Mana |
+| 1104 Frost Armor | 5 | Schaden erlitten | 15..35 % | 2 s | Angreifer −30 % Lauftempo für 3 s |
+| 1134 Frost Nova | 5 | Schaden erlitten | 5..13 % | 12 s, −5 % je Rang | Frostschaden und Root 1,8..3 s um den Träger; Spell Power |
+| 1135 Stone Skin | 10 | Schaden erlitten | 12..30 % | 10 s, −3 % je Rang | Rüstung +15..60 % für 6 s |
+| 1139 Second Wind | 5 | Crit erlitten | 100 % | 20 s, −5 % je Rang | Heilung über 6 s; Fortitude |
+| 1136 Retaliation | 5 | geblockt | 40..80 % | 1,5 s | physischer Schaden am Angreifer; Strength, Fortitude, Attack Power |
+| 1137 Riposte | 5 | pariert | 100 % | 6 s, −8 % je Rang | physischer Schaden +8..20 % für 5 s |
+| 1138 Fleet Footed | 3 | ausgewichen | 100 % | 8 s | Lauftempo +20..30 % für 4 s |
+| 1145 Guardian Light | 5 | geheilt | 20..40 % | 6 s | Absorb-Schild 8 s auf dem Geheilten; Healing Power |
+
+Instant-Fähigkeiten (Zauberzeit 0, lernbar mit Skill-Punkten):
+
+| Fähigkeit | Ränge | Cooldown | Wirkung | Eigene Rang-Schritte |
+|---|---|---|---|---|
+| 1024 Fire Blast | 10 | 8 s | Feuerschaden auf ein Ziel | Cooldown −4 % |
+| 1025 Frost Lance | 10 | 6 s | Skillshot, Frostschaden, −30 % Lauftempo 3 s | Reichweite +3 % |
+| 1026 Mind Spike | 15 | 5 s | Shadow-Schaden auf ein Ziel | Mana +4 %, Cooldown −3 % |
+| 1027 Holy Nova | 10 | 12 s | Holy-Schaden um den Caster und Selbstheilung | Radius +4 % |
+| 1028 Flash Heal | 10 | 8 s | Heilung eines Verbündeten | Cooldown −4 % |
+| 1029 Pommel Strike | 10 | 10 s | 80 % Nahkampf-Waffenschaden, unterbricht den Cast | Cooldown −3 % |
+| 1030 Quick Shot | 10 | 4 s | 90 % Fernkampf-Waffenschaden | – |
+| 1031 Whirlwind | 10 | 8 s | 70 % Nahkampf-Waffenschaden an allen Gegnern in 3 Zellen | Radius +3 % |
+| 1032 Glacial Ring | 10 | 20 s | Frostschaden und Root für bis zu 5 Gegner um den Caster | +1 Ziel je 2 Ränge |
+| 1033 Spark | 5 | 3 s | Skillshot, Holy-Schaden | Cooldown −8 %, Mana +10 % |
+
+Dazu gelten die Vorgaben aus `rank_scaling`, wo die Tabelle nichts Eigenes nennt.
+Der exportierte Spell 29 heißt „Fireball(instant)“, hat in den Daten aber 1,5 s
+Zauberzeit; „instant“ meint dort den Skillshot ohne Zielauswahl.
 
 ## Datendateien Der Progression
 
@@ -139,7 +274,7 @@ eine defekte Datei oder ein ungültiger Wert meldet zusätzlich eine Warnung.
 |---|---|
 | [levels.json](../Assets/StreamingAssets/progression/levels.json) | `{ "levels": [ { level, exp, kill_exp, title, vitals_factor } ] }`, 25 Zeilen in Reihenfolge 1..N |
 | [character.json](../Assets/StreamingAssets/progression/character.json) | `{ health_per_level, mana_per_level, stats{strength, agility, willpower, intelligence, courage, fortitude}, starting_stat_points, starting_skill_points, starting_spells[], starting_items[{item, count}] }` |
-| [rules.json](../Assets/StreamingAssets/progression/rules.json) | oberste Ebene: `stat_points_per_level` 5, `skill_points_per_level` 1, `max_spell_rank` 10, `spendable_stats` (sechs Namen), `always_known_spells`; Gruppen `experience` und `regeneration` |
+| [rules.json](../Assets/StreamingAssets/progression/rules.json) | oberste Ebene: `stat_points_per_level` 5, `skill_points_per_level` 1, `talent_points_per_level` 1, `starting_talent_points` 0, `max_spell_rank` 10 (Vorgabe für Spells ohne `max_rank`), `spendable_stats` (sechs Namen), `always_known_spells`; Gruppen `rank_scaling` (siehe [Kampf](COMBAT.md)), `experience` und `regeneration` |
 | [appearance.json](../Assets/StreamingAssets/progression/appearance.json) | `{ "genders": [ { name, atlas_folder, texture_folder, heads: [ { atlas, name } ] } ] }`; Geschlecht und Kopf reisen als Index |
 
 `experience`: `grey_level_difference` 10, `penalty_per_level_below` 0,1,
@@ -167,8 +302,10 @@ als `levels.json` erweitern:
 | `items/_drop_rules.json` | `gear.max_item_level` 25: Ausrüstungs-Drops begrenzen das NPC-Level darauf |
 
 NPC-Templates reichen schon bis Level 30; ihre Kill-Erfahrung nutzt Zeile 25,
-ihre Ausrüstungs-Drops sind Level 25. Keine Levelgrenze, aber eine Kappung:
-`max_spell_rank` 10 (die Spell-Formeln kennen höchstens Rang 10).
+ihre Ausrüstungs-Drops sind Level 25. Keine Levelgrenze, aber zwei Kappungen:
+der Rang eines Spells ist höchstens 100 (technische Obergrenze), und die
+exportierten Spell-Formeln sind nur bis Rang 10 sinnvoll (siehe
+[Kampf](COMBAT.md)).
 
 ## Zugriffsstufen Und Befehle
 
@@ -371,7 +508,17 @@ eigene Loot-Zeilen. Rang: Boss vor Elite.
 | ground | Lebensdauer 180 s, Reservierung 30 s, Aufheben bis 3 Zellen, Gold automatisch bis 1,5 Zellen, Streuung 1,2 Zellen, höchstens 600 Einträge |
 
 Eigene Zeilen (`items/_loot.json`): jede Zeile ohne Bedingung der `lootId` des
-Templates würfelt mit eigener Chance und Anzahl. `loot_*_chance` des Templates
+Templates würfelt mit eigener Chance und Anzahl. Riftstorm-Zeilen stehen in
+`items/_loot_riftstorm.json` (Schlüssel ab 100000) und kommen hinzu; sie
+ersetzen keine exportierte Zeile. Stand 2026-12-03 sind das vier Zeilen für die
+beiden Schlüssel, die der Export nirgends fallen lässt:
+
+| Schlüssel | Öffnet | Selten | Vom Boss |
+|---|---|---|---|
+| 1134 Undercourse Key | dilapidated_sewers | 3 % von Zhendale Brute, Archer, Elite (fanadin, Stufe 25, `lootId` 35) | 25 % von Sarloch the Betrayer (fort_nasu, `lootId` 33) |
+| 1139 Demiplane Key | wizards_tower_2 | 2 % von Adult Wyrm (fanadin, Stufe 30, `lootId` 60) | 15 % von Lord Zargan (fort_amir, `lootId` 36) |
+
+`loot_*_chance` des Templates
 gibt je einen Zusatzwurf für Qualität 3 bis 6. Der Schmuck-Anteil ist eine
 Riftstorm-Ergänzung, weil Ringe, Ketten und Gürtel sonst nie fielen.
 
@@ -414,6 +561,16 @@ und zeigen den Beutel.
 
 ## Inventar Und Charakterfenster
 
+Größe ([items/_inventory.json](../Assets/StreamingAssets/items/_inventory.json),
+`InventorySettings`): ein Rucksack mit 20 Plätzen und vier Taschenplätze; jede
+angelegte Tasche (Item-Template mit `bag_slots`, höchstens 24 gezählt) hängt ihre
+Plätze an die eine Slot-Liste an. Sechs Taschen liegen im Item-Overlay
+(100001..100006: 6, 8, 10, 12, 16 und 20 Plätze). Anlegen, Tauschen und Ablegen
+entscheidet der Server ganz oder gar nicht
+([PlayerBags](../Assets/Scripts/Runtime/Game/Items/PlayerBags.cs), `BagRules`);
+ohne freien Taschenplatz kommt „All bag slots are in use.“. Ein Hardcore-Tod
+nimmt auch die Taschen ([Kampf](COMBAT.md)).
+
 | Mausaktion | Ergebnis |
 |---|---|
 | Druck auf ein HUD-Element | wirkt nie in der Welt (siehe [Architektur](ARCHITECTURE.md)) |
@@ -438,10 +595,77 @@ Chest, Legs, Boots, Hands und Helm tauschen die Körper-Layer für alle Beobacht
 ein leerer Slot oder ein unbekanntes Modell stellt den Standard-Layer wieder her.
 128 Rüstungs-Templates (125 Helme) haben kein Modell und ändern nichts.
 
+## Interaktion Und Händler
+
+Stand 2026-12-03; durch Tests und einen Aufbau des Fensters im Editor geprüft,
+nicht gespielt.
+
+- Interagieren: Taste F (`world.interact`) oder Linksklick auf einen Händler
+  innerhalb von 4 Zellen; über Händlern und Boden-Loot zeigt der Mauszeiger den
+  Interact-Cursor (`interface/cursor_interact`, eine eingefärbte Kopie des
+  Standard-Cursors als Platzhalter). F ohne Ziel nimmt den nächsten Händler oder
+  Loot in Reichweite.
+- Daten: `npc/_vendor_static.json` (178 Zeilen, feste Ware je NPC) und
+  `npc/_vendor_random.json` (507 Zeilen, gewürfelte Ausrüstung je NPC) sind die
+  unveränderten Originaltabellen; Riftstorm-Zeilen stehen in
+  `_vendor_static_riftstorm.json` und `_vendor_random_riftstorm.json`. Alle 24
+  Händler des Originals stehen auf der Startkarte; dazu verkauft Aedis (105)
+  Tränke, Rationen und die sechs Taschen, Vivien (188) die 80
+  Fähigkeits- und 25 Attribut-Schriftrollen und Jipples (337, Traveling
+  Merchant) die Schlüssel 1134 für 20155 Gold und 1139 für 30000 Gold.
+- Gewürfelte Ware: je Zeile ein Item aus der normalen Item-Erzeugung (Qualität
+  aus den Chancen der Zeile, Affixe nach `items/_rarity.json`), höchstens 24
+  Plätze je Händler, für alle Spieler gleich, alle 600 s neu; ein gekauftes
+  Stück bleibt bis dahin weg. Feste Ware ist unbegrenzt.
+- Preise ([npc/_vendor_rules.json](../Assets/StreamingAssets/npc/_vendor_rules.json),
+  `VendorPrices`): Wert = `sell_price` des Items mal `1 + 10 % je Affix`; der
+  Händler zahlt den Wert und verlangt Wert mal `buy_cost_ratio` des Items,
+  sonst mal 4. Items ohne Wert lassen sich nicht verkaufen. Eine feste
+  Riftstorm-Zeile kann mit `price` einen eigenen Stückpreis nennen; er gilt nur
+  für den Kauf bei diesem Händler und ist für Items gedacht, denen der Export
+  keinen `sell_price` gibt (1139 kostete sonst 1 Gold).
+- Fenster: Abschnitte Goods, Rolled items, Buy back; Klick kauft ein Stück,
+  Shift+Klick fünf einer stapelbaren Ware. Solange es offen ist, verkauft ein
+  Rechtsklick (oder Ziehen auf das Fenster) den Stapel aus dem Inventar; der
+  Rückkauf merkt sich die letzten 12 Verkäufe bis zum Ausloggen. Der Server
+  prüft Händler, Abstand, Ware, Gold und Platz (`PlayerVendor`,
+  `VendorTrade`).
+
 ## Nachweis
 
-Beim letzten Lauf am 2026-12-02 bestanden 1209 EditMode-Tests, 0 schlugen fehl;
-Kompilierung ohne Fehler. Zahlen aus den Arbeitsberichten des Tages (die
+Später Abend des 2026-12-03 (Schlüssel 1134 und 1139 über Händler und Drops,
+Zeilenpreis, Loot-Overlay, `RIFTSTORM_AUTH_URL`): 2322 EditMode-Tests, 2320
+bestanden, 0 schlugen fehl, 2 bewusst übersprungene Live-Tests. Neu:
+`DungeonKeyDataTests` (Ware und Preise von Jipples, Chancen an den vier
+NPC-Templates, Form des Loot-Overlays), je ein Fall für den Zeilenpreis in
+`VendorTradeTests` und `VendorStockTests`, drei Tests für `ServerAuthUrl`. Kein
+Schlüssel wurde im Spiel gekauft, gefunden oder an einem Portal benutzt.
+
+Beim Lauf davor am 2026-12-03 abends liefen 2311 EditMode-Tests: 2309
+bestanden, 0 schlugen fehl, 2 sind bewusst übersprungene Live-Tests; dazu
+bestehen die 166 Tests des Konto-Dienstes (pytest). Neu am Nachmittag: Händler
+(`VendorStockTests`, `VendorTradeTests`, `VendorDataTests`, `VendorWindowTests`,
+`InteractionTests`), Speicherstand (`CharacterSnapshotCodecTests`,
+`SnapshotProgressTests`, `SnapshotInventoryTests`), Konten (Einstellungen,
+Payload, Freigabe, Sitzungen, Speicher-Warteschlange, Login-Ablauf),
+`SocialTests`. Live geprüft, ohne Play Mode: der echte Client gegen den
+laufenden Dienst (anlegen, einloggen, Charakter anlegen, beitreten, speichern,
+verlassen, erneut beitreten mit demselben Stand). Nie gelaufen: ein Spieler,
+der sich im Spiel einloggt, spielt, ausloggt und seinen Stand wiederfindet; der
+Händler im Spiel; das Social-Fenster mit zwei Clients.
+
+Stand am Vormittag des 2026-12-03 (1681 Tests): `TalentContentTests` prüft jedes ausgelieferte
+Talent (lernbar mit Talentpunkten, Icon, Tooltip ohne offene Tokens auf Rang 1
+und dem höchsten Rang, jeder Slot wächst mit dem Rang, der gewirkte Spell wird
+für die Einheit des Ereignisses angenommen) und jeden gewirkten Spell (nicht
+lernbar, von einem Talent benutzt, Beträge wachsen mit den Stats des Casters);
+`PowerSpellDataTests` deckt die Fähigkeiten 1001..1033 ab;
+`SpellbookSectionsTests` die Abschnitte und die Kostenzeile. Talente,
+Instant-Fähigkeiten und die Spellbook-Änderungen liefen in keinem Spiel. Taschen
+und Fensterrahmen aus der Nacht davor hat der Projektinhaber selbst gespielt;
+gemessen wurde nichts.
+
+Stand 2026-12-02: es bestanden 1209 EditMode-Tests, 0 schlugen fehl. Zahlen aus den Arbeitsberichten des Tages (die
 Tests mit Klassen wurden am Abend auf einen festen Test-Charakter umgestellt):
 
 | Thema | Tests |
@@ -495,10 +719,14 @@ Dedicated-Server- und Web-Build.
 
 ## Offen
 
-- Keine Persistenz und keine Konten: Charakter, Level, Inventar und Gold gehen
-  mit der Sitzung verloren; gespeicherte Action-Bar-Slots mit nicht mehr
-  bekannten Spells werden beim Login geleert. Zugriffsstufen hängen am Namen
-  (siehe Zugriffsstufen).
+- Konten und Speicherung sind ungespielt (siehe Konten, Login Und
+  Speicherung): kein Passwort-Zurücksetzen, kein TLS im Dienst selbst (muss ein
+  Reverse-Proxy liefern; Passwort und Token laufen sonst im Klartext), ein
+  während der Sitzung abgelaufenes Token fällt erst beim nächsten Login auf,
+  Gäste sind mit `guest_logins` weiter möglich und können dann den Namen eines
+  in `gm.json` gelisteten Charakters tragen, solange dieser offline ist.
+  Gespeicherte Action-Bar-Slots mit nicht mehr bekannten Spells werden beim
+  Login geleert.
 - Wertregel der exportierten Affixe unbelegt: sie geben in jedem Band flach 2
   bis 3 Punkte, Werte unter 1 (Waffenwert 0,33 bis 0,5, Crit 0,67 bis 1,0)
   runden auf 0 oder 1. Die Quelle hat sie vermutlich mit dem Level skaliert;
@@ -512,14 +740,24 @@ Dedicated-Server- und Web-Build.
   keinen Affix-Pool, bis es Händler, verschlossene Truhen und
   Stealth-Entdeckung gibt.
 - Balance der Items, Affix-Werte und Startwerte ist ungespielt.
-- Keine Händler; der Verkaufswert im Tooltip hat keine Funktion.
-- Die Schlüssel 1134 und 1139 haben keine Loot-Zeile und sind nicht erhältlich.
+- Händler sind ungespielt; Preise folgen den Originalwerten der Items und sind
+  nicht gegen die Gold-Drops abgeglichen. Fest verkaufte Ausrüstung würfelt ihre
+  Affixe erst beim Kauf. Reparatur, Lehrer, Bank und Gossip-Texte der NPC-Flags
+  gibt es nicht.
+- Die Schlüssel 1134 (Undercourse Key) und 1139 (Demiplane Key) gibt es seit
+  2026-12-03 bei Jipples und als Drop (siehe Loot); Chancen und Preise sind
+  geschätzt, ob die Portale sie annehmen, wurde nicht gespielt. Der Preis von
+  1134 ist der Originalwert des Items, der von 1139 ist frei gesetzt.
   18 `lootId`s von NPC-Templates haben keine Zeilen; elf Zeilen mit Bedingung
   werden übersprungen.
 - Keine Vorschau der Figur im Ersteller (Metagame referenziert Game nicht).
-- Kein Lernbaum: jeder Charakter kann jede Fähigkeit lernen. 80
+- Kein Lernbaum: jeder Charakter kann jede Fähigkeit und jedes Talent lernen;
+  Talente haben keine Voraussetzungen untereinander und es gibt kein Verlernen. 80
   Schriftrollen wirken Fähigkeiten ohne Lernen, wie in den Daten; was die 80
   Folianten bewirken, wurde nicht geprüft.
+- 44 Talente bei einem Talentpunkt je Level (24 bis Stufe 25): die Werte sind
+  geschätzt. Die von Procs gewirkten Spells haben teils nur eine Einschlag- oder
+  Aura-Grafik aus vorhandenen Kits, teils keine; gesehen wurde keine.
 - `spriteScale` 1/3 und das Aussehen der Etiketten sind ungesehen. Ruhender Loot
   liegt unter jedem Layer-3-Tile; hinter einer Wand findet man ihn nur am Etikett.
 - Etiketten und Nametags sind IMGUI: sie sind gegen Klicks gesperrt, werden aber
@@ -530,4 +768,4 @@ Dedicated-Server- und Web-Build.
 - Keine Begrenzung der Anfragerate für Aufheben, Ablegen, Verschieben.
 - Kein Ton für Aufstieg und Loot (keine passende Datei vorhanden).
 
-Reviewed: 2026-12-02 (gegen Code-Stand, Datendateien und Arbeitsberichte des Tages; abends klassenloser Charakter, Zugriffsstufen, Qualitätsstufen, Affixe und Grundwerte ergänzt; Spieltest nur über Zustandsabfragen im Editor)
+Reviewed: 2026-12-03 (spät abends: Schlüssel 1134 und 1139, Zeilenpreis, Loot-Overlay, `RIFTSTORM_AUTH_URL` gegen Daten und Tests; davor: Punkte, Ränge, Talente, Instant-Fähigkeiten, `rules.json`, Taschen-Absatz, Konten und Speicherung, Interaktion und Händler, Nachweis gegen Daten, Tests und Arbeitsberichte; kein Spieltest dieses Stands; der Abschnitt Charaktererstellung Und Handshake beschreibt weiter nur den Gast-Zugang; die Mausaktionen der Taschenleiste sind nicht beschrieben); 2026-12-02 (gegen Code-Stand, Datendateien und Arbeitsberichte des Tages; abends klassenloser Charakter, Zugriffsstufen, Qualitätsstufen, Affixe und Grundwerte ergänzt; Spieltest nur über Zustandsabfragen im Editor)

@@ -2,6 +2,8 @@ using Riftstorm.Game.Input;
 using Riftstorm.Game.Items;
 using Riftstorm.Game.UI.Character;
 using Riftstorm.Game.UI.Inventory;
+using Riftstorm.Game.UI.Vendors;
+using Riftstorm.Game.Vendors;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -10,7 +12,8 @@ namespace Riftstorm.Game.UI
     /// <summary>
     /// Turns mouse actions on item slots into requests of the local player: click, right click
     /// and the end of a drag from an inventory slot or an equipment slot. It only decides which
-    /// request to send; every rule stays on the server.
+    /// request to send; every rule stays on the server. While the player trades with a vendor
+    /// (<see cref="VendorSession.IsOpen"/>) a right click and a drop onto the vendor window sell.
     /// </summary>
     internal sealed class ItemDropRouter
     {
@@ -20,6 +23,7 @@ namespace Riftstorm.Game.UI
         private PlayerBags m_Bags;
         private PlayerEquipment m_Equipment;
         private PlayerItemActions m_Actions;
+        private PlayerVendor m_Vendor;
 
         /// <summary>Uses the item components of <paramref name="player"/>; <c>null</c> unbinds.</summary>
         /// <param name="player">Local player object.</param>
@@ -29,6 +33,7 @@ namespace Riftstorm.Game.UI
             m_Bags = player != null ? player.GetComponent<PlayerBags>() : null;
             m_Equipment = player != null ? player.GetComponent<PlayerEquipment>() : null;
             m_Actions = player != null ? player.GetComponent<PlayerItemActions>() : null;
+            m_Vendor = player != null ? player.GetComponent<PlayerVendor>() : null;
         }
 
         /// <summary>Left click on an inventory slot: equips an equippable item; a bag goes into the first free bag slot.</summary>
@@ -49,14 +54,34 @@ namespace Riftstorm.Game.UI
             }
         }
 
-        /// <summary>Right click on an inventory slot: uses an item that has a use effect.</summary>
+        /// <summary>
+        /// Right click on an inventory slot: uses an item that has a use effect; while the player
+        /// trades with a vendor it sells the whole stack instead (<see cref="VendorWindowRules.InventoryRightClick"/>).
+        /// </summary>
         /// <param name="slot">Inventory slot.</param>
         public void Use(int slot)
         {
+            if (VendorWindowRules.InventoryRightClick(IsTrading) == InventoryRightClickAction.Sell)
+            {
+                SellToVendor(slot, false);
+                return;
+            }
             ItemTemplate template = TemplateOf(slot);
             if (template != null && template.HasUseEffect && m_Actions != null)
             {
                 m_Actions.RequestUseSlot(slot);
+            }
+        }
+
+        private bool IsTrading => m_Vendor != null && m_Vendor.Session.IsOpen;
+
+        /// <summary>Asks the vendor the player trades with to buy the stack of an inventory slot, or one piece of it.</summary>
+        private void SellToVendor(int slot, bool onePiece)
+        {
+            InventoryItem item = m_Inventory != null ? m_Inventory.GetSlot(slot) : InventoryItem.Empty;
+            if (!item.IsEmpty)
+            {
+                m_Vendor.RequestSell(m_Vendor.Session.VendorId, slot, item.TemplateId, onePiece ? OnePiece : item.Count);
             }
         }
 
@@ -72,12 +97,13 @@ namespace Riftstorm.Game.UI
 
         /// <summary>
         /// End of a drag that started on an inventory slot: another inventory slot moves, merges
-        /// or swaps; a matching equipment slot equips; an action bar slot takes a usable item (the
-        /// stack stays in the inventory); outside every HUD element the stack drops to the ground.
+        /// or swaps; a matching equipment slot equips; the open vendor window sells; an action bar
+        /// slot takes a usable item (the stack stays in the inventory); outside every HUD element
+        /// the stack drops to the ground.
         /// </summary>
         /// <param name="fromSlot">Inventory slot the drag started on.</param>
         /// <param name="panelPosition">Panel position of the release.</param>
-        /// <param name="onePiece">True to drop a single piece instead of the stack.</param>
+        /// <param name="onePiece">True to drop or sell a single piece instead of the stack.</param>
         public void DropFromInventory(int fromSlot, Vector2 panelPosition, bool onePiece)
         {
             ItemTemplate template = TemplateOf(fromSlot);
@@ -106,6 +132,11 @@ namespace Riftstorm.Game.UI
                 {
                     m_Actions.ShowOwnerMessage(EquipRules.CannotUseMessage);
                 }
+                return;
+            }
+            if (IsTrading && IsOverVendorWindow(panelPosition))
+            {
+                SellToVendor(fromSlot, onePiece);
                 return;
             }
             if (TryFindActionSlot(panelPosition, out ActionBarHUD actionBar, out ActionSlotRef actionSlot))
@@ -183,6 +214,12 @@ namespace Riftstorm.Game.UI
             InventoryHUD hud = Object.FindFirstObjectByType<InventoryHUD>();
             bagSlot = -1;
             return hud != null && hud.TryGetBagSlotAt(panelPosition, out bagSlot);
+        }
+
+        private static bool IsOverVendorWindow(Vector2 panelPosition)
+        {
+            VendorHUD hud = Object.FindFirstObjectByType<VendorHUD>();
+            return hud != null && hud.ContainsPanelPosition(panelPosition);
         }
 
         private static bool TryFindActionSlot(Vector2 panelPosition, out ActionBarHUD hud, out ActionSlotRef slot)

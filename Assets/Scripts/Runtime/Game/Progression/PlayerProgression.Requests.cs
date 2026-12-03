@@ -82,12 +82,21 @@ namespace Riftstorm.Game.Progression
                 spellEntry, SpellLearnRules.HasRanks(spell), SpellLearnRules.PoolOf(spell), SpellLearnRules.MaxRankOf(spell));
         }
 
-        /// <summary>Highest rank the ability or talent <paramref name="spellEntry"/> can reach.</summary>
+        /// <summary>
+        /// Highest rank the ability or talent <paramref name="spellEntry"/> can reach: its own <c>max_rank</c>,
+        /// else the maximum of the progression rules; <see cref="SpellRankRules.DefaultRank"/> for a spell
+        /// whose rank cannot be raised.
+        /// </summary>
         /// <param name="spellEntry">Entry of the spell.</param>
         public int GetMaxSpellRank(int spellEntry)
         {
-            int maxRank = SpellLearnRules.MaxRankOf(SpellCatalogLoader.GetTemplateOrNull(spellEntry));
-            return m_Progress != null ? m_Progress.HighestRank(maxRank) : ProgressionRules.Current.MaxSpellRank;
+            SpellTemplate spell = SpellCatalogLoader.GetTemplateOrNull(spellEntry);
+            if (!SpellLearnRules.HasRanks(spell))
+            {
+                return SpellRankRules.DefaultRank;
+            }
+            int maxRank = SpellLearnRules.MaxRankOf(spell);
+            return m_Progress != null ? m_Progress.HighestRank(maxRank) : ProgressionRules.Current.HighestRank(maxRank);
         }
 
         // ---- Owner requests ----

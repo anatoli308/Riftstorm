@@ -52,6 +52,8 @@ namespace Tolik.Riftstorm.Runtime.Metagame
         OptionButtonGroup m_Heads;
 
         VisualElement m_ConnectPanel;
+        VisualElement m_ActiveForm;
+        bool m_SettingsOpen;
         VisualElement m_SettingsPanel;
         Button m_SettingsButton;
         Button m_SettingsBackButton;
@@ -86,6 +88,8 @@ namespace Tolik.Riftstorm.Runtime.Metagame
             m_Heads.Selected += OnHeadSelected;
 
             m_ConnectPanel = root.Q<VisualElement>("panel");
+            m_ActiveForm = m_ConnectPanel;
+            m_SettingsOpen = false;
             m_SettingsPanel = root.Q<VisualElement>("settings-panel");
             m_SettingsButton = root.Q<Button>("settings-button");
             m_SettingsBackButton = root.Q<Button>("settings-back-button");
@@ -311,9 +315,36 @@ namespace Tolik.Riftstorm.Runtime.Metagame
 
         void ShowSettings(bool visible)
         {
-            m_ConnectPanel?.EnableInClassList(k_HiddenClass, visible);
+            m_SettingsOpen = visible;
+            m_ActiveForm?.EnableInClassList(k_HiddenClass, visible);
             m_SettingsPanel?.EnableInClassList(k_HiddenClass, !visible);
         }
+
+        // ---- Account screens ----
+
+        /// <summary>The guest form (character without an account).</summary>
+        public VisualElement GuestPanel => m_ConnectPanel;
+
+        /// <summary>Adds the container of the account screens next to the guest form.</summary>
+        public void AddScreens(VisualElement screens)
+        {
+            m_ConnectPanel?.parent?.Add(screens);
+        }
+
+        /// <summary>Makes <paramref name="form"/> the one visible form; the Settings panel covers it while it is open.</summary>
+        public void ShowForm(VisualElement form)
+        {
+            if (form == null || form == m_ActiveForm)
+            {
+                return;
+            }
+            m_ActiveForm?.AddToClassList(k_HiddenClass);
+            m_ActiveForm = form;
+            m_ActiveForm.EnableInClassList(k_HiddenClass, m_SettingsOpen);
+        }
+
+        /// <summary>Opens the Settings panel in place of the visible form.</summary>
+        public void OpenSettings() => ShowSettings(true);
 
         static void SetText(Label label, string message)
         {

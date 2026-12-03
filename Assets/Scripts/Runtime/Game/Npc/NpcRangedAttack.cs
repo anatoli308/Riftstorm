@@ -1,3 +1,4 @@
+using Riftstorm.Game.Combat;
 using Riftstorm.Game.Spells;
 
 namespace Riftstorm.Game.Npc
@@ -33,11 +34,12 @@ namespace Riftstorm.Game.Npc
         /// <summary>Takes over the attack spell and its cadence; <c>null</c> switches the ranged attack off.</summary>
         /// <param name="spell">Spell of the ranged attack or <c>null</c>.</param>
         /// <param name="cadenceSeconds">Seconds between the starts of two attacks.</param>
-        public void Configure(SpellTemplate spell, float cadenceSeconds)
+        /// <param name="caster">NPC that attacks; its rank scales the range like the server validation does.</param>
+        public void Configure(SpellTemplate spell, float cadenceSeconds, ICombatUnit caster = null)
         {
             Spell = spell;
             m_CadenceSeconds = cadenceSeconds;
-            RangeCells = spell != null ? NpcSpellTargeting.RangeCells(spell) : 0f;
+            RangeCells = spell != null ? NpcSpellTargeting.RangeCells(spell, caster) : 0f;
             RangeMinCells = spell != null ? SpellUtils.RangeToCells(spell.RangeMin) : 0f;
             Reset();
         }

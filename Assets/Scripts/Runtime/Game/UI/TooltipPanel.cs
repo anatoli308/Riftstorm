@@ -177,9 +177,10 @@ namespace Riftstorm.Game.UI
                 return string.Empty;
             }
             List<string> parts = new(4);
-            if (tpl.Range > 0f)
+            float rangeCells = SpellUtils.RangeCells(tpl, caster);
+            if (rangeCells > 0f)
             {
-                parts.Add($"Range {Mathf.RoundToInt(SpellUtils.RangeToCells(tpl.Range))}m");
+                parts.Add($"Range {FormatRangeCells(rangeCells)}");
             }
             if (!string.IsNullOrWhiteSpace(tpl.ManaFormula) && tpl.ManaFormula != "0")
             {
@@ -204,6 +205,15 @@ namespace Riftstorm.Game.UI
                 parts.Add($"Cooldown {cooldownMs / 1000f:0.0}s");
             }
             return string.Join(" \u2022 ", parts);
+        }
+
+        /// <summary>
+        /// Reichweite oder Radius in Kartenzellen als Text mit hoechstens einer Nachkommastelle, z. B.
+        /// <c>13.5m</c>: so bleibt ein Rang-Schritt sichtbar, den eine ganze Zahl verschluckt.
+        /// </summary>
+        public static string FormatRangeCells(float cells)
+        {
+            return cells.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "m";
         }
 
         /// <summary>

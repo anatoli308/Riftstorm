@@ -1,0 +1,22 @@
+{
+  "_comment": "Sounds of melee auto-attacks. File names with extension from Art/sounds. 'swing' plays at the attacker when the swing starts, chosen at random from the list of his weapon type (WeaponType names; 'default' for types without a list). 'impact' plays at the victim when a melee hit lands. Ranged attacks and abilities take their sounds from the spell visual kits. The defaults in code (AttackSounds) are identical to this file.",
+
+  "swing": {
+    "default": ["attack_sword_normal_s.ogg"],
+    "Sword": ["attack_sword_normal_m.ogg", "attack_sword_normal_m2.ogg", "attack_sword_normal_h.ogg"],
+    "Axe": ["attack_sword_normal_h.ogg", "attack_sword_normal_m2.ogg"],
+    "Mace": ["attack_sword_normal_h.ogg"],
+    "Polearm": ["attack_sword_normal_h.ogg", "attack_sword_normal_m.ogg"],
+    "Dagger": ["attack_sword_normal_s.ogg"],
+    "Staff": ["attack_book_normal_m.ogg"],
+    "Wand": ["attack_book_normal_m.ogg"]
+  },
+
+  "impact": [
+    "attack_hit_var01.wav",
+    "attack_hit_var02.wav",
+    "attack_hit_var03.wav",
+    "attack_hit_var04.wav",
+    "attack_hit_var05.wav"
+  ]
+}

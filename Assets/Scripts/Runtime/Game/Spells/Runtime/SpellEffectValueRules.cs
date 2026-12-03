@@ -151,18 +151,19 @@ namespace Riftstorm.Game.Spells
             min = value;
             max = value;
             IUnitStats stats = caster?.Stats;
+            PowerShare share = PowerShareOf(spell, effect);
             switch (effect.Effect)
             {
                 case SpellEffect.SchoolDamage:
                 {
                     bool magical = SpellSchools.IsMagical(SpellSchools.OfDamageEffect(spell, effect));
-                    int rolled = stats != null ? CombatFormulas.GetSpellDamageBase(stats, value, magical) : value;
+                    int rolled = stats != null ? CombatFormulas.GetSpellDamageBase(stats, value, magical, share) : value;
                     CombatFormulas.VarianceBounds(rolled, VariancePercent(effect) / (float)PercentScale, out min, out max);
                     break;
                 }
                 case SpellEffect.Heal:
                 {
-                    int rolled = stats != null ? CombatFormulas.GetSpellHealBase(stats, value) : value;
+                    int rolled = stats != null ? CombatFormulas.GetSpellHealBase(stats, value, share) : value;
                     CombatFormulas.VarianceBounds(rolled, VariancePercent(effect) / (float)PercentScale, out min, out max);
                     break;
                 }
@@ -175,6 +176,31 @@ namespace Riftstorm.Game.Spells
                     }
                     break;
             }
+        }
+
+        /// <summary>
+        /// Share of the caster's power the slot gets on top of its value: nothing when the spell
+        /// carries <see cref="SpellAttributes.NoSpellBonus"/> (damage) or
+        /// <see cref="SpellAttributes.NoHealBonus"/> (healing), otherwise what the tokens of its scale
+        /// formula say (<see cref="SpellFormulaTokens.PowerShareOf"/>), so no stat counts twice.
+        /// </summary>
+        public static PowerShare PowerShareOf(SpellTemplate spell, SpellTemplateEffect effect)
+        {
+            if (spell != null)
+            {
+                SpellAttributes forbidding = IsHealingEffect(effect) ? SpellAttributes.NoHealBonus : SpellAttributes.NoSpellBonus;
+                if ((spell.Attributes & forbidding) != 0)
+                {
+                    return PowerShare.None;
+                }
+            }
+            return SpellFormulaTokens.PowerShareOf(effect.ScaleFormula);
+        }
+
+        private static bool IsHealingEffect(SpellTemplateEffect effect)
+        {
+            return effect.Effect == SpellEffect.Heal
+                || (AuraFactory.IsApplyAuraEffect(effect.Effect) && (AuraType)effect.Data1 == AuraType.PeriodicHeal);
         }
 
         /// <summary>
@@ -191,19 +217,20 @@ namespace Riftstorm.Game.Spells
             {
                 return 0;
             }
+            PowerShare share = PowerShareOf(spell, effect);
             int directBonus;
             switch ((AuraType)effect.Data1)
             {
                 case AuraType.PeriodicDamage:
                     directBonus = SpellSchools.IsMagical(spell.MagicRollSchool)
-                        ? PowerRules.MagicDamageBonus(stats)
-                        : PowerRules.PhysicalDamageBonus(stats);
+                        ? PowerRules.MagicDamageBonus(stats, share)
+                        : PowerRules.PhysicalDamageBonus(stats, share);
                     break;
                 case AuraType.PeriodicMeleeDamage:
-                    directBonus = PowerRules.PhysicalDamageBonus(stats);
+                    directBonus = PowerRules.PhysicalDamageBonus(stats, share);
                     break;
                 case AuraType.PeriodicHeal:
-                    directBonus = PowerRules.HealingBonus(stats);
+                    directBonus = PowerRules.HealingBonus(stats, share);
                     break;
                 default:
                     return 0;

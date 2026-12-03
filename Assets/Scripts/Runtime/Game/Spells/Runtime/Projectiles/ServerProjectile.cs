@@ -75,24 +75,24 @@ namespace Riftstorm.Game.Spells.Projectiles
         bool m_WantFriendly;
 
         /// <summary>
-        /// Reichweite eines Skillshots in Kartenzellen; Fallback, wenn der Spell
-        /// keine verwertbare Range traegt.
+        /// Reichweite eines Skillshots von <paramref name="caster"/> in Kartenzellen, auf dessen Rang;
+        /// Fallback, wenn der Spell keine verwertbare Range traegt.
         /// </summary>
-        public static float SkillshotRangeCells(SpellTemplate spell)
+        public static float SkillshotRangeCells(SpellTemplate spell, ICombatUnit caster)
         {
-            float cells = spell != null ? SpellUtils.RangeToCells(spell.Range) : 0f;
+            float cells = SpellUtils.RangeCells(spell, caster);
             return cells > 0f ? cells : k_FallbackSkillshotRangeCells;
         }
 
         /// <summary>
-        /// Punkt, an dem ein Skillshot ohne Treffer verfaellt: die Reichweite in
-        /// Kartenzellen entlang <paramref name="direction"/> ab <paramref name="origin"/>.
-        /// Der Server begrenzt damit die Flugbahn, die Peers richten ihr Flug-Visual
-        /// darauf aus.
+        /// Punkt, an dem ein Skillshot ohne Treffer verfaellt: die Reichweite von
+        /// <paramref name="caster"/> in Kartenzellen entlang <paramref name="direction"/> ab
+        /// <paramref name="origin"/>. Der Server begrenzt damit die Flugbahn und sendet den Punkt
+        /// den Peers, die ihr Flug-Visual darauf ausrichten.
         /// </summary>
-        public static Vector3 SkillshotEndPoint(Vector3 origin, Vector3 direction, SpellTemplate spell)
+        public static Vector3 SkillshotEndPoint(Vector3 origin, Vector3 direction, SpellTemplate spell, ICombatUnit caster)
         {
-            Vector2 travel = CellMapSpace.OffsetAlong(direction, SkillshotRangeCells(spell));
+            Vector2 travel = CellMapSpace.OffsetAlong(direction, SkillshotRangeCells(spell, caster));
             return origin + (Vector3)travel;
         }
 
@@ -204,7 +204,7 @@ namespace Riftstorm.Game.Spells.Projectiles
             // ein konservativer Default greift.
             if (m_SpeedMps > 0f)
             {
-                float maxRangeUnits = CellMapSpace.EnclosingWorldRadius(SpellUtils.RangeToCells(spell.Range));
+                float maxRangeUnits = CellMapSpace.EnclosingWorldRadius(SpellUtils.RangeCells(spell, caster));
                 m_MaxFlightSeconds = maxRangeUnits > 0f ? (maxRangeUnits / m_SpeedMps) * 1.5f : k_FallbackFlightSeconds;
             }
             else
@@ -234,7 +234,7 @@ namespace Riftstorm.Game.Spells.Projectiles
 
             m_SpeedMps = SpellUtils.ProjectileSpeedToMps(spell.Speed);
 
-            m_MaxRangeCells = SkillshotRangeCells(spell);
+            m_MaxRangeCells = SkillshotRangeCells(spell, caster);
 
             // Faction-Filter aus dem primaeren Effekt-Ziel-Typ ableiten.
             SpellTemplateEffect primary = spell.GetEffect(1);

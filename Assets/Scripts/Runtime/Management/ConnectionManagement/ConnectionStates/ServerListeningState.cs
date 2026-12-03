@@ -1,73 +1,34 @@
-using Riftstorm.Core.Characters;
 using UnityEngine;
 
 namespace Tolik.Riftstorm.Runtime.ConnectionManagement
 {
     /// <summary>
     /// The server is up and accepting clients. Clients connecting / disconnecting are tracked
-    /// here so higher-level systems can react via the connection event stream.
+    /// here so higher-level systems can react via the connection event stream. The decision
+    /// about a connection request is made by <see cref="ServerConnectionApproval"/>.
     /// </summary>
     public class ServerListeningState : ConnectionState
     {
+        // Abstand zur Frist, nach der NGO einen noch nicht genehmigten Client trennt.
+        private const int JoinTimeoutMarginSeconds = 2;
+
         public override void Enter()
         {
+            int approvalTimeout = Manager.NetworkManager.NetworkConfig.ClientConnectionBufferTimeout;
+            Manager.Approval.JoinTimeoutSeconds = Mathf.Max(1, approvalTimeout - JoinTimeoutMarginSeconds);
             Debug.Log("[ServerListeningState] Server is listening.");
             Manager.EventManager.Broadcast(new ConnectionEvent(ConnectStatus.Success));
         }
 
-        public override void ApprovalCheck(Unity.Netcode.NetworkManager.ConnectionApprovalRequest request, Unity.Netcode.NetworkManager.ConnectionApprovalResponse response)
+        /// <summary>Every way out of this state ends the server: approvals, snapshots and account sessions end with it.</summary>
+        public override void Exit()
         {
-            bool decoded = ConnectionPayload.TryDecode(request.Payload, out string clientVersion, out CharacterChoice character);
-            if (clientVersion == null)
-            {
-                Reject(response, ConnectionRejection.InvalidRequest);
-                return;
-            }
-
-            // Client und Server stammen aus demselben Projekt; nur gleiche Builds sprechen dasselbe Protokoll.
-            if (clientVersion != Application.version)
-            {
-                Debug.Log($"[ServerListeningState] Client {request.ClientNetworkId} rejected: its version differs from server version {Application.version}.");
-                Reject(response, ConnectionRejection.VersionMismatch(Application.version));
-                return;
-            }
-            if (!decoded)
-            {
-                Reject(response, ConnectionRejection.InvalidRequest);
-                return;
-            }
-
-            int currentPlayerCount = Manager.NetworkManager.ConnectedClientsIds.Count;
-            if (currentPlayerCount >= Manager.MaxPlayers)
-            {
-                Reject(response, ConnectionRejection.ServerFull);
-                return;
-            }
-
-            CharacterChoiceError error = CharacterChoiceRules.Validate(character, CharacterOptions.Current);
-            if (error != CharacterChoiceError.None)
-            {
-                Reject(response, ConnectionRejection.InvalidCharacter(CharacterChoiceRules.Message(error)));
-                return;
-            }
-
-            double now = Time.realtimeSinceStartupAsDouble;
-            Manager.ApprovedCharacters.RemoveStale(Manager.NetworkManager.ConnectedClientsIds, now);
-            if (Manager.ApprovedCharacters.IsNameTaken(character.Name))
-            {
-                Reject(response, ConnectionRejection.InvalidCharacter(CharacterChoiceRules.NameInUseMessage));
-                return;
-            }
-            Manager.ApprovedCharacters.Set(request.ClientNetworkId, character, now);
-
-            response.Approved = true;
-            response.CreatePlayerObject = true;
+            Manager.Approval.ServerStopped();
         }
 
-        private static void Reject(Unity.Netcode.NetworkManager.ConnectionApprovalResponse response, string reason)
+        public override void ApprovalCheck(Unity.Netcode.NetworkManager.ConnectionApprovalRequest request, Unity.Netcode.NetworkManager.ConnectionApprovalResponse response)
         {
-            response.Approved = false;
-            response.Reason = reason;
+            Manager.Approval.Check(request.ClientNetworkId, request.Payload, response);
         }
 
         public override void OnClientConnected(ulong clientId)
@@ -77,7 +38,7 @@ namespace Tolik.Riftstorm.Runtime.ConnectionManagement
 
         public override void OnClientDisconnect(ulong clientId)
         {
-            Manager.ApprovedCharacters.Remove(clientId);
+            Manager.Approval.ClientDisconnected(clientId);
             Debug.Log($"[ServerListeningState] Client {clientId} disconnected. Total={Manager.NetworkManager.ConnectedClientsIds.Count}");
         }
 

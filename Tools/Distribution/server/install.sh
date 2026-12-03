@@ -21,6 +21,8 @@ done
 echo "== Service user and folders"
 id -u riftstorm >/dev/null 2>&1 || useradd --system --home-dir /var/lib/riftstorm --shell /usr/sbin/nologin riftstorm
 install -d -m 755 "${ROOT}" "${ROOT}/releases"
+# Holds server.env (account service key), which is written by hand and never by this script.
+install -d -m 700 /etc/riftstorm
 
 echo "== Deploy script and service"
 install -m 755 "${SOURCE_DIR}/riftstorm_deploy.py" /usr/local/bin/riftstorm-deploy

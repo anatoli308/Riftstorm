@@ -30,6 +30,22 @@ namespace Riftstorm.Game.Combat
             }
             m_CurrentMana.Value = MaxMana;
         }
+
+        /// <summary>
+        /// Server-only: setzt Leben und Mana einer lebenden Einheit aus einem gespeicherten Stand,
+        /// begrenzt auf die aktuellen Maxima. Leben unter 1 bzw. negatives Mana bedeuten "voll".
+        /// </summary>
+        /// <param name="health">Gespeichertes Leben.</param>
+        /// <param name="mana">Gespeichertes Mana.</param>
+        public void ServerRestoreVitals(int health, int mana)
+        {
+            if (!IsServer || IsDead)
+            {
+                return;
+            }
+            m_CurrentHp.Value = health > 0 ? Mathf.Min(health, MaxHp) : MaxHp;
+            m_CurrentMana.Value = mana >= 0 ? Mathf.Min(mana, MaxMana) : MaxMana;
+        }
         
         /// <summary>
         /// Server-only: belebt eine tote Unit an Ort und Stelle wieder und
@@ -98,12 +114,14 @@ namespace Riftstorm.Game.Combat
 
         /// <summary>
         /// Verteilt das Schadens-Ereignis an alle Clients und l&#246;st das
-        /// <see cref="ClientDamageReceived"/>-Event lokal aus.
+        /// <see cref="ClientDamageReceived"/>-Event lokal aus. <paramref name="kind"/> ist die
+        /// <see cref="DamageKind"/> des Treffers; ein Nahkampftreffer spielt den Einschlag-Ton.
         /// </summary>
         [ClientRpc]
-        private void BroadcastDamageClientRpc(int amount, byte hitResult, ClientRpcParams _ = default)
+        private void BroadcastDamageClientRpc(int amount, byte hitResult, byte kind, ClientRpcParams _ = default)
         {
             HitResult result = (HitResult)hitResult;
+            AttackSoundPlayer.PlayImpact((DamageKind)kind, result, amount, transform.position);
             try
             {
                 ClientDamageReceived?.Invoke(amount, result);

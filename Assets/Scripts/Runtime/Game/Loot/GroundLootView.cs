@@ -53,7 +53,7 @@ namespace Riftstorm.Game.Loot
         public IReadOnlyList<GroundLootVisual> Visible => m_Visible;
 
         /// <summary>
-        /// Creates the view with its labels and pickup input as a child of <paramref name="loot"/>.
+        /// Creates the view with its labels, pickup input and the interact input as a child of <paramref name="loot"/>.
         /// </summary>
         /// <param name="loot">The spawned registry.</param>
         public static GroundLootView Create(GroundLoot loot)
@@ -71,6 +71,7 @@ namespace Riftstorm.Game.Loot
             GroundLootPickupInput input = host.AddComponent<GroundLootPickupInput>();
             input.Bind(view);
             host.AddComponent<GroundLootLabels>().Bind(view, input);
+            host.AddComponent<Riftstorm.Game.Input.WorldInteractInput>().Bind(input);
             host.SetActive(true);
             return view;
         }

@@ -1,6 +1,7 @@
 using Riftstorm.Game.Combat;
 using Riftstorm.Game.World;
 using Riftstorm.Gameplay.Combat;
+using Riftstorm.Gameplay.Progression;
 using UnityEngine;
 
 namespace Riftstorm.Game.Spells
@@ -24,6 +25,65 @@ namespace Riftstorm.Game.Spells
         /// </summary>
         public static float RangeToCells(float rangePixels)
             => rangePixels / PixelsPerMeter / CellMapSpace.WorldUnitsPerCellHorizontal;
+
+        /// <summary>
+        /// Groesste Reichweite von <paramref name="spell"/> fuer <paramref name="caster"/> in Kartenzellen,
+        /// auf dem Rang des Casters; 0 fuer einen Spell ohne Reichweite. Server-Validierung, Projektile,
+        /// Zielpunkt-Begrenzung und die Anzeigen des Owners lesen diesen Wert. <c>range_min</c> skaliert nicht.
+        /// </summary>
+        public static float RangeCells(SpellTemplate spell, ICombatUnit caster)
+        {
+            return spell == null ? 0f : RangeCells(spell, SpellRankRules.RankOf(caster, spell.Entry));
+        }
+
+        /// <summary>
+        /// Reichweite wie <see cref="RangeCells(SpellTemplate, ICombatUnit)"/>, auf dem Rang <paramref name="rank"/>:
+        /// <see cref="SpellTemplate.Range"/> mal Rang-Schritt <see cref="RankProperty.Range"/>.
+        /// </summary>
+        public static float RangeCells(SpellTemplate spell, int rank)
+        {
+            if (spell == null || spell.Range <= 0f) { return 0f; }
+            return RangeToCells(spell.Range) * SpellRankScaling.Factor(spell, RankProperty.Range, rank);
+        }
+
+        /// <summary>
+        /// Flaechen-Radius des Slots <paramref name="effect"/> fuer <paramref name="caster"/> in Kartenzellen,
+        /// auf dem Rang des Casters; 0 fuer einen Slot ohne Radius.
+        /// </summary>
+        public static float RadiusCells(SpellTemplate spell, SpellTemplateEffect effect, ICombatUnit caster)
+        {
+            int rank = spell != null ? SpellRankRules.RankOf(caster, spell.Entry) : SpellRankRules.DefaultRank;
+            return RadiusCells(spell, effect, rank);
+        }
+
+        /// <summary>
+        /// Radius wie <see cref="RadiusCells(SpellTemplate, SpellTemplateEffect, ICombatUnit)"/>, auf dem Rang
+        /// <paramref name="rank"/>: <see cref="SpellTemplateEffect.Radius"/> mal Rang-Schritt <see cref="RankProperty.Radius"/>.
+        /// </summary>
+        public static float RadiusCells(SpellTemplate spell, SpellTemplateEffect effect, int rank)
+        {
+            if (effect.Radius <= 0) { return 0f; }
+            return effect.Radius * SpellRankScaling.Factor(spell, RankProperty.Radius, rank);
+        }
+
+        /// <summary>
+        /// Obergrenze der Ziele einer Flaeche fuer <paramref name="caster"/> auf dessen Rang; 0 = unbegrenzt.
+        /// </summary>
+        public static int MaxTargets(SpellTemplate spell, ICombatUnit caster)
+        {
+            return spell == null ? 0 : MaxTargets(spell, SpellRankRules.RankOf(caster, spell.Entry));
+        }
+
+        /// <summary>
+        /// Obergrenze wie <see cref="MaxTargets(SpellTemplate, ICombatUnit)"/>, auf dem Rang <paramref name="rank"/>:
+        /// <see cref="SpellTemplate.MaxTargets"/> plus <see cref="SpellRankScaling.AdditionalTargets"/>. Ein Spell
+        /// ohne Obergrenze (0) bleibt unbegrenzt.
+        /// </summary>
+        public static int MaxTargets(SpellTemplate spell, int rank)
+        {
+            if (spell == null || spell.MaxTargets <= 0) { return 0; }
+            return spell.MaxTargets + SpellRankScaling.AdditionalTargets(spell, rank);
+        }
 
         /// <summary>
         /// Kartenzellen pro FLARE-Tile. Movement-Effekte
@@ -114,26 +174,33 @@ namespace Riftstorm.Game.Spells
         }
 
         /// <summary>
-        /// Bestimmt die Mana-Kosten. Wertet <see cref="SpellTemplate.ManaFormula"/>
+        /// Bestimmt die Mana-Kosten auf dem Rang des Casters. Wertet <see cref="SpellTemplate.ManaFormula"/>
         /// per <see cref="SpellFormulaEvaluator"/> aus (Variablen <c>clvl</c>,
         /// <c>splvl</c>, plus Caster-Stats falls in der Formel referenziert).
-        /// Addiert <see cref="SpellTemplate.ManaPct"/> Prozent des Mana-Maximums. Der
+        /// Addiert <see cref="SpellTemplate.ManaPct"/> Prozent des Mana-Maximums; auf die Summe wirkt
+        /// der Rang-Schritt <see cref="RankProperty.ManaCost"/> (<see cref="SpellRankScaling"/>). Der
         /// Grundangriff einer Einheit (<see cref="ICombatUnit.IsFreeBasicAttack"/>) kostet nichts.
         /// </summary>
         public static int CalculateManaCost(SpellTemplate spell, ICombatUnit caster)
+        {
+            return spell == null ? 0 : CalculateManaCost(spell, caster, SpellRankRules.RankOf(caster, spell.Entry));
+        }
+
+        /// <summary>Mana-Kosten wie <see cref="CalculateManaCost(SpellTemplate, ICombatUnit)"/>, auf dem Rang <paramref name="rank"/>.</summary>
+        public static int CalculateManaCost(SpellTemplate spell, ICombatUnit caster, int rank)
         {
             if (spell == null) { return 0; }
             if (caster != null && caster.IsFreeBasicAttack(spell.Entry)) { return 0; }
             int flat = 0;
             if (!string.IsNullOrEmpty(spell.ManaFormula))
             {
-                flat = SpellFormulaEvaluator.Evaluate(spell.ManaFormula, BuildContext(caster, spell.Entry));
+                flat = SpellFormulaEvaluator.Evaluate(spell.ManaFormula, BuildContextAtRank(caster, rank));
             }
             if (spell.ManaPct > 0f && caster != null)
             {
                 flat += Mathf.RoundToInt(caster.MaxMana * (spell.ManaPct / 100f));
             }
-            return Mathf.Max(0, flat);
+            return SpellRankScaling.Scale(spell, RankProperty.ManaCost, rank, Mathf.Max(0, flat));
         }
 
         /// <summary>
@@ -162,51 +229,78 @@ namespace Riftstorm.Game.Spells
             return SpellEffectValueRules.Evaluate(eff, BuildContext(caster, eff.SpellEntry));
         }
 
+        /// <summary>Wert eines Effekt-Slots wie <see cref="CalculateEffectValue(SpellTemplateEffect, ICombatUnit)"/>, auf dem Rang <paramref name="rank"/>.</summary>
+        public static int CalculateEffectValue(SpellTemplateEffect eff, ICombatUnit caster, int rank)
+        {
+            return SpellEffectValueRules.Evaluate(eff, BuildContextAtRank(caster, rank));
+        }
+
         /// <summary>Misc-Wert eines Aura-Effekts, siehe <see cref="SpellEffectValueRules.AuraMiscValue"/>.</summary>
         public static long GetAuraMiscValue(SpellTemplateEffect eff) => SpellEffectValueRules.AuraMiscValue(eff);
 
         /// <summary>
-        /// Liefert die Aura-/Effekt-Dauer in Millisekunden. Bevorzugt
+        /// Liefert die Aura-/Effekt-Dauer in Millisekunden auf dem Rang des Casters. Bevorzugt
         /// <see cref="SpellTemplate.DurationFormula"/> (mit Caster-Kontext, <c>value</c> =
         /// <see cref="SpellTemplate.Duration"/>); faellt sonst auf den statischen
-        /// <see cref="SpellTemplate.Duration"/> zurueck. Rueckgabe <c>0</c> bedeutet permanent (kein Ablauf).
+        /// <see cref="SpellTemplate.Duration"/> zurueck. Auf das Ergebnis wirkt der Rang-Schritt
+        /// <see cref="RankProperty.Duration"/> (<see cref="SpellRankScaling"/>). Rueckgabe <c>0</c>
+        /// bedeutet permanent (kein Ablauf).
         /// </summary>
         public static int CalculateDuration(SpellTemplate spell, ICombatUnit caster)
         {
+            return spell == null ? 0 : CalculateDuration(spell, caster, SpellRankRules.RankOf(caster, spell.Entry));
+        }
+
+        /// <summary>Dauer wie <see cref="CalculateDuration(SpellTemplate, ICombatUnit)"/>, auf dem Rang <paramref name="rank"/>.</summary>
+        public static int CalculateDuration(SpellTemplate spell, ICombatUnit caster, int rank)
+        {
             if (spell == null) { return 0; }
+            int duration = Mathf.Max(0, spell.Duration);
             if (!string.IsNullOrEmpty(spell.DurationFormula))
             {
                 int evaluated = SpellFormulaEvaluator.Evaluate(
-                    spell.DurationFormula, BuildContext(caster, spell.Entry, Mathf.Max(0, spell.Duration)));
-                if (evaluated > 0) { return evaluated; }
+                    spell.DurationFormula, BuildContextAtRank(caster, rank, duration));
+                if (evaluated > 0) { duration = evaluated; }
             }
-            return Mathf.Max(0, spell.Duration);
+            return SpellRankScaling.Scale(spell, RankProperty.Duration, rank, duration);
         }
 
         // ---------------------------------------------------------------------
 
         /// <summary>
-        /// Baut den Formel-Kontext aus dem Caster: Level, Rang von <paramref name="spellEntry"/>
-        /// und Attribute. Ohne Caster gelten Level 0, <see cref="SpellRankRules.DefaultRank"/> und
-        /// Attribute 0.
+        /// Baut den Formel-Kontext aus dem Caster: Level, Rang von <paramref name="spellEntry"/>,
+        /// Attribute und Power-Werte. Ohne Caster gelten Level 0, <see cref="SpellRankRules.DefaultRank"/>
+        /// und Werte 0.
         /// </summary>
         internal static SpellFormulaContext BuildContext(ICombatUnit caster, int spellEntry, int value = 0)
         {
-            if (caster == null) { return new SpellFormulaContext(0, SpellRankRules.DefaultRank, value); }
-            IUnitStats s = caster.Stats;
-            int str = s?.Strength ?? 0;
-            int intStat = s?.Intelligence ?? 0;
-            int wil = s?.Willpower ?? 0;
-            // Das Formel-Token CUR ist das Attribut Courage.
-            int cur = s?.Courage ?? 0;
+            return BuildContextAtRank(caster, SpellRankRules.RankOf(caster, spellEntry), value);
+        }
+
+        /// <summary>
+        /// Formel-Kontext wie <see cref="BuildContext"/>, mit <paramref name="rank"/> als <c>splvl</c>.
+        /// Die Werte sind die effektiven des Casters (Basis, verteilte Punkte, Ausruestung, Auren).
+        /// </summary>
+        internal static SpellFormulaContext BuildContextAtRank(ICombatUnit caster, int rank, int value = 0)
+        {
+            int splvl = SpellRankRules.Clamp(rank);
+            IUnitStats s = caster?.Stats;
+            if (s == null) { return new SpellFormulaContext(caster?.Level ?? 0, splvl, value); }
             return new SpellFormulaContext(
                 clvl: caster.Level,
-                splvl: SpellRankRules.Clamp(caster.GetSpellRank(spellEntry)),
+                splvl: splvl,
                 value: value,
-                str: str,
-                intStat: intStat,
-                wil: wil,
-                cur: cur);
+                str: s.Strength,
+                intStat: s.Intelligence,
+                wil: s.Willpower,
+                // Das Formel-Token CUR ist das Attribut Courage.
+                cur: s.Courage,
+                agi: s.Agility,
+                frt: s.Fortitude,
+                ap: s.AttackPower,
+                rp: s.RangedPower,
+                sp: s.SpellPower,
+                healP: s.HealingPower);
         }
 
         // ---------------------------------------------------------------------

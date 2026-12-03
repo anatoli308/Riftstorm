@@ -424,9 +424,10 @@ namespace Riftstorm.Tests
         [Test]
         public void TooltipText_ShowsRankAndKeyOnlyWhenThereIsOne()
         {
-            Assert.AreEqual("Fireball (Rank 2)", ActionBarTooltipText.AbilityName("Fireball", Fireball, 2));
-            Assert.AreEqual("Fireball", ActionBarTooltipText.AbilityName("Fireball", Fireball, 0));
-            Assert.AreEqual("#133", ActionBarTooltipText.AbilityName(" ", Fireball, 0));
+            Assert.AreEqual("Fireball (Rank 2/10)", ActionBarTooltipText.AbilityName("Fireball", Fireball, 2, 10));
+            Assert.AreEqual("Fireball (Rank 1)", ActionBarTooltipText.AbilityName("Fireball", Fireball, 1, 1));
+            Assert.AreEqual("Fireball", ActionBarTooltipText.AbilityName("Fireball", Fireball, 0, 10));
+            Assert.AreEqual("#133", ActionBarTooltipText.AbilityName(" ", Fireball, 0, 0));
             Assert.AreEqual("Instant \u2022 Key: Shift+1", ActionBarTooltipText.WithKey("Instant", "Shift+1"));
             Assert.AreEqual("Key: 1", ActionBarTooltipText.WithKey(string.Empty, "1"));
             Assert.AreEqual("Instant", ActionBarTooltipText.WithKey("Instant", string.Empty));

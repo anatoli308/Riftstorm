@@ -1,4 +1,5 @@
 using System;
+using Riftstorm.Gameplay.Progression;
 
 namespace Riftstorm.Game.Spells
 {
@@ -36,7 +37,7 @@ namespace Riftstorm.Game.Spells
         /// <summary>Grundwert der Chance in Prozent; Default <see cref="DefaultChancePercent"/>.</summary>
         public int ChancePercent { get; }
 
-        /// <summary>Innere Abklingzeit in ms zwischen zwei Ausloesungen; Default 0.</summary>
+        /// <summary>Innere Abklingzeit in ms zwischen zwei Ausloesungen; Default 0. Aus den Daten der Wert auf Rang 1 (<see cref="AtRank"/>).</summary>
         public int CooldownMs { get; }
 
         /// <summary>Ziel des gewirkten Spells; Default <see cref="ProcTarget.Holder"/>.</summary>
@@ -49,6 +50,18 @@ namespace Riftstorm.Game.Spells
             ChancePercent = chancePercent;
             CooldownMs = cooldownMs;
             Target = target;
+        }
+
+        /// <summary>
+        /// Dieselben Daten mit der inneren Abklingzeit von <paramref name="source"/> auf <paramref name="rank"/>:
+        /// <see cref="CooldownMs"/> mal Rang-Schritt <see cref="RankProperty.ProcCooldown"/> (<see cref="SpellRankScaling"/>).
+        /// </summary>
+        /// <param name="source">Spell der Proc-Aura (z. B. das Talent), nicht der gewirkte Spell.</param>
+        /// <param name="rank">Rang, mit dem die Aura angelegt wird.</param>
+        public SpellProcData AtRank(SpellTemplate source, int rank)
+        {
+            int cooldownMs = SpellRankScaling.Scale(source, RankProperty.ProcCooldown, rank, CooldownMs);
+            return cooldownMs == CooldownMs ? this : new SpellProcData(SpellEntry, ChancePercent, cooldownMs, Target);
         }
 
         /// <summary>Liest die Proc-Felder aller Effekt-Slots von <paramref name="spell"/>; Index = Slot - 1.</summary>

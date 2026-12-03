@@ -348,8 +348,9 @@ namespace Riftstorm.Tests
         [Test]
         public void ProcAuraOnAnNpc_CastByAnotherUnit_WorksForTheNpc()
         {
-            TalentTestUnit buffer = new(factionId: 1, isPlayer: false);
-            TalentTestUnit npc = new(factionId: 1, isPlayer: false);
+            const int monsterFaction = (int)UnitFaction.Hostile;
+            TalentTestUnit buffer = new(monsterFaction, isPlayer: false);
+            TalentTestUnit npc = new(monsterFaction, isPlayer: false);
             TalentTestUnit player = new(OtherFaction, isPlayer: true);
             npc.Auras.ApplyAuraFromSpell(buffer, Proc(ProcFlags.HolderTookDamage, TalentTestSpells.StrikeEntry), 1);
 

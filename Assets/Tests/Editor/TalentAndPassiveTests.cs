@@ -10,20 +10,15 @@ using UnityEngine;
 namespace Riftstorm.Tests
 {
     /// <summary>
-    /// Passive abilities (kept aura, refusals), the talent point pool and the talents shipped in the
-    /// spell overlay.
+    /// Passive abilities (kept aura, refusals) and the talent point pool. The talents shipped in the
+    /// spell overlay are checked by <see cref="TalentContentTests"/>.
     /// </summary>
     public sealed class TalentAndPassiveTests
     {
         private const int PassiveEntry = 9300;
         private const int TalentEntry = 9301;
-        private const int FirstTalentEntry = 1100;
-        private const int LastTalentRangeEntry = 1119;
         private const int MaxShippedTalentRank = 5;
         private const long HealthPercentMask = 1L << 60;
-
-        private static readonly int[] s_ShippedTalents = { 1100, 1101, 1102, 1103, 1104, 1105 };
-        private static readonly int[] s_ShippedProcSpells = { 1106, 1107 };
 
         private static readonly CharacterStart s_Start = new(
             healthPerLevel: 75, manaPerLevel: 30, stats: new[] { 15, 10, 5, 5, 15, 8 },
@@ -180,7 +175,7 @@ namespace Riftstorm.Tests
             Assert.That(progress.RaiseSpellRank(TalentEntry, true, SpellPointPool.Talent, MaxShippedTalentRank),
                 Is.EqualTo(ProgressionResult.RankAtMaximum));
             Assert.That(progress.HighestRank(0), Is.EqualTo(10));
-            Assert.That(progress.HighestRank(20), Is.EqualTo(10));
+            Assert.That(progress.HighestRank(20), Is.EqualTo(20));
         }
 
         [Test]
@@ -240,62 +235,6 @@ namespace Riftstorm.Tests
         }
 
         // ---- shipped talents ----
-
-        [TestCaseSource(nameof(s_ShippedTalents))]
-        public void ShippedTalent_LoadsIsLearnableWithTalentPointsAndExecutable(int entry)
-        {
-            SpellTemplate spell = SpellCatalogLoader.GetTemplateOrNull(entry);
-
-            Assert.That(spell, Is.Not.Null);
-            Assert.That(entry, Is.InRange(FirstTalentEntry, LastTalentRangeEntry));
-            Assert.That(SpellLearnRules.IsTalent(spell), Is.True);
-            Assert.That(SpellLearnRules.IsLearnable(spell), Is.True);
-            Assert.That(SpellLearnRules.HasRanks(spell), Is.True);
-            Assert.That(spell.MaxRank, Is.InRange(1, MaxShippedTalentRank));
-            Assert.That(PassiveAbilities.CanBeCast(spell), Is.False);
-            for (int slot = 1; slot <= spell.EffectCount; slot++)
-            {
-                SpellTemplateEffect effect = spell.GetEffect(slot);
-                Assert.That(AuraFactory.IsApplyAuraEffect(effect.Effect), Is.True, "slot " + slot + " is not an aura");
-                if (!SpellEffectValueRules.IsSpellProc(effect))
-                {
-                    continue;
-                }
-                SpellTemplate triggered = SpellCatalogLoader.GetTemplateOrNull(spell.GetProc(slot).SpellEntry);
-                Assert.That(triggered, Is.Not.Null, "proc spell of slot " + slot);
-                Assert.That(SpellEffectSupport.HasSupportedEffect(triggered), Is.True);
-                Assert.That(effect.Data2, Is.GreaterThan(0), "no event flag");
-            }
-        }
-
-        [TestCaseSource(nameof(s_ShippedTalents))]
-        public void ShippedTalent_HasAnIconAndATooltipWithoutOpenTokens_AndGrowsWithItsRank(int entry)
-        {
-            SpellTemplate spell = SpellCatalogLoader.GetTemplateOrNull(entry);
-            TalentTestUnit low = new() { Rank = 1 };
-            TalentTestUnit high = new() { Rank = spell.MaxRank };
-
-            Assert.That(File.Exists(Path.Combine(Application.dataPath, "Art", "spell_icons", spell.Icon)), Is.True, spell.Icon);
-            Assert.That(spell.Description, Is.Not.Empty);
-            Assert.That(SpellTooltipFormatter.Format(spell.Description, spell, null), Does.Not.Contain("$"));
-            Assert.That(SpellUtils.CalculateEffectValue(spell.GetEffect(1), low), Is.GreaterThan(0));
-            Assert.That(SpellUtils.CalculateEffectValue(spell.GetEffect(1), high),
-                Is.GreaterThan(SpellUtils.CalculateEffectValue(spell.GetEffect(1), low)));
-        }
-
-        [TestCaseSource(nameof(s_ShippedProcSpells))]
-        public void ShippedProcSpell_IsExecutableAndNotLearnable(int entry)
-        {
-            SpellTemplate spell = SpellCatalogLoader.GetTemplateOrNull(entry);
-
-            Assert.That(spell, Is.Not.Null);
-            Assert.That(SpellEffectSupport.HasSupportedEffect(spell), Is.True);
-            Assert.That(SpellLearnRules.IsLearnable(spell), Is.False);
-            Assert.That(spell.IsPassive, Is.False);
-            Assert.That(spell.Duration, Is.GreaterThan(0));
-            Assert.That(File.Exists(Path.Combine(Application.dataPath, "Art", "spell_icons", spell.Icon)), Is.True, spell.Icon);
-            Assert.That(SpellTooltipFormatter.Format(spell.Description, spell, null), Does.Not.Contain("$"));
-        }
 
         [TestCase(1, 6)]
         [TestCase(5, 14)]

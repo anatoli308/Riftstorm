@@ -27,7 +27,8 @@ namespace Riftstorm.Game.Spells
             DamageInfo info = CombatFormulas.CalculateSpellDamage(
                 attacker, victim, value, SpellSchools.IsMagical(school), SpellSchools.ResistOf(victim, school),
                 damageSchoolIndex: (int)school, flags: ToAttackFlags(context.Spell.Attributes),
-                variance: SpellEffectValueRules.VariancePercent(context.Effect) / PercentScale);
+                variance: SpellEffectValueRules.VariancePercent(context.Effect) / PercentScale,
+                powerShare: SpellEffectValueRules.PowerShareOf(context.Spell, context.Effect));
             Land(context, ref info, school, ref totals, DamageKind.Spell);
         }
 
@@ -49,7 +50,8 @@ namespace Riftstorm.Game.Spells
             DamageInfo info = CombatFormulas.CalculateSpellDamage(
                 attacker, victim, percent, SpellSchools.IsMagical(school), SpellSchools.ResistOf(victim, school),
                 weaponPercent: true, useRangedWeapon: ranged,
-                damageSchoolIndex: (int)school, flags: ToAttackFlags(context.Spell.Attributes));
+                damageSchoolIndex: (int)school, flags: ToAttackFlags(context.Spell.Attributes),
+                powerShare: SpellEffectValueRules.PowerShareOf(context.Spell, context.Effect));
             Land(context, ref info, school, ref totals, ranged ? DamageKind.Ranged : DamageKind.Melee);
         }
 

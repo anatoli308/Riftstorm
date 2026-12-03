@@ -24,16 +24,18 @@ namespace Riftstorm.Tests
         public const long StrengthMask = 1L << 3;
 
         /// <summary>Proc aura on its caster that casts <paramref name="procSpell"/> when one of <paramref name="events"/> happens.</summary>
+        /// <param name="extraFields">Further JSON fields of the spell, e.g. <c>"rank_proc_cooldown_pct": -10</c>.</param>
         public static SpellTemplate ProcAura(
             int entry, ProcFlags events, int procSpell, int chance = 100, int cooldownMs = 0,
-            ProcTarget target = ProcTarget.Other, string chanceFormula = null, bool passive = false)
+            ProcTarget target = ProcTarget.Other, string chanceFormula = null, bool passive = false, string extraFields = null)
         {
             string formula = chanceFormula != null ? $"\"effect1_scale_formula\": \"{chanceFormula}\"," : string.Empty;
+            string extra = extraFields != null ? $", {extraFields}" : string.Empty;
             string json = $"{{ \"{entry}\": {{ \"entry\": {entry}, \"effect1\": 3, \"effect1_data1\": 21, \"effect1_data2\": {(int)events},"
                 + $" \"effect1_data3\": 2, \"effect1_targetType\": 1, \"effect1_positive\": 1, {formula}"
                 + $" \"effect1_proc_spell\": {procSpell}, \"effect1_proc_chance\": {chance},"
                 + $" \"effect1_proc_cooldown\": {cooldownMs}, \"effect1_proc_target\": {(int)target},"
-                + $" \"passive\": {(passive ? 1 : 0)} }} }}";
+                + $" \"passive\": {(passive ? 1 : 0)}{extra} }} }}";
             return SpellDataOverlay.ParseMerged<SpellTemplate>(json, null)[entry.ToString()];
         }
 
@@ -116,8 +118,11 @@ namespace Riftstorm.Tests
             Auras = auras;
         }
 
-        /// <summary>Rank reported for every spell.</summary>
+        /// <summary>Rank reported for every spell without an own rank in <see cref="SpellRanks"/>.</summary>
         public int Rank { get; set; } = SpellRankRules.DefaultRank;
+
+        /// <summary>Ranks of single spells (entry to rank); they win over <see cref="Rank"/>.</summary>
+        public Dictionary<int, int> SpellRanks { get; } = new();
 
         /// <summary>Entries of the spells procs of this unit cast, in order.</summary>
         public List<int> ProcCasts { get; } = new();
@@ -127,6 +132,9 @@ namespace Riftstorm.Tests
 
         /// <summary>Number of hits that removed health.</summary>
         public int DamagingHits { get; private set; }
+
+        /// <summary>When set, every hit on this unit throws an <see cref="InvalidOperationException"/>.</summary>
+        public bool ThrowsWhenHit { get; set; }
 
         public int Level => 1;
         public int Strength => 10;
@@ -154,7 +162,7 @@ namespace Riftstorm.Tests
         public IUnitStats Stats => this;
         public bool IsImpulseActive => false;
 
-        public int GetSpellRank(int spellEntry) => Rank;
+        public int GetSpellRank(int spellEntry) => SpellRanks.TryGetValue(spellEntry, out int rank) ? rank : Rank;
 
         public void ServerShowTriggeredSpell(SpellTemplate spell, ICombatUnit target)
         {
@@ -169,6 +177,10 @@ namespace Riftstorm.Tests
 
         public void ApplyDamageInfo(in DamageInfo info, ICombatUnit attacker)
         {
+            if (ThrowsWhenHit)
+            {
+                throw new InvalidOperationException("Hit on a unit that throws when hit.");
+            }
             if (IsDead)
             {
                 return;
